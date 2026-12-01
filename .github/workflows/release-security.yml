@@ -1,8 +1,7 @@
 name: Release security readiness
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 12 * * *'
+  # Daily schedule paused at the repository owner's request.
   push:
     tags: ['v*']
   pull_request:
