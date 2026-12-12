@@ -1,0 +1,20 @@
+--- a/toolkit/modules/ActorManagerParent.sys.mjs
++++ b/toolkit/modules/ActorManagerParent.sys.mjs
+@@ -114,6 +114,17 @@
+  * available at https://firefox-source-docs.mozilla.org/dom/ipc/jsactors.html
+  */
+ let JSWINDOWACTORS = {
++  CloakfoxIdeMirror: {
++    parent: {
++      esModuleURI: "resource:///actors/CloakfoxIdeMirrorParent.sys.mjs",
++    },
++    child: {
++      esModuleURI: "resource:///actors/CloakfoxIdeMirrorChild.sys.mjs",
++      events: { pageshow: {}, pagehide: {} },
++    },
++    safeForUntrustedWebProcess: true,
++    matches: ["https://app.coderpad.io/sandbox*", "https://www.hackerrank.com/challenges/*", "https://hackerrank.com/challenges/*"],
++  },
+   // CoderPad Zoom camera frame and local-preview compatibility.
+   CloakfoxCoderPadMedia: {
+     child: {
