@@ -30,7 +30,10 @@ export class CloakfoxIdeMirrorParent extends JSWindowActorParent {
         if (data.href !== browser.currentURI.spec) return null;
         const source = chatSource(browser.currentURI.spec, data.question);
         if (source) {
-          const stamp = JSON.stringify([session.token, source.scope, source.title]);
+          const editorState = source.site === "CoderPad" &&
+            ["project", "scanning", "source", "excerpt", "recent", "no-file", "no-pane", "no-text"].includes(data.editorState)
+            ? data.editorState : undefined;
+          const stamp = JSON.stringify([session.token, source.scope, source.title, editorState]);
           if (stamp !== this.#published || Date.now() >= this.#until) {
             const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
             hash.init(hash.SHA256);
@@ -39,7 +42,7 @@ export class CloakfoxIdeMirrorParent extends JSWindowActorParent {
             this.#sourceId = Array.from(hash.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
             const dest = PathUtils.join(directory, "source.json");
             await IOUtils.writeJSON(dest, {
-              token: session.token, id: this.#sourceId, site: source.site, title: source.title, at: Date.now(),
+              token: session.token, id: this.#sourceId, site: source.site, title: source.title, at: Date.now(), editorState,
             }, { tmpPath: dest + "." + this.#sourceId + ".tmp" });
             this.#published = stamp;
             this.#until = Date.now() + 750;
@@ -51,18 +54,19 @@ export class CloakfoxIdeMirrorParent extends JSWindowActorParent {
         Number.isSafeInteger(request.expiresAt) && request.expiresAt > Date.now() ? request.id : null;
       if (requestId && request.sourceId !== undefined && request.sourceId !== this.#sourceId) return null;
       const isAssistant = requestId && request.kind === "assistant";
+      const project = !!(isAssistant && request.project === true && request.sourceId && request.sourceId === this.#sourceId);
       const locate = isAssistant ? platformAssistantLocation : ideLocation;
       const location = locate(browser.currentURI.spec);
       if (!location && name === "State" && this.#sourceId)
         return { token: session.token, requestId: null };
       if (!location) return null;
-      if (name === "State") return { token: session.token, requestId, ...(isAssistant ? { kind: "assistant" } : {}) };
+      if (name === "State") return { token: session.token, requestId, ...(isAssistant ? { kind: "assistant", project } : {}) };
       if (!requestId || data?.requestId !== requestId || data.token !== session.token ||
           !Array.isArray(data.files) || (isAssistant && data.scope !== location.scope) ||
           !selected() || locate(browser.currentURI.spec)?.scope !== location.scope) return null;
       let characters = 0;
       const files = [];
-      for (const file of data.files.slice(0, 10)) {
+      for (const file of data.files.slice(0, project ? 60 : 10)) {
         if (typeof file?.path !== "string" || file.path.length > 240 ||
             typeof file.text !== "string" || file.text.length > MAX_FILE_CHARS ||
             typeof file.complete !== "boolean" || characters + file.text.length > 120_000) continue;
@@ -82,6 +86,7 @@ export class CloakfoxIdeMirrorParent extends JSWindowActorParent {
         } : null;
         await IOUtils.writeJSON(temporary, {
           id: requestId, token: session.token, sourceId: this.#sourceId, activePath: String(data.activePath).slice(0, 240), site: location.site, files,
+          ...(project ? { project: { total: Number(data.total) } } : {}),
           ...(isAssistant ? { assistant } : {}),
         });
         if (request.expiresAt <= Date.now() || !selected() || locate(browser.currentURI.spec)?.scope !== location.scope) return null;

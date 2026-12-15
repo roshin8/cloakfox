@@ -189,28 +189,89 @@ export function editorScope(doc, location) {
   return labels.size === 1 ? `${location.scope}:${[...labels][0]}` : null;
 }
 
+function isDependencyPath(path) {
+  return typeof path === "string" && /(?:^|[\\/])(?:node_modules(?:[\\/]|$)|package-lock\.json$)/i.test(path);
+}
+
 function filePath(tab) {
-  return [tab.getAttribute("data-path"), tab.getAttribute("aria-label"),
-    tab.getAttribute("title"), tab.textContent].map(value => value?.trim()).find(value =>
-    value && value.length <= 240 && SOURCE_PATH.test(value) &&
-    !value.split("/").some(part => /^(?:credentials|secrets?|id_rsa)(?:\.|$)/i.test(part)));
+  if (!tab) return null;
+  // The accessible tab name can include the icon button's hidden "Close file.tsx".
+  const labels = [tab.getAttribute("data-path"), tab.getAttribute("aria-label"),
+    tab.getAttribute("title"), tab.textContent];
+  for (const close of tab.querySelectorAll?.('button, [role="button"]') ?? []) {
+    labels.push(close.getAttribute("aria-label"), close.getAttribute("title"));
+  }
+  // A shortened tab label can hide a dependency directory named in the tooltip.
+  const dependency = labels.find(isDependencyPath);
+  if (dependency) return dependency;
+  for (const label of labels) {
+    const path = label?.trim().replace(/^Close\s+/i, "").replace(/^(.+?)\s*Close\s+\1$/i, "$1").trim();
+    if (path && path.length <= 240 && SOURCE_PATH.test(path) &&
+        !path.split("/").some(part => /^(?:credentials|secrets?|id_rsa)(?:\.|$)/i.test(part))) return path;
+  }
+  return null;
+}
+
+const OPEN_FILES = '[role="tablist"][aria-label="Open files" i]';
+const CODE_PANE = ".monaco-editor, .cm-editor, .CodeMirror, .ace_editor";
+export function openFilePaths(doc) {
+  const tabs = doc.querySelector?.(OPEN_FILES);
+  if (!tabs) return [];
+  const paths = [...tabs.querySelectorAll('[role="tab"]')].map(filePath).filter(Boolean);
+  return paths.filter(path => !isDependencyPath(path) && paths.indexOf(path) === paths.lastIndexOf(path));
+}
+
+/** A code pane and the AI composer can both be Monaco instances. Only search
+ * the nearest container shared with the selected file strip. */
+function visibleEditors(root, selector) {
+  // CoderPad's .monaco-editor wrapper encloses another .monaco-editor.
+  // Count the actual leaf editor once, but keep split panes ambiguous.
+  const nodes = [...root.querySelectorAll(selector)].filter(node => node.getClientRects().length);
+  return nodes.filter(node => !nodes.some(child => child !== node && node.contains(child)));
+}
+
+function filePane(tabs) {
+  for (let root = tabs.parentElement; root && root !== tabs.ownerDocument.body; root = root.parentElement) {
+    if (root.querySelector('[aria-label="Message the agent" i], [aria-label="Sessions list" i]')) break;
+    const panes = visibleEditors(root, CODE_PANE);
+    if (panes.length) return panes.length === 1 ? panes[0] : null;
+    if (root.matches('[role="tabpanel"]')) break;
+  }
+  return null;
 }
 
 /** Read a public editor buffer when the page exposes it. DOM lines are excerpts. */
-export function readEditor(doc, page, site) {
-  const visible = [...doc.querySelectorAll(".monaco-editor")].filter(node => node.getClientRects().length);
-  const pane = visible.find(node => node.contains(doc.activeElement)) ?? (visible.length === 1 ? visible[0] : null);
-  if (!pane) return null;
-
-  const selected = [...doc.querySelectorAll('[role="tab"][aria-selected="true"]')];
+export function readEditor(doc, page, site, status = {}) {
+  const tabs = site === "CoderPad" && doc.querySelector?.(OPEN_FILES);
+  const selected = [...(tabs || doc).querySelectorAll('[role="tab"][aria-selected="true"]')];
   const paths = [...new Set(selected.map(filePath).filter(Boolean))];
+  status.state = "no-file";
   if (paths.length > 1 || (site === "CoderPad" && !paths.length)) return null;
   const path = paths[0] ?? "solution";
-
+  if (site === "CoderPad" && isDependencyPath(path)) return null;
+  if (tabs && (!openFilePaths(doc).includes(path) ||
+      tabs.parentElement?.querySelector('[aria-label="Preview" i][aria-pressed="true"]'))) return null;
+  status.state = "no-pane";
+  let pane;
+  if (tabs) pane = filePane(tabs);
+  else {
+    const visible = visibleEditors(doc, ".monaco-editor");
+    pane = visible.find(node => node.contains(doc.activeElement)) ?? (visible.length === 1 ? visible[0] : null);
+  }
+  if (!pane) return null;
+  status.state = "no-text";
   try {
     const editors = page.monaco?.editor?.getEditors?.() ?? [];
     const editor = editors.find(instance => instance.getDomNode() === pane);
-    const model = editor?.getModel();
+    let model = editor?.getModel();
+    if (!model && tabs) {
+      const models = (page.monaco?.editor?.getModels?.() ?? []).filter(candidate => {
+        const name = candidate.uri?.path;
+        return candidate.uri?.scheme === "file" && (name === path || name?.endsWith("/" + path));
+      });
+      if (models.length === 1) model = models[0];
+    }
+    if (site === "CoderPad" && isDependencyPath(model?.uri?.path)) return null;
     const modelPath = model?.uri?.path?.split("/").at(-1);
     if (paths.length && model?.uri?.scheme === "file" && modelPath !== path.split("/").at(-1)) return null;
     const value = model?.getValue();
@@ -219,9 +280,238 @@ export function readEditor(doc, page, site) {
     }
   } catch (_) { /* Public Monaco exports vary across embeds. */ }
 
-  const lines = [...pane.querySelectorAll(".view-lines .view-line")];
+  const lines = [...pane.querySelectorAll(".view-lines .view-line, .cm-content > .cm-line, .CodeMirror-code > div pre, .ace_text-layer .ace_line")];
   const text = lines.map(line => line.textContent.replaceAll("\u00a0", " ")).join("\n");
   return lines.length ? { path, text: text.slice(0, MAX_FILE_CHARS), complete: false } : null;
+}
+
+// Resolve Monaco through its mounted editor wrapper when the host bundles
+// Monaco as a module instead of publishing window.monaco. Stay within the
+// mounted widget and use its public editor / model API.
+function* widgetBindings(node, depth) {
+  const element = node?.wrappedJSObject;
+  if (!element) return;
+  const key = Object.keys(element).find(k => k.startsWith("__reactFiber$"));
+  let binding = key && element[key];
+  for (let i = 0; binding && i < depth; i++, binding = binding.return) {
+    yield binding;
+  }
+}
+
+function projectPath(value) {
+  if (typeof value !== "string") return null;
+  const path = value.replace(/^\//, "");
+  if (!path || isDependencyPath(path) || path.length > 240 || !SOURCE_PATH.test(path.replace(/^\.plans\//, "plans/")) ||
+      /(?:^|\/)(?:dist|build|coverage|vendor|credentials|secrets?|id_rsa)(?:[./]|$)/i.test(path) ||
+      /\.(?:lock|pem|key|png|jpg|gif|map|woff2?|pdf|zip|wasm)$/i.test(path)) return null;
+  return path;
+}
+
+function sourceFile(path, value) {
+  if (!projectPath(path) || typeof value !== "string" || value.includes("\0")) return null;
+  return { path, text: value.slice(0, MAX_FILE_CHARS), complete: value.length <= MAX_FILE_CHARS };
+}
+
+function codeModel(pane, page) {
+  const apis = [page.monaco?.editor];
+  let value, model;
+  const node = pane?.closest?.(".react-monaco-editor-react");
+  for (const binding of widgetBindings(node, 16)) {
+    const instance = binding.stateNode;
+    const props = binding.memoizedProps;
+    if (typeof props?.value === "string" && props.value) value ??= props.value;
+    if (instance?.monaco?.editor) apis.push(instance.monaco.editor);
+    const editors = [instance?.editor, props?.editor, props?.editorRef?.current];
+    let hook = binding.memoizedState;
+    for (let i = 0; hook && i < 24; i++, hook = hook.next) {
+      const ref = hook.memoizedState?.current;
+      if (ref?.getModel) editors.push(ref);
+      if (ref?.editor?.getModels) apis.push(ref.editor);
+    }
+    for (const editor of editors) {
+      if (typeof editor?.getDomNode === "function" && editor.getDomNode() === pane.wrappedJSObject)
+        model = editor.getModel();
+    }
+  }
+  for (const api of apis) {
+    const editor = api?.getEditors?.().find(e => e.getDomNode() === pane?.wrappedJSObject);
+    if (editor) return { model: editor.getModel(), api };
+  }
+  return { api: apis.find(api => api?.getModels), value, model };
+}
+
+export function hasProjectTree(doc) {
+  return !!doc.querySelector?.(".file-pane .file[data-file-id]");
+}
+
+function explorerItems(doc) {
+  return [...doc.querySelectorAll(".file-pane .file[data-file-id]")].filter(el =>
+    el.getClientRects().length && el.querySelector(".file-name") &&
+    !el.closest('[role="log"], [aria-hidden="true"]'));
+}
+
+function treeFile(item) {
+  const name = item.querySelector(".file-name").textContent.trim();
+  const matches = path => path && (path === name || path.endsWith("/" + name));
+  const label = item.getAttribute("data-path") || item.getAttribute("title");
+  if (isDependencyPath(label) || isDependencyPath(name)) return {};
+  let path = projectPath(label);
+  try {
+    // CoderPad renders a base64 relative path as the row's file identifier.
+    const decoded = item.ownerDocument.defaultView.atob(item.getAttribute("data-file-id"));
+    if (matches(decoded)) return { path: projectPath(decoded) };
+  } catch (_) { /* A non-path ID leaves only the rendered filename. */ }
+  if (!matches(path)) path = projectPath(name);
+  if (!path) return {};
+  return { path };
+}
+
+function projectEntries(doc) {
+  // Apply the cap after filtering so expanded dependencies cannot crowd out source rows.
+  const entries = [];
+  for (const item of explorerItems(doc)) {
+    const { path } = treeFile(item);
+    if (path) entries.push({ path });
+    if (entries.length === 100) break;
+  }
+  return entries;
+}
+
+function mountedFile(doc, page, current) {
+  const tabs = doc.querySelector(OPEN_FILES);
+  const pane = tabs && filePane(tabs);
+  if (!pane || !current) return null;
+  try {
+    const { model, value } = codeModel(pane, page);
+    if (isDependencyPath(model?.uri?.path)) return null;
+    if (model && (!model.uri?.path || model.uri.path.endsWith("/" + current.path.split("/").at(-1))))
+      return sourceFile(current.path, model.getValue());
+    if (current.text.trim() && typeof value === "string" &&
+        value.replace(/\s/g, "").includes(current.text.replace(/\s/g, "")))
+      return sourceFile(current.path, value);
+  } catch (_) { /* Unsupported Monaco version. */ }
+  return current;
+}
+
+export function projectFiles(doc, page, current, entries = projectEntries(doc)) {
+  const tabs = doc.querySelector(OPEN_FILES);
+  const pane = tabs && filePane(tabs);
+  const paths = new Set(openFilePaths(doc).filter(projectPath));
+  const files = new Map();
+  const put = file => {
+    if (!file || !projectPath(file.path)) return;
+    if (!files.has(file.path) || file.complete) files.set(file.path, file);
+  };
+  put(current);
+  for (const { path } of entries) {
+    if (![...paths].some(p => p.endsWith("/" + path))) paths.add(path);
+  }
+  let model, api, value;
+  try { ({ model, api, value } = codeModel(pane, page)); } catch (_) {}
+  if (current?.text && typeof value === "string" &&
+      value.replace(/\s/g, "").includes(current.text.replace(/\s/g, "")))
+    put(sourceFile(current.path, value));
+  const models = (api?.getModels?.() ?? []).filter(candidate => !isDependencyPath(candidate.uri?.path));
+  const active = current?.path;
+  if (model && active && !isDependencyPath(model.uri?.path) && (!model.uri?.path || model.uri.path.endsWith("/" + active.split("/").at(-1))))
+    put(sourceFile(active, model.getValue()));
+  for (const path of paths) {
+    const matches = models.filter(m => m.uri?.path === path || m.uri?.path?.endsWith("/" + path));
+    if (matches.length === 1) put(sourceFile(path, matches[0].getValue()));
+  }
+  return { files: [...files.values()], total: paths.size };
+}
+
+// A project pad mounts one editor at a time. Visit each source row in the
+// normal preview tab only on an explicit project request. Never edit, save,
+// focus a composer, access the clipboard or dispatch keyboard shortcuts.
+export async function collectProject(doc, page, current, wait, stillRequested) {
+  const href = doc.documentURI, question = questionLabel(doc);
+  const entries = projectEntries(doc);
+  const project = projectFiles(doc, page, current, entries);
+  const files = new Map(project.files.map(file => [file.path, file]));
+  // A tab may expose just a basename until it becomes active.
+  for (const [path, file] of [...files]) {
+    if (path.includes("/")) continue;
+    const candidates = entries.filter(e => e.path === path || e.path.endsWith("/" + path));
+    if (candidates.length !== 1 || candidates[0].path === path) continue;
+    files.delete(path);
+    files.set(candidates[0].path, { ...file, path: candidates[0].path });
+  }
+  project.total = new Set([...entries.map(e => e.path), ...files.keys()]).size;
+  const targets = entries.filter(e => !files.get(e.path)?.complete &&
+    entries.filter(other => other.path === e.path).length === 1);
+  // A Markdown preview hides its editor. Switch the selected file to Edit
+  // only long enough to read its model, then restore the original view.
+  const viewButton = label => {
+    const toolbar = doc.querySelector(OPEN_FILES)?.parentElement;
+    const buttons = toolbar?.querySelectorAll('button[aria-pressed]') ?? [];
+    return [...buttons].find(button => button.getClientRects().length &&
+      (button.getAttribute("aria-label") || button.textContent).trim() === label);
+  };
+  const selectedPath = () => filePath(doc.querySelector(OPEN_FILES)?.querySelector('[role="tab"][aria-selected="true"]'));
+  const original = selectedPath();
+  const matches = (selected, path) => selected === path ||
+    selected && path.endsWith("/" + selected) && entries.filter(e => e.path.endsWith("/" + selected)).length === 1;
+  const rowFor = path => explorerItems(doc).find(item => treeFile(item).path === path);
+  const preview = item => item?.querySelector(".file-name")?.click();
+  const start = Date.now();
+  let interrupted = false, last, checked = start;
+  const same = () => !interrupted && doc.visibilityState === "visible" &&
+    doc.documentURI === href && questionLabel(doc) === question;
+  const stop = event => { if (event.isTrusted) interrupted = true; };
+  const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+  for (const type of events) doc.addEventListener(type, stop, true);
+  try {
+    for (const { path } of targets) {
+      if (!same() || Date.now() - start > 15500 || files.size >= 60) break;
+      if (Date.now() - checked > 550) {
+        if (!await stillRequested() || !same()) break;
+        checked = Date.now();
+      }
+      const row = rowFor(path);
+      if (!row) continue;
+      if (!matches(selectedPath(), path)) {
+        preview(row);
+        last = path;
+      }
+      let sample, changedView = false;
+      for (let n = 0; n < 14; n++) {
+        await wait(n === 0 ? 100 : 55);
+        if (!same()) break;
+        if (!matches(selectedPath(), path)) continue;
+        if (!changedView && /\.(mdx?|svg)$/i.test(path) &&
+            viewButton("Preview")?.getAttribute("aria-pressed") === "true" && viewButton("Edit")) {
+          viewButton("Edit").click();
+          changedView = true;
+          continue;
+        }
+        const active = readEditor(doc, page, "CoderPad");
+        if (!active || !matches(active.path, path)) continue;
+        const source = active.complete ? active : mountedFile(doc, page, active);
+        if (!source || !source.text.trim()) continue;
+        if (sample && sample.text === source.text && sample.complete === source.complete && (source.complete || n > 6)) {
+          files.set(path, { ...source, path });
+          break;
+        }
+        sample = source;
+      }
+      if (changedView && same() && matches(selectedPath(), path)) viewButton("Preview")?.click();
+    }
+  } finally {
+    for (const type of events) doc.removeEventListener(type, stop, true);
+    if (same() && last && original && matches(selectedPath(), last)) {
+      const tab = [...(doc.querySelector(OPEN_FILES)?.querySelectorAll('[role="tab"]') ?? [])]
+        .find(node => filePath(node) === original);
+      if (tab) tab.click();
+      else {
+        const entry = entries.find(e => matches(original, e.path));
+        if (entry) preview(rowFor(entry.path));
+      }
+    }
+  }
+  if (!same()) return null;
+  return { ...project, files: [...files.values()] };
 }
 
 // Session identity deliberately excludes invitation tokens, fragments and

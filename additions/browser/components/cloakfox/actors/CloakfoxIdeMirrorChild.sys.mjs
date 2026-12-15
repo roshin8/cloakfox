@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { loadInterviewQuestion, interviewQuestion, questionLabel, editorScope, ideLocation, platformAssistantLocation, readEditor, readPlatformAssistant } from "resource:///actors/CloakfoxIdeMirrorSource.sys.mjs";
+import { hasProjectTree, collectProject, openFilePaths, loadInterviewQuestion, interviewQuestion, questionLabel, editorScope, ideLocation, platformAssistantLocation, readEditor, readPlatformAssistant } from "resource:///actors/CloakfoxIdeMirrorSource.sys.mjs";
 
 export class CloakfoxIdeMirrorChild extends JSWindowActorChild {
   #timer = null;
   #questionKey = null;
+  #editorState;
   #question = "";
   #checking = false;
   #generation = null;
@@ -28,6 +29,7 @@ export class CloakfoxIdeMirrorChild extends JSWindowActorChild {
     this.#timer = null;
     this.#generation = null;
     this.#questionKey = null;
+    this.#editorState = undefined;
     this.#question = "";
     this.#candidate = null;
     this.#files.clear();
@@ -43,7 +45,7 @@ export class CloakfoxIdeMirrorChild extends JSWindowActorChild {
       const assistantLocation = platformAssistantLocation(href);
       if (!assistantLocation) return;
       const question = questionLabel(this.document);
-      const state = await this.sendQuery("State", { question, href });
+      const state = await this.sendQuery("State", { question, href, editorState: this.#editorState });
       if (this.#timer === null || state?.inactive) return;
       if (this.document.documentURI !== href) return;
       const key = state?.token ? JSON.stringify([state.token, assistantLocation.scope, question]) : null;
@@ -56,15 +58,28 @@ export class CloakfoxIdeMirrorChild extends JSWindowActorChild {
         if (text) this.#question = text;
       }
       const scope = state?.token && location && editorScope(this.document, location);
-      const generation = scope ? `${state.token}:${scope}` : null;
+      const pad = assistantLocation.site === "CoderPad";
+      const fileTabs = pad && key ? openFilePaths(this.document) : [];
+      // Project pads have no sandbox project button. Keep buffers only for
+      // open tabs in this question. Do not broaden the legacy editor endpoint.
+      const generation = scope ? JSON.stringify([key, scope]) : fileTabs.length ? key : null;
       if (generation !== this.#generation) {
         this.#generation = generation;
         this.#candidate = null;
         this.#files.clear();
       }
+      if (!scope) {
+        for (const path of this.#files.keys()) if (!fileTabs.includes(path)) this.#files.delete(path);
+      }
+      const status = {};
+      const current = state?.token && (generation || state.kind === "assistant")
+        ? readEditor(this.document, this.contentWindow.wrappedJSObject, assistantLocation.site, status) : null;
+      this.#editorState = pad && state?.token ? hasProjectTree(this.document) ? "project" : current
+        ? current.complete ? "source" : "excerpt"
+        : this.#files.size ? "recent" : status.state ?? "no-file" : undefined;
       if (state?.kind === "assistant" && state.requestId && state.requestId !== this.#lastRequest) {
         const panel = readPlatformAssistant(this.document);
-        const file = readEditor(this.document, this.contentWindow.wrappedJSObject, assistantLocation.site);
+        const file = current;
         if (!this.#question && key) {
           const text = await loadInterviewQuestion(this.document, question, ms =>
             new Promise(resolve => this.contentWindow.setTimeout(resolve, ms)));
@@ -75,20 +90,37 @@ export class CloakfoxIdeMirrorChild extends JSWindowActorChild {
         const assistant = this.#question
           ? { messages: [], transcript: "", busy: false, ...panel, task: this.#question }
           : panel;
+        let project;
+        if (pad && state.project) {
+          try {
+            project = await collectProject(this.document, this.contentWindow.wrappedJSObject, file,
+              ms => new Promise(resolve => this.contentWindow.setTimeout(resolve, ms)),
+              async () => {
+                const now = await this.sendQuery("State", { href, question, editorState: "scanning" });
+                return now?.requestId === state.requestId && now?.token === state.token;
+              });
+            if (!project) {
+              this.#lastRequest = state.requestId;
+              return;
+            }
+          } catch (_) { /* Fall back to the visible editor on unsupported layouts. */ }
+        }
+        const buffers = project?.files ?? (file ? [file] : []);
+        const paths = new Set(buffers.map(item => item.path));
         const accepted = await this.sendQuery("Snapshot", {
           requestId: state.requestId,
           token: state.token,
           scope: assistantLocation.scope,
           assistant,
           activePath: file?.path ?? "",
-          files: file ? [file, ...[...this.#files.values()].reverse().filter(item => item.path !== file.path)] : [],
+          files: project ? buffers : [...buffers, ...[...this.#files.values()].reverse().filter(item => !paths.has(item.path))],
+          total: project?.total,
         });
         if (accepted) this.#lastRequest = state.requestId;
         return;
       }
       if (!generation) return;
-      const current = readEditor(this.document, this.contentWindow.wrappedJSObject, location.site);
-      if (!current) return;
+      if (!current) { this.#candidate = null; return; }
       // On file switches, wait for a second sample so an asynchronously
       // rerendered editor has a chance to catch up to the selected tab.
       const stable = current.path === this.#candidate?.path;

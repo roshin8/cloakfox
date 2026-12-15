@@ -284,3 +284,72 @@ test("latest plain reply supersedes an older plan without mixing the composer or
   copy.parentElement = pane;
   assert.equal(readPlatformAssistant(doc), null);
 });
+
+test("a project pad pairs the Open files tab with its own editor, excluding the AI composer", () => {
+  const tab = { getAttribute: () => null, textContent: "App.tsxClose App.tsx" };
+  const code = { getClientRects: () => [true], contains: () => false, querySelectorAll: () => [{ textContent: "const count = 0;" }] };
+  const container = { querySelector: () => null, querySelectorAll: () => [code] };
+  const tabs = { ownerDocument: {}, parentElement: container, querySelectorAll: () => [tab] };
+  const doc = { querySelector: () => tabs, querySelectorAll: () => { throw new Error("avoid unrelated panels"); } };
+  assert.deepEqual(readEditor(doc, {}, "CoderPad"), {
+    path: "App.tsx", text: "const count = 0;", complete: false,
+  });
+  tab.textContent = "Header.tsx Close Header.tsx";
+  assert.equal(readEditor(doc, {}, "CoderPad").path, "Header.tsx");
+  tab.textContent = "credentials.json Close credentials.json";
+  assert.equal(readEditor(doc, {}, "CoderPad"), null);
+  tab.textContent = "App.tsx";
+  const wrapper = { ...code, contains: child => child === code };
+  container.querySelectorAll = () => [wrapper, code];
+  const monaco = { editor: { getEditors: () => [{ getDomNode: () => code, getModel: () => ({ getValue: () => "full buffer" }) }] } };
+  assert.deepEqual(readEditor(doc, { monaco }, "CoderPad"), { path: "App.tsx", text: "full buffer", complete: true });
+  container.querySelectorAll = () => [code, { ...code }];
+  assert.equal(readEditor(doc, {}, "CoderPad"), null);
+  container.querySelectorAll = () => [code];
+  container.querySelector = () => ({});
+  assert.equal(readEditor(doc, {}, "CoderPad"), null);
+});
+
+test("project review collects unique source rows and restores the selected file without typing", async () => {
+  const { collectProject } = await import("../../additions/browser/components/cloakfox/actors/CloakfoxIdeMirrorSource.sys.mjs");
+  let selected = "src/App.tsx";
+  const opened = [];
+  const items = [
+    ...Array.from({ length: 105 }, (_, i) => "app/node_modules/pkg/lib" + i + ".js"),
+    "package-lock.json", "client/package-lock.json", "src/App.tsx", "src/components/Item.tsx",
+    "package.json", ".env", "secrets/db.json",
+  ].map(path => ({
+    getClientRects: () => [1], closest: () => null,
+    ownerDocument: { defaultView: { atob } },
+    getAttribute: k => k === "data-file-id" ? btoa(path) : null,
+    querySelector: () => ({ textContent: path.split("/").at(-1), click() { opened.push(path); selected = path; } }),
+  }));
+  const tab = { getAttribute: key => key === "aria-label" ? selected : null };
+  const pane = { getClientRects: () => [1], querySelectorAll: () => [] };
+  const tabs = { ownerDocument: {}, parentElement: { querySelector: () => null, querySelectorAll: () => [pane] },
+    querySelector: () => tab, querySelectorAll: () => [tab] };
+  const events = {};
+  const doc = { visibilityState: "visible", documentURI: "https://app.coderpad.io/example",
+    addEventListener: (type, fn) => { events[type] = fn; }, removeEventListener: type => { delete events[type]; },
+    querySelector: key => key.includes("Open files") ? tabs : null,
+    querySelectorAll: key => key.includes("data-file-id") ? items : [] };
+  const page = { monaco: { editor: { getEditors: () => [{ getDomNode: () => pane,
+    getModel: () => ({ getValue: () => selected + " source" }) }] } } };
+  const current = readEditor(doc, page, "CoderPad");
+  const result = await collectProject(doc, page, current, async () => {}, async () => true);
+  assert.equal(result.total, 3);
+  assert.deepEqual(result.files.map(f => f.text), ["src/App.tsx source", "src/components/Item.tsx source", "package.json source"]);
+  assert.deepEqual(opened, ["src/components/Item.tsx", "package.json", "src/App.tsx"]);
+  assert.deepEqual(events, {});
+  assert.equal(await collectProject(doc, page, current, async () => events.keydown({ isTrusted: true }), async () => true), null);
+  assert.equal(selected, "src/components/Item.tsx");
+});
+
+test("CoderPad ignores dependency buffers even when selected by the user", () => {
+  for (const name of ["package-lock.json", "apps/web/package-lock.json", "node_modules/p/index.js", "src/node_modules/b/package.json"]) {
+    const editor = editorFixture(name, "dependency");
+    assert.equal(readEditor(editor.document, { monaco: editor.publicMonaco }, "CoderPad"), null);
+  }
+  const editor = editorFixture("src/package.json", "manifest");
+  assert.equal(readEditor(editor.document, { monaco: editor.publicMonaco }, "CoderPad").text, "manifest");
+});
