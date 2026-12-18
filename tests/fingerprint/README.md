@@ -23,6 +23,27 @@ malformed settings, mutable state and native controls. Canvas results default to
 WebGL uses `REPORT_DIR` or a fresh temporary directory.
 Neither probe requires membership in fingerprint-library reference tables.
 
+The opt-in **Mask additional GPU image readbacks** setting is off by default.
+It supports normalized byte-color and packed 565/4444/5551 layouts accepted by
+the native framebuffer. Pixel-buffer output is masked before upload, preserving
+row skips, padding and untouched bytes. Float and integer computation formats
+retain the separate precise-readback policy. Masking can change image values and
+pixel-buffer transfers may use more CPU and memory.
+
+```bash
+python3 tests/fingerprint/test_image_readback_mask.py
+CLOAKFOX_BIN=/path/to/Cloakfox.app/Contents/MacOS/cloakfox \
+  python tests/fingerprint/probe_webgl_image_readback.py
+CLOAKFOX_BIN=/path/to/Cloakfox.app/Contents/MacOS/cloakfox \
+  python tests/fingerprint/probe_settings_search.py
+```
+
+These probes use disposable profiles and local pages. The GPU probe covers
+default blocking, masked PBO/direct consistency, buffer copies, clipping and
+failed reads, strict numerical formats, determinism and site isolation. Settings
+search covers labels, descriptions and preference keys across categories, hidden
+media controls, keyboard shortcuts and restoration of drafts/disclosures.
+
 ## Letterboxing / native window geometry
 
 ```bash

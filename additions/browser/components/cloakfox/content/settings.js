@@ -1733,15 +1733,25 @@ document.addEventListener("DOMContentLoaded", () => {
   searchLabel.textContent = "Find a setting";
   const search = document.createElement("input"); search.type = "search"; search.id = "cfx-settings-search";
   search.placeholder = "Search settings…";
+  search.setAttribute("aria-describedby", "cfx-settings-search-status");
+  search.setAttribute("aria-keyshortcuts", "Control+k Meta+k");
+  const searchControls = document.createElement("div"); searchControls.className = "settings-search-controls";
+  const clearSearch = document.createElement("button"); clearSearch.type = "button";
+  clearSearch.id = "cfx-settings-search-clear"; clearSearch.textContent = "Clear"; clearSearch.hidden = true;
+  clearSearch.setAttribute("aria-label", "Clear settings search");
+  searchControls.append(search, clearSearch);
+  const searchStatus = document.createElement("p"); searchStatus.id = "cfx-settings-search-status";
+  searchStatus.className = "settings-search-status"; searchStatus.setAttribute("role", "status");
+  searchStatus.setAttribute("aria-live", "polite"); searchStatus.setAttribute("aria-atomic", "true");
   const nav = document.createElement("nav"); nav.setAttribute("aria-label", "Settings categories");
-  sidebar.append(context, searchLabel, search, nav);
+  sidebar.append(context, searchLabel, searchControls, searchStatus, nav);
   main.before(sidebar); document.body.classList.add("has-settings-sidebar");
   const header = document.createElement("header"); header.className = "category-header";
   const title = document.createElement("h1"); title.id = "cfx-category-title"; title.tabIndex = -1;
   const description = document.createElement("p");
   header.append(title, description); main.prepend(header);
   const empty = document.createElement("p"); empty.className = "settings-empty"; empty.hidden = true;
-  empty.textContent = "No settings match. Try a category name, such as proxy, screen or language."; main.append(empty);
+  empty.textContent = "No settings match. Try a setting or category name, such as proxy, screen or language."; main.append(empty);
   const appearance = document.createElement("div"); appearance.className = "settings-appearance";
   function appearanceSelect(id, label, choices, pref, fallback) {
     const field = document.createElement("label"); field.textContent = label;
@@ -1835,6 +1845,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   let active = "identity";
+  // Searching reveals the original controls, retaining drafts and listeners.
+  // Restore disclosure and device-tab visibility when the query changes or clears.
+  const searchDisclosures = new Map();
+  const searchDevicePanels = new Map();
+  const searchText = node => `${node.textContent} ${[...node.querySelectorAll("[title]")].map(item => item.title).join(" ")}`.replace(/\s+/g, " ").toLocaleLowerCase();
   const links = new Map();
   const categoryIcons = ["<circle cx=\"12\" cy=\"8\" r=\"3\"/><path d=\"M5 21v-3a7 7 0 0 1 14 0v3\"/>", "<rect x=\"3\" y=\"4\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M8 21h8m-4-4v4\"/>", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18\"/>", "<path d=\"m11 4-6 5H2v6h3l6 5ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14\"/>", "<path d=\"M8 8h8v8H8ZM12 3v5m0 8v5M3 12h5m8 0h5\"/>", "<path d=\"m12 3-8 3v6c0 4 4 7 8 9 4-2 8-5 8-9V6Z\"/>", "<rect x=\"4\" y=\"3\" width=\"16\" height=\"18\" rx=\"2\"/><path d=\"M8 8h8M8 12h8M8 16h4\"/>", "<path d=\"m3 7 9-4 9 4-9 4ZM3 7v10l9 4 9-4V7M12 11v10\"/>"];
   categories.forEach((category,index) => {
@@ -1873,7 +1888,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.documentElement.dataset.theme = theme.value;
     document.body.dataset.layout = layout.value;
     document.body.dataset.category = active;
-    const query = search.value.trim().toLocaleLowerCase();
+    const query = search.value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    document.body.classList.toggle("settings-searching", !!query);
+    clearSearch.hidden = !search.value;
+    for (const [node, open] of searchDisclosures) if (node.isConnected) node.open = open;
+    for (const [node, hidden] of searchDevicePanels) if (node.isConnected) node.hidden = hidden;
+    if (query) {
+      for (const node of main.querySelectorAll("details")) if (!searchDisclosures.has(node)) searchDisclosures.set(node, node.open);
+      for (const node of main.querySelectorAll(".media-device-panel")) if (!searchDevicePanels.has(node)) searchDevicePanels.set(node, node.hidden);
+    } else { searchDisclosures.clear(); searchDevicePanels.clear(); }
     const currentCategory = categories.find(item => item.id === active);
     const available = currentCategory.panels.filter(id => groups.has(id) && panelSupportsSelectedBrowser(id));
     const selected = selectedPanels.get(active);
@@ -1909,13 +1932,20 @@ document.addEventListener("DOMContentLoaded", () => {
       for (const id of category.panels) {
         const panel = document.getElementById(id); if (!panel) continue;
         const supported = panelSupportsSelectedBrowser(id);
-        const match = supported && (query ? `${category.label} ${panel.textContent}`.toLocaleLowerCase().includes(query) : layout.value === "grouped" || category.id === active);
+        const categoryMatch = !!query && category.label.toLocaleLowerCase().includes(query);
+        const match = supported && (query ? categoryMatch || searchText(panel).includes(query) : layout.value === "grouped" || category.id === active);
         const visible = match && (query || layout.value === "grouped" || id === selectedId);
         panel.hidden = !visible;
         const group = groups.get(id); group.hidden = !visible;
         if (layout.value === "console" || query) group.open = true;
-        if (query && match) for (const disclosure of panel.querySelectorAll("details")) {
-          if (disclosure.textContent.toLocaleLowerCase().includes(query)) disclosure.open = true;
+        if (query && match) {
+          if (panel.tagName === "DETAILS") panel.open = true;
+          for (const disclosure of panel.querySelectorAll("details")) {
+            if (categoryMatch || searchText(disclosure).includes(query)) disclosure.open = true;
+          }
+          for (const device of panel.querySelectorAll(".media-device-panel")) {
+            device.hidden = !categoryMatch && !searchText(device).includes(query);
+          }
         }
         if (layout.value === "console" && !query && category.id === active && available.length > 1) {
           panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", `tab-${id}`);
@@ -1929,8 +1959,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const category = categories.find(item=>item.id===active);
     title.textContent = query ? "Search settings" : layout.value === "grouped" ? "All controls" : category.label;
-    description.textContent = query ? `${count} sections match “${search.value.trim()}”. Clear search to return to your category.`
+    description.textContent = query ? `${count} ${count === 1 ? "section matches" : "sections match"} “${search.value.trim()}”. Clear search to return to your category.`
       : layout.value === "grouped" ? "The complete settings page. Use the sidebar to jump between sections, or switch to Focused for one category at a time." : category.description;
+    const status = query ? `${count} ${count === 1 ? "section" : "sections"} found.` : "Search all categories · Ctrl/⌘ K";
+    if (searchStatus.textContent !== status) searchStatus.textContent = status;
     empty.hidden = count > 0;
   }
   function followHash() {
@@ -1943,11 +1975,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     search.value = ""; render();
     const target = document.getElementById(hash);
+    const devicePanel = target?.closest(".media-device-panel");
+    if (devicePanel) document.getElementById("grp-media")?._selectMediaDeviceTab?.(devicePanel.dataset.device, false, false);
     for (let node = target; node && node !== main; node = node.parentElement) {
       if (node.tagName === "DETAILS") node.open = true;
     }
   }
   search.addEventListener("input",render);
+  function resetSearch() { search.value = ""; render(); search.focus({preventScroll:true}); }
+  clearSearch.addEventListener("click", resetSearch);
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape" && search.value) { event.preventDefault(); event.stopPropagation(); resetSearch(); }
+  });
+  document.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLocaleLowerCase() === "k") {
+      event.preventDefault(); search.focus(); search.select();
+    }
+  });
   // Hold the current category through its gaps; switch only when the next
   // category's first visible section crosses the reading line below the toolbar.
   let scrollTrackingFrame = 0;

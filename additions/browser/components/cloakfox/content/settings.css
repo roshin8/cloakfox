@@ -945,7 +945,15 @@ input::placeholder{color:var(--text-muted);opacity:1}
 body[data-layout="console"][data-category="identity"] .category-header { display:none; }
 body[data-layout="console"][data-category="identity"] .settings-group:has(> #cfx-persona-panel) { border:0; background:transparent; box-shadow:none; }
 body[data-layout="console"][data-category="identity"] .settings-group:has(> #cfx-persona-panel) > summary { display:none; }
-.settings-sidebar label[for="cfx-settings-search"],#cfx-settings-search { display:none; }
+.settings-search-controls { display:flex; align-items:center; gap:6px; }
+.settings-search-controls input { flex:1; }
+.settings-search-controls button { flex:none; padding:6px 8px; min-height:30px; border:1px solid var(--border); border-radius:3px; background:var(--bg-input); color:var(--text-dim); font:12px var(--sans); cursor:pointer; }
+.settings-search-controls button:hover { color:var(--accent); border-color:var(--accent); }
+.settings-search-controls :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.settings-search-status { min-height:2.8em; margin:7px 0 0; color:var(--text-muted); font-size:11px; line-height:1.4; }
+body.settings-searching[data-layout] .category-header { display:block; }
+body.settings-searching .focused-context-header,
+body.settings-searching #grp-media .media-device-tabs { display:none; }
 #cfx-persona-panel { padding:24px 26px 22px; background:var(--bg); }
 body[data-layout="grouped"] .settings-group:has(> #cfx-persona-panel) { overflow:hidden; }
 body[data-layout="grouped"] #cfx-persona-panel {
