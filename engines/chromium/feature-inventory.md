@@ -448,6 +448,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `current-ipv6`
 - `destination`
 - `grp-audio`
+- `grp-display-features`
 - `grp-geo`
 - `grp-graphics`
 - `grp-hidden`
@@ -467,6 +468,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `recheck`
 - `sec-appearance`
 - `sec-audio`
+- `sec-connections`
 - `sec-display`
 - `sec-geo`
 - `sec-graphics`

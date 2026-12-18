@@ -88,6 +88,7 @@ loadNetwork();
     displayIPs();
   });
   const response=selectField('When a conflict is detected',[['warning','Show warning page'],['notification','Show notification only']]);
+  response.id='cfx-ip-response';
   response.value=Services.prefs.getStringPref('cloakfox.ip_conflicts.response','warning');
   response.onchange=()=>{Services.prefs.setStringPref('cloakfox.ip_conflicts.response',response.value);Services.prefs.savePrefFile(null);};
   const rulesTitle=document.createElement('h3');rulesTitle.textContent='Websites to check';panel.append(rulesTitle);
@@ -96,6 +97,10 @@ loadNetwork();
   const fields=document.createElement('div');fields.className='ip-manager-fields';panel.append(fields);
   function domainInput(text){const label=document.createElement('label');label.textContent=text;const input=document.createElement('textarea');input.placeholder='example.com';label.append(input);fields.append(label);return input;}
   const included=domainInput('Included hostnames — one per line'),excluded=domainInput('Excluded hostnames — one per line');
+  scope.id='cfx-ip-rule-scope';
+  ruleMode.id='cfx-ip-rule-mode';
+  included.id='cfx-ip-include';
+  excluded.id='cfx-ip-exclude';
   const help=document.createElement('p');help.textContent='Hostnames include their subdomains. Exclusions win. Manual checks ignore this website filter.';panel.append(help);
   const ruleStatus=document.createElement('p');ruleStatus.setAttribute('role','status');panel.append(ruleStatus);
   function action(text,fn,parent=panel){const button=document.createElement('button');button.type='button';button.textContent=text;button.onclick=()=>{try{fn();}catch(error){ruleStatus.textContent=error.message;}};parent.append(button);return button;}

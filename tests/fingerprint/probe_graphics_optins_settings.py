@@ -55,7 +55,7 @@ def main():
                 driver.set_context('content')
 
         def load():
-            driver.get('about:cloakfox#sec-hardening')
+            driver.get('about:cloakfox#sec-graphics')
             WebDriverWait(driver, 15).until(lambda d: all(
                 d.find_elements(By.CSS_SELECTOR, f'input[data-pref="{pref}"]') for pref in POLICIES))
 

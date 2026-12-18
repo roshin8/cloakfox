@@ -48,6 +48,10 @@
   const browser = field('Reported browser', 'select');
   for (const value of ['firefox','chrome','edge','chromium','safari']) element('option', value, browser).value = value;
   const version = field('Browser version (auto, random-recent or major number)');
+  for (const [key, control] of Object.entries({name, opening, proxy, required, temporary,
+      mode, persona, source, hardware, browser, version})) {
+    control.id = 'cfx-template-' + key;
+  }
   const summary = element('p');
   const status = element('p'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   let items = [];

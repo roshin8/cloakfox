@@ -1,4 +1,5 @@
 const { confirmConsistencyChange } = ChromeUtils.importESModule("resource:///modules/CloakfoxInspector.sys.mjs");
+import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=control-help-1";
 import { initMediaWebsiteLabels, initCameraExposure, initMicrophoneExposure } from "./media-label-controls.mjs";
 import { getPersonaHardwareFamilies } from "resource:///modules/CloakfoxBayesianNetwork.sys.mjs";
 import { listBrowserFamilies, listBrowserVersions, normalizeBrowserSelection } from "resource:///modules/CloakfoxBrowserProfiles.sys.mjs";
@@ -316,9 +317,6 @@ const GROUPS = {
     ["navigator.oscpu",               "navigator.oscpu"],
     ["navigator.hardwareConcurrency", "navigator.hardwareConcurrency"],
     ["navigator:maxTouchPoints",      "navigator:maxTouchPoints"],
-    ["navigator.language",            "navigator.language"],
-    ["Accept-Language header",        "headers.Accept-Language"],
-    ["Accept-Encoding header",        "headers.Accept-Encoding"],
     ["User-Agent header",             "headers.User-Agent"],
   ],
   "grp-screen": [
@@ -338,6 +336,7 @@ const GROUPS = {
     ["screen.orientation.type", "screen:orientation:type"],
   ],
   "grp-graphics": [
+    ["navigator:webgpu:disabled",    "navigator:webgpu:disabled"],
     ["webGl.vendor",   "webGl:vendor"],
     ["webGl.renderer", "webGl:renderer"],
   ],
@@ -348,6 +347,8 @@ const GROUPS = {
   ],
   "grp-fonts": [],   // populated below from seeds (no overrides — derived)
   "grp-locale": [
+    ["Accept-Language header",        "headers.Accept-Language"],
+    ["navigator.language",            "navigator.language"],
     ["locale.language", "locale:language"],
     ["locale.region",   "locale:region"],
     ["locale.script",   "locale:script"],
@@ -357,8 +358,9 @@ const GROUPS = {
     ["longitude", "geolocation:longitude"],
     ["accuracy",  "geolocation:accuracy"],
   ],
-  "grp-network": [   // public IPs sourced from parent sharedData; the
-                     // override fields below let the user pin custom ones.
+  "grp-network": [
+    ["Accept-Encoding header",        "headers.Accept-Encoding"],
+    // Public IPs come from parent sharedData unless overridden here.
     ["WebRTC IPv4 override", "webrtc:ipv4"],
     ["WebRTC IPv6 override", "webrtc:ipv6"],
   ],
@@ -369,6 +371,8 @@ const GROUPS = {
     ["Maximum exposed speakers", "mediaDevices:speakers"],
     ["codecs:spoof",                              "codecs:spoof"],
     ["mediaCapabilities:spoof",                   "mediaCapabilities:spoof"],
+  ],
+  "grp-display-features": [
     ["mediaFeature:resolution",                   "mediaFeature:resolution"],
     ["mediaFeature:invertedColors",               "mediaFeature:invertedColors"],
     ["mediaFeature:prefersReducedMotion",         "mediaFeature:prefersReducedMotion"],
@@ -384,7 +388,6 @@ const GROUPS = {
     ["indexedDB:databases:hidden",   "indexedDB:databases:hidden"],
     ["document:lastModified:hidden", "document:lastModified:hidden"],
     ["navigator:vibrate:disabled",   "navigator:vibrate:disabled"],
-    ["navigator:webgpu:disabled",    "navigator:webgpu:disabled"],
   ],
 };
 
@@ -407,7 +410,7 @@ function makePresetRow(definition, cfg, ucid, overrides, onChange) {
   const ownedKeys = Object.keys(definition.values(definition.items[0], cfg || {}));
   const automatic = document.createElement("option");
   automatic.value = "auto";
-  automatic.textContent = "Automatic — from persona";
+  automatic.textContent = "Default (from identity)";
   select.appendChild(automatic);
   const custom = document.createElement("option");
   custom.value = "custom";
@@ -445,6 +448,8 @@ function makePresetRow(definition, cfg, ucid, overrides, onChange) {
     onChange();
   });
   row.append(label, select, document.createElement("span"));
+  addControlHelp(select, "settings_preset." + definition.id,
+    "Applies a matching set of values to this container. Choose Default to clear these overrides and use the generated identity.", label);
   return row;
 }
 
@@ -476,32 +481,21 @@ const FIELD_LABELS = {
 // Boolean cloak_cfg keys render presence-as-on. Absence = no spoof.
 function fmtValue(key, v) {
   if (v === undefined || v === null || v === "") return "Not overridden";
-  if (KEY_TYPES[key] === "bool") return v ? "spoofed (on)" : "off";
+  if (KEY_TYPES[key] === "bool") return v ? "On" : "Off";
   return String(v);
 }
 
 // Build an editable row. UX:
 //   • Click the VALUE to edit — no separate edit button.
 //   • Text/number inputs auto-save on blur (no save button to click).
-//   • Booleans are inline cycle buttons: click → cycles between
-//     "spoofed (on)" / "off" / "auto (from persona)" with no popup.
+//   • Boolean menus show the default value and explicit On / Off choices.
 //   • Overridden rows show a small × at the end to reset to persona.
 function makeRow(label, key, cfg, ucid, overrides, onChange) {
   const row = document.createElement("div");
-  row.className = "spoof-row dyn";
+  row.className = "spoof-row dyn field-row";
   if (["mediaDevices:micros", "mediaDevices:webcams", "mediaDevices:speakers"].includes(key)) row.classList.add("media-device-limit");
 
-  const k = document.createElement("span");
-  k.className = "k";
-  k.textContent = FIELD_LABELS[key] || label;
-  k.title = key;
-  if (["navigator.userAgent", "navigator.appVersion", "navigator.oscpu", "headers.User-Agent", "navigator.language", "headers.Accept-Language"].includes(key)) {
-    k.classList.add("identity-field-label");
-    const technical = document.createElement("small");
-    technical.textContent = key;
-    k.append(technical);
-  }
-
+  const accessibleName = FIELD_LABELS[key] || FIELD_DETAILS[key]?.[0] || label;
   const rawVal = cfg ? cfg[key] : undefined;
   const isBool = KEY_TYPES[key] === "bool";
 
@@ -509,6 +503,8 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
   v.className = "v";
   v.type = "button";
   const sval = fmtValue(key, rawVal);
+  const k = createFieldName(document, key, accessibleName, sval);
+  v.setAttribute("aria-label", `${accessibleName}, ${sval}`);
   v.textContent = trunc(sval, 80);
   v.title = String(rawVal ?? sval);
   if (sval === "Not overridden") v.classList.add("v-empty");
@@ -546,9 +542,9 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
   const choices = isBool ? [true, false] : FIELD_CHOICES[key];
   if (choices) {
     const picker = document.createElement("select");
-    picker.setAttribute("aria-label", FIELD_LABELS[key] || label);
+    picker.setAttribute("aria-label", accessibleName);
     picker.dataset.key = key;
-    picker.add(new Option(key in overrides ? "Automatic (from identity)" : `Automatic (${fmtValue(key, rawVal)})`, "auto"));
+    picker.add(new Option(key in overrides ? "Default (from identity)" : `Default (${fmtValue(key, rawVal)})`, "auto"));
     for (const value of choices) picker.add(new Option(isBool ? (value ? "On" : "Off") : String(value), String(value)));
     if (!isBool) picker.add(new Option("Custom…", "custom"));
     picker.value = key in overrides ? String(overrides[key]) : "auto";
@@ -610,6 +606,7 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
     } else {
       input.rows = Math.min(6, Math.max(2, Math.ceil(initialValue.length / 60)));
     }
+    input.setAttribute("aria-label", accessibleName);
     input.value = initialValue;
     input.className = "row-input";
     v.replaceWith(input);
@@ -647,9 +644,7 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
     });
   }
 
-  row.appendChild(k);
-  row.appendChild(v);
-  row.appendChild(actions);
+  row.append(k, v, actions);
   return row;
 }
 
@@ -1225,6 +1220,7 @@ document.addEventListener("DOMContentLoaded", () => {
     populateGrid("grp-locale",    cfg, GROUPS["grp-locale"],    ucid, overrides, onEdit);
     populateGrid("grp-geo",       cfg, GROUPS["grp-geo"],       ucid, overrides, onEdit);
     populateGrid("grp-network",   cfg, GROUPS["grp-network"],   ucid, overrides, onEdit);
+    populateGrid("grp-display-features", cfg, GROUPS["grp-display-features"], ucid, overrides, onEdit);
     populateGrid("grp-media",     cfg, GROUPS["grp-media"],     ucid, overrides, onEdit);
     populateGrid("grp-voices",    cfg, GROUPS["grp-voices"],    ucid, overrides, onEdit);
     populateGrid("grp-hidden",    cfg, GROUPS["grp-hidden"],    ucid, overrides, onEdit);
@@ -1704,12 +1700,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const details = [...main.querySelectorAll(":scope > details")];
   details.forEach((node, index) => { node.id ||= `cfx-reference-${index}`; });
   const categories = [
-    {id:"identity",label:"Persona & identity",description:"Generate an identity, edit its reported fields, choose an engine, reset data, or open help.",panels:["cfx-persona-panel","sec-identity","cfx-font-settings","cfx-persona-similarity","sec-appearance","sec-screen-management","cfx-engine-settings","cfx-identity-maintenance","cfx-identity-help"]},
-    {id:"display",label:"Display & graphics",description:"Customize screen geometry, virtual screens, pixel density and the graphics identity.",panels:["sec-display","sec-graphics"]},
+    {id:"identity",label:"Persona & identity",description:"Generate an identity, edit its reported fields, choose an engine, reset data, or open help.",panels:["cfx-persona-panel","sec-identity","cfx-font-settings","cfx-persona-similarity","sec-appearance","cfx-engine-settings","cfx-identity-maintenance","cfx-identity-help"]},
+    {id:"display",label:"Display & graphics",description:"Customize screen geometry, virtual screens, pixel density and the graphics identity.",panels:["sec-display","sec-screen-management","sec-graphics"]},
     {id:"region",label:"Language & region",description:"Coordinate language, timezone and optional location for this container.",panels:["cfx-region-settings","sec-locale","sec-geo"]},
     {id:"media",label:"Audio & media",description:"Control audio characteristics, media capabilities and exposed device surfaces.",panels:["sec-audio","sec-media"]},
-    {id:"connections",label:"Connections & proxies",description:"Choose this container’s connection policy and manage saved proxy routes.",panels:["sec-network-policy","cfx-proxy-manager","cfx-ip-conflict-panel"]},
-    {id:"privacy",label:"Privacy & permissions",description:"Choose protection presets, compatibility exceptions and permission expiry.",panels:["cfx-privacy-settings","cfx-permission-settings","sec-hardening"]},
+    {id:"connections",label:"Connections & proxies",description:"Manage WebRTC, WebSockets, HTTP compression and saved proxy routes.",panels:["sec-network-policy","sec-connections","cfx-proxy-manager","cfx-ip-conflict-panel"]},
+    {id:"privacy",label:"Privacy & permissions",description:"Manage website privacy, protection presets, compatibility exceptions and permission expiry.",panels:["cfx-privacy-settings","cfx-permission-settings","sec-hardening"]},
     {id:"templates",label:"Persona templates",description:"Reuse a persona configuration to create containers with independent identity secrets.",panels:["cfx-template-settings"]},
     {id:"containers",label:"Containers & backups",description:"Manage site assignments, temporary containers and encrypted identity backups.",panels:["cfx-container-workflows"]},
     {id:"network",label:"DNS & tracking",description:"Browser-wide DNS and tracking protection settings apply across containers.",panels:["cfx-dns-settings","cfx-tracking-settings"]},
@@ -2025,6 +2021,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("hashchange",followHash);
   window.addEventListener("popstate",followHash);
   // Container workflows mount asynchronously. Classify newly mounted panels too.
+  initSettingsHelp(document);
   new MutationObserver(render).observe(main,{childList:true});
   followHash();
 });

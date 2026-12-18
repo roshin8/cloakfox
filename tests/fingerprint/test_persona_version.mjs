@@ -40,6 +40,8 @@ function harness(version = '155.0.1', hostOS = 'WINNT', sampler = () => ({ userA
 // New region/policy metadata is validated by its own suite; this regression
 // verifies every pre-existing config field remains byte-for-byte intact.
 function legacyProjection(cfg) {
+  assert.equal(cfg['document:lastModified:hidden'], false);
+  delete cfg['document:lastModified:hidden'];
   for (const key of ['canvas:canonical_gpu','canvas:canonical_2d','canvas:render_privacy','webGl:backend_profile','timing:session_key_hi','timing:session_key_lo','mediaDevices:enabled','timezone','privacy:policy','locale:default','locale:all','navigator.languages','navigator.language']) delete cfg[key];
   return cfg;
 }
@@ -63,6 +65,22 @@ test('startup migrates legacy identity only and keeps seeds and unrelated cfg', 
   assert.deepEqual(legacyProjection(h.cfg()), { ...before, fonts: ["Arial", "Noto Sans Math"], "fingerprint:secret": seed, 'navigator.userAgent': ua('155.0'), 'headers.User-Agent': ua('155.0'), 'navigator.appVersion': ua('155.0').slice(8) });
   for (const name of ['math_seed','keyboard_seed','timing_seed']) assert.equal(h.prefs.get(`cloakfox.container.7.${name}`), seed);
   const first = h.prefs.get('cloakfox.s.cloak_cfg_7'); h.start(); assert.equal(h.prefs.get('cloakfox.s.cloak_cfg_7'), first);
+});
+test('timestamp migration retains explicit choices across repeated startup', () => {
+  const key = 'document:lastModified:hidden';
+  for (const choice of [undefined, true, false]) {
+    const h = harness();
+    setExisting(h, { ...legacy(), [key]: true });
+    const pref = 'cloakfox.container.7.override.' + key;
+    if (choice !== undefined) h.prefs.set(pref, choice);
+    for (let i = 0; i < 2; i++) {
+      h.start();
+      assert.equal(h.cfg()[key], choice ?? false);
+      assert.equal(h.prefs.get(pref), choice);
+      assert.equal(h.cfg()['canvas:seed'], 123);
+      assert.equal(h.cfg()['fingerprint:secret'], seed);
+    }
+  }
 });
 test('explicit identity overrides remain pinned while other generated fields migrate', () => {
   const h = harness(); const before = legacy();

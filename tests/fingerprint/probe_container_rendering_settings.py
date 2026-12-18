@@ -87,7 +87,7 @@ def main():
             driver.get('about:blank')
             WebDriverWait(driver, 20).until(lambda d: d.execute_script(
                 "return location.href==='about:blank' && document.readyState==='complete'"))
-            target = f'about:cloakfox?ucid={owner}#sec-hardening'
+            target = f'about:cloakfox?ucid={owner}#sec-graphics'
             driver.get(target)
             WebDriverWait(driver, 20).until(lambda d: d.execute_script(
                 "return location.href===arguments[0] && document.readyState==='complete'", target))
@@ -98,6 +98,8 @@ def main():
         def reveal(control):
             # The fixed settings header can cover WebDriver's default nearest
             # scroll position. Center the real control before native clicks.
+            WebDriverWait(driver,10).until(lambda d:d.execute_script(
+                "return arguments[0].getClientRects().length > 0", control))
             driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});", control)
             WebDriverWait(driver,10).until(lambda d:d.execute_script("""
               const c=arguments[0],r=c.getBoundingClientRect();
@@ -109,13 +111,11 @@ def main():
         def mode(key):
             driver.execute_script("location.hash='sec-graphics'")
             control=driver.find_element(By.CSS_SELECTOR, f'input[data-container-rendering="{key}"]')
-            WebDriverWait(driver,10).until(lambda _:control.is_displayed())
             return reveal(control)
 
         def backing(pref):
-            driver.execute_script("location.hash='sec-hardening'")
+            driver.execute_script("location.hash='sec-graphics'")
             control=driver.find_element(By.CSS_SELECTOR, f'input[data-pref="{pref}"]')
-            WebDriverWait(driver,10).until(lambda _:control.is_displayed())
             return reveal(control)
 
         def status():
@@ -187,7 +187,7 @@ def main():
                 check(state['line']=='underline' and state['skipInk']=='auto' and painted,
                     'actual Identity panel and canonical skip-ink text paint an underline without a parent-process hang')
             finally:
-                driver.execute_script("document.getElementById('cfx-owned-decoration-fixture')?.remove();location.hash='sec-hardening';")
+                driver.execute_script("document.getElementById('cfx-owned-decoration-fixture')?.remove();location.hash='sec-graphics';")
 
         def click_mode(owner, key, value):
             control = mode(key)
@@ -301,7 +301,15 @@ def main():
             load(selected)
             windows_before = snapshot(owners)
             check(mode(OBSERVED).is_selected() and OBSERVED not in windows_before[0]['overrides'], 'compatible reference persona defaults observed on without a saved override')
-            check('On by default' in driver.find_element(By.CSS_SELECTOR, 'input[data-container-rendering="rendering:gpu_observed"]').find_element(By.XPATH, '..').text, 'observed UI explains default activation')
+            info = reveal(driver.find_element(By.CSS_SELECTOR,
+                f'.flag-help:has([data-container-rendering="{OBSERVED}"]) .field-info'))
+            ActionChains(driver).move_to_element(info).perform()
+            tip = driver.find_element(By.ID, info.get_attribute("aria-describedby"))
+            WebDriverWait(driver, 10).until(lambda _: tip.is_displayed())
+            check('On by default' in tip.text and 'Current value On' in tip.text,
+                  'observed tooltip explains default activation and shows the active state')
+            ActionChains(driver).move_to_element(mode(OBSERVED)).perform()
+            WebDriverWait(driver, 10).until(lambda _: not tip.is_displayed())
             catalog=driver.find_element(By.ID,'cfx-observed-gpu-catalog')
             driver.execute_script('arguments[0].open=true;',catalog)
             source_root=Path(__file__).resolve().parents[2]/'additions/cloakcfg'

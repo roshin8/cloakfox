@@ -7,6 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -70,8 +71,94 @@ def main():
             query("navigator.userAgent")
             assert driver.execute_script("return document.querySelector('#grp-navigator .advanced-fields').open")
             assert driver.find_element("css selector", '#grp-navigator .k[title="navigator.userAgent"]').is_displayed()
+            query("document:lastModified:hidden")
+            picker = driver.find_element("css selector", '#grp-hidden [data-key="document:lastModified:hidden"]')
+            assert picker.is_displayed() and picker.get_property("value") == "auto"
+            assert driver.execute_script("return arguments[0].selectedOptions[0].text", picker) == "Default (Off)"
+            assert driver.execute_script("""
+              const rows = [...document.querySelectorAll(".field-row")];
+              return rows.length === 55 && rows.every(row => {
+                const label = row.querySelector(".k");
+                const info = label.querySelector(".field-info");
+                const tip = document.getElementById(info.getAttribute("aria-describedby"));
+                return label.querySelector(".field-caption + code").textContent === label.title &&
+                  tip.matches('[role=tooltip]') && !tip.querySelector("button");
+              }) && arguments[0].previousElementSibling.matches(".k") &&
+                !document.querySelector(".field-columns");
+            """, picker)
+            assert driver.execute_script("""
+              const defaults = [...document.querySelectorAll(".field-row select[data-key], .preset-select")]
+                .map(menu => menu.querySelector('option[value="auto"]').text);
+              return defaults.includes("Default (On)") && defaults.includes("Default (Off)") &&
+                defaults.every(text => text.startsWith("Default ("));
+            """)
+            label = driver.find_element("css selector", '#grp-hidden .k[title="document:lastModified:hidden"]')
+            info = label.find_element("class name", "field-info")
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", info)
+            assert driver.execute_script("""
+              const key = arguments[0].querySelector("code");
+              return key.getBoundingClientRect().top >= key.previousElementSibling.getBoundingClientRect().bottom &&
+                getComputedStyle(key).fontFamily.includes("monospace");
+            """, label)
+            tip = label.find_element("css selector", "[role=tooltip]")
+            ActionChains(driver).move_to_element(info).perform()
+            wait.until(lambda _: tip.is_displayed())
+            assert "empty string" in tip.text and "Current value Off" in tip.text
+            assert driver.switch_to.active_element != info
+            ActionChains(driver).move_to_element(tip).perform()
+            assert tip.is_displayed()
+            ActionChains(driver).move_to_element(search).perform()
+            wait.until(lambda _: not tip.is_displayed())
+            driver.execute_script("arguments[0].focus()", info)
+            wait.until(lambda _: tip.is_displayed())
+            info.send_keys(Keys.ESCAPE)
+            wait.until(lambda _: not tip.is_displayed())
+            assert driver.switch_to.active_element == info
             query("Mask additional GPU image readbacks")
-            assert driver.find_element("id", "sec-hardening").is_displayed()
+            assert driver.find_element("id", "sec-graphics").is_displayed()
+            assert driver.execute_script("""
+              const rows = [...document.querySelectorAll("label.flag-row")].filter(row =>
+                row.querySelector("input:is([data-pref], [data-container-rendering], [id])"));
+              return document.querySelectorAll("#sec-graphics .flag-help").length === 9 &&
+                rows.every(label => {
+                  const checkbox = label.querySelector("input");
+                  const info = label.parentElement.querySelector(".field-info");
+                  const key = label.querySelector("strong + code");
+                  const expected = checkbox.dataset.pref || checkbox.dataset.containerRendering || {
+                    "cfx-ip-lookup": "cloakfox.webrtc.ip_lookup.enabled",
+                    "cfx-network-follow-identity": "network_follow_identity",
+                  }[checkbox.id];
+                  return key?.textContent === expected && info && !label.contains(info) &&
+                    document.getElementById(info.getAttribute("aria-describedby")).matches("[role=tooltip]");
+                });
+            """)
+            query("cloakfox.opt.webgl_image_readback_mask")
+            toggle = driver.find_element("css selector", '[data-pref="cloakfox.opt.webgl_image_readback_mask"]')
+            icon = driver.find_element("css selector", '.flag-help:has([data-pref="cloakfox.opt.webgl_image_readback_mask"]) .field-info')
+            tip = driver.find_element("id", icon.get_attribute("aria-describedby"))
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})", icon)
+            ActionChains(driver).move_to_element(icon).perform()
+            wait.until(lambda _: tip.is_displayed())
+            assert "packed-color" in tip.text and "Current value Off" in tip.text
+            icon.click()
+            assert not toggle.is_selected()
+            icon.send_keys(Keys.ESCAPE)
+            wait.until(lambda _: not tip.is_displayed())
+            toggle.click()
+            driver.execute_script("arguments[0].focus()", icon)
+            wait.until(lambda _: tip.is_displayed())
+            assert "Current value On" in tip.text
+            icon.send_keys(Keys.ESCAPE)
+            toggle.click()
+            query("rendering:gpu_reference")
+            locked = driver.find_element("css selector", '[data-container-rendering="rendering:gpu_reference"]')
+            assert not locked.is_enabled()
+            icon = driver.find_element("css selector", '.flag-help:has([data-container-rendering="rendering:gpu_reference"]) .field-info')
+            driver.execute_script("arguments[0].focus({preventScroll:true})", icon)
+            tip = driver.find_element("id", icon.get_attribute("aria-describedby"))
+            wait.until(lambda _: tip.is_displayed())
+            assert "Requires container GPU" in tip.text and "(locked)" in tip.text
+            driver.execute_script("arguments[0].blur()", icon)
             driver.find_element("id", "cfx-settings-search-clear").click()
             assert driver.find_element("id", "sec-media").is_displayed()
             assert driver.execute_script("return !document.querySelector('#grp-navigator .advanced-fields').open")

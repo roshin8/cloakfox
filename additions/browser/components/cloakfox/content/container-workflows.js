@@ -31,6 +31,7 @@
   const routingLabel = element('label', 'Route exact-host rules automatically ');
   const routing = element('input', '', routingLabel);
   routing.type = 'checkbox';
+  routing.id = 'cfx-container-routing';
   const routingState = element('p');
   routingState.setAttribute('role', 'status');
   routing.addEventListener('change', () => {
