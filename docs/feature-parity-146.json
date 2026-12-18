@@ -39,8 +39,13 @@
     },
     {
       "feature": "Castle lab",
-      "status": "not_assessed",
-      "detail": "Not part of this verification. No Castle requests or port work performed; historical deferral is not a current parity claim."
+      "status": "measured_limited",
+      "detail": "Ten real sandbox measurements across normal/reloaded/private/reopened-private contexts on installed Cloakfox159 and Firefox158.0.1. Scores25/45 vs16/32 stable; all allow and signals empty. $0.05 total dashboard-confirmed; ledger exhausted. Exact scoring cause not exposed.",
+      "evidence": [
+        "tests/castle/README.md",
+        "tests/castle/server.test.mjs",
+        "docs/firefox-159/castle-comparison.md"
+      ]
     },
     {
       "feature": "Complete native privacy runtime parity",
