@@ -1,0 +1,129 @@
+diff --git a/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs b/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
+--- a/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
++++ b/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
+@@ -8,12 +8,14 @@
+ const kPrefResistFingerprinting = "privacy.resistFingerprinting";
+ const kPrefSpoofEnglish = "privacy.spoof_english";
+ const kTopicHttpOnModifyRequest = "http-on-modify-request";
+ 
+ const kPrefLetterboxing = "privacy.resistFingerprinting.letterboxing";
+ const kPrefCloakfoxEnabled = "cloakfox.enabled";
++// Keep the container display APIs active while allowing full-width layout.
++const kPrefFillWindow = "cloakfox.display.fill_window";
+ // Preference observers match complete dot-separated branches.
+ const kConfigBranch = "cloakfox.s.";
+ const kDisplayConfigPrefix = kConfigBranch + "cloak_cfg_";
+ const kPrefLetterboxingDimensions =
+   "privacy.resistFingerprinting.letterboxing.dimensions";
+ const kPrefLetterboxingTesting =
+@@ -57,12 +59,13 @@
+     this._initialized = true;
+ 
+     // Add unconditional observers
+     Services.prefs.addObserver(kPrefResistFingerprinting, this);
+     Services.prefs.addObserver(kPrefLetterboxing, this);
+     Services.prefs.addObserver(kPrefCloakfoxEnabled, this);
++    Services.prefs.addObserver(kPrefFillWindow, this);
+     XPCOMUtils.defineLazyPreferenceGetter(
+       this,
+       "_letterboxingDimensions",
+       kPrefLetterboxingDimensions,
+       "",
+       null,
+@@ -92,12 +95,13 @@
+       this._letterboxingPrefObserversAdded = false;
+     }
+     // Remove unconditional observers
+     Services.prefs.removeObserver(kPrefResistFingerprinting, this);
+     Services.prefs.removeObserver(kPrefLetterboxing, this);
+     Services.prefs.removeObserver(kPrefCloakfoxEnabled, this);
++    Services.prefs.removeObserver(kPrefFillWindow, this);
+     // Remove the RFP observers, swallowing exceptions if they weren't present
+     this._removeLanguagePrefObservers();
+   }
+ 
+   observe(subject, topic, data) {
+     switch (topic) {
+@@ -157,12 +161,13 @@
+         break;
+       case kPrefSpoofEnglish:
+         this._handleSpoofEnglishChanged();
+         break;
+       case kPrefLetterboxing:
+       case kPrefCloakfoxEnabled:
++      case kPrefFillWindow:
+         this._handleLetterboxingPrefChanged();
+         break;
+       default:
+         break;
+     }
+   }
+@@ -318,27 +323,26 @@
+     this._roundOrResetContentSize(aBrowser);
+   }
+ 
+   _handleLetterboxingPrefChanged() {
+     if (
+       Services.prefs.getBoolPref(kPrefLetterboxing, false) &&
+-      Services.prefs.getBoolPref(kPrefCloakfoxEnabled, true)
++      Services.prefs.getBoolPref(kPrefCloakfoxEnabled, true) &&
++      !Services.prefs.getBoolPref(kPrefFillWindow, false)
+     ) {
+       if (!this._letterboxingPrefObserversAdded) {
+         Services.ww.registerNotification(this);
+         Services.prefs.addObserver(kConfigBranch, this);
+         this._letterboxingPrefObserversAdded = true;
+-      }
+-      this._attachAllWindows();
+-    } else {
++        this._attachAllWindows();
++      }
++    } else if (this._letterboxingPrefObserversAdded) {
+       this._detachAllWindows();
+-      if (this._letterboxingPrefObserversAdded) {
+-        Services.ww.unregisterNotification(this);
+-        Services.prefs.removeObserver(kConfigBranch, this);
+-        this._letterboxingPrefObserversAdded = false;
+-      }
++      Services.ww.unregisterNotification(this);
++      Services.prefs.removeObserver(kConfigBranch, this);
++      this._letterboxingPrefObserversAdded = false;
+     }
+   }
+ 
+   // The function to parse the dimension set from the pref value. The pref value
+   // should be formated as 'width1xheight1, width2xheight2, ...'. For
+   // example, '100x100, 200x200, 400x200 ...'.
+@@ -724,14 +728,16 @@
+ 
+     // revert tabpanel's style to default
+     tabBrowser.tabpanels?.classList.remove("letterboxing");
+ 
+     // and restore default size on each browser element
+     for (let tab of tabBrowser.tabs) {
+-      let browser = tab.linkedBrowser;
+-      this._resetContentSize(browser);
++      const browser = tab.linkedBrowser;
++      if (browser?.isConnected) {
++        this._resetContentSize(browser);
++      }
+     }
+   }
+ 
+   _detachAllWindows() {
+     let windowList = Services.wm.getEnumerator("navigator:browser");
+ 
+@@ -752,12 +758,13 @@
+     win.addEventListener(
+       "load",
+       () => {
+         // We attach to the new window when it has been loaded if the new loaded
+         // window is a browsing window.
+         if (
++          !self._letterboxingPrefObserversAdded ||
+           win.document.documentElement.getAttribute("windowtype") !==
+           "navigator:browser"
+         ) {
+           return;
+         }
+         self._attachWindow(win);

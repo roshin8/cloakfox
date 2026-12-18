@@ -227,6 +227,29 @@ def main():
                         data = driver.execute_script(READ)
                         check(data["screen"] == [1000, 640] and data["avail"] == data["inner"],
                               "page stays within the configured work area", data)
+                        # Fill the content area even when the saved screen is narrower.
+                        # Check the actual edges as well as the content-facing measurements.
+                        driver.set_context("chrome")
+                        driver.execute_script("Services.prefs.setBoolPref('cloakfox.display.fill_window', true)")
+                        def fitted_page(d):
+                            return d.execute_script("""
+                              const browser = gBrowser.selectedBrowser;
+                              const page = browser.getBoundingClientRect();
+                              const stack = browser.parentElement.getBoundingClientRect();
+                              return page.width && page.height &&
+                                ["left", "right", "top", "bottom"].every(edge => page[edge] === stack[edge])
+                                ? [page.width, page.height] : null;
+                            """)
+                        fitted = WebDriverWait(driver, 5).until(fitted_page)
+                        driver.set_context("content")
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == fitted)
+                        data = driver.execute_script(READ)
+                        check(data["screen"] == [1000, 640] and data["visual"] == data["client"] == fitted
+                              and data["media"] and data["deviceMedia"], "edge-to-edge layout", data)
+                        driver.set_context("chrome")
+                        driver.execute_script("Services.prefs.clearUserPref('cloakfox.display.fill_window')")
+                        driver.set_context("content")
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 615])
                         configure(1, [0, 640], [600, 400], [600, 400], [500, 300])
                         WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == top["inner"])
                         data = driver.execute_script(READ)

@@ -1,5 +1,5 @@
 const { confirmConsistencyChange } = ChromeUtils.importESModule("resource:///modules/CloakfoxInspector.sys.mjs");
-import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=container-display-1";
+import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=window-fit-1";
 import { initMediaWebsiteLabels, initCameraExposure, initMicrophoneExposure } from "./media-label-controls.mjs";
 import { getPersonaHardwareFamilies } from "resource:///modules/CloakfoxBayesianNetwork.sys.mjs";
 import { listBrowserFamilies, listBrowserVersions, normalizeBrowserSelection } from "resource:///modules/CloakfoxBrowserProfiles.sys.mjs";
@@ -1605,7 +1605,7 @@ document.addEventListener("DOMContentLoaded", () => {
           Services.prefs.setBoolPref(pref, false);
         }
         else Services.prefs.setBoolPref(pref, el.checked);
-        if (pref === "cloakfox.appearance.colored_inactive_buttons") {
+        if (pref === "cloakfox.appearance.colored_inactive_buttons" || pref === "cloakfox.display.fill_window") {
           Services.prefs.savePrefFile(null);
           return;
         }
