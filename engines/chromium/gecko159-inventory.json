@@ -178,7 +178,8 @@
     "patches/cloakfox-audio-buffer-provenance.patch",
     "patches/cloakfox-audio-content-binding.patch",
     "patches/cloakfox-audioworklet-content-mask.patch",
-    "patches/cloakfox-image-readback-mask.patch"
+    "patches/cloakfox-image-readback-mask.patch",
+    "patches/cloakfox-delete-during-restore.patch"
   ],
   "preferences": [
     "cloakfox.opt.canvas_render_privacy",
@@ -635,12 +636,13 @@
     "patches/cloakfox-audio-content-binding.patch": "bcbc28587f2c21696d14b8630a1289436a1d7dcd3546f24023fb2693b7a83208",
     "patches/cloakfox-audioworklet-content-mask.patch": "db68e9ca8831a3fa3a63d9b85302a2a3bf87a864550ee64c766b09e04a2a2833",
     "patches/cloakfox-image-readback-mask.patch": "a4964fada182b4d4d1c3504b8bd3d1f7eac12f13a21ce219899c321cb7529373",
+    "patches/cloakfox-delete-during-restore.patch": "349614454a5480deac92d9c866dda086970c34a5aa9eee7a5678f7d9f441331b",
     "additions/browser/components/cloakfox/CloakfoxAppearance.sys.mjs": "ca73338a1505025e06604f0489dd6eb90db7818807774b463211fc7ed58da297",
     "additions/browser/components/cloakfox/CloakfoxBFNetwork.sys.mjs": "564a9dc342a08c9bfe00de75ba09d62bbb857a870e0ae3f59d10b305bb00d728",
     "additions/browser/components/cloakfox/CloakfoxBayesianNetwork.sys.mjs": "f55d9c3bf2b74f10d2fa8abfedc2a0b00c302ff812ca6d672a98aa90b7b9e9b2",
     "additions/browser/components/cloakfox/CloakfoxBrowserProfiles.sys.mjs": "956eebc7754e914786e534ef418553f807ec1f8ef80d75deb0e7804ec0fa0e83",
     "additions/browser/components/cloakfox/CloakfoxCameraNames.sys.mjs": "119af755ec03dce6a2e87b006b3131d00f1ad2cfa2fdbf12cb63b72a6750e7fb",
-    "additions/browser/components/cloakfox/CloakfoxContainerBulk.sys.mjs": "e693cea4ea7c2eb2b516c883e00ddca2715ca2f84daeb81ff79d899d47491bda",
+    "additions/browser/components/cloakfox/CloakfoxContainerBulk.sys.mjs": "5a37973ede2d74909fe7b6bc308bbc8e38bbe8a47bc5f0488a4f092542ce36d4",
     "additions/browser/components/cloakfox/CloakfoxContainerProxyEditor.sys.mjs": "46a252a5831faee82f18a37d523d7e6df2f21ab487044b95fb5bf8230d4e08f3",
     "additions/browser/components/cloakfox/CloakfoxContainerTabs.sys.mjs": "76ed6f4780c8ab8fe56530e39a00eb0c2037206b0e3302b87bfdba375a6724f5",
     "additions/browser/components/cloakfox/CloakfoxContainerWorkflows.sys.mjs": "bf89368f8b6571befb92355fbe4d6e5a8a6a41432e553bb37823b3ce57390c41",
@@ -654,7 +656,7 @@
     "additions/browser/components/cloakfox/CloakfoxGPUReferenceProfiles.sys.mjs": "f16667d43bf9eea00602131073ef3602529738b7833312c320408f795d44dccf",
     "additions/browser/components/cloakfox/CloakfoxHostPersona.sys.mjs": "07c4969b08af1754838181478846790f16d178620749bbb0bc6904e5770c3be9",
     "additions/browser/components/cloakfox/CloakfoxIPConflicts.sys.mjs": "24d78ed8b928f845b98709d3c7e44ee0be1a023622e8efb1fb28468c9f9ce339",
-    "additions/browser/components/cloakfox/CloakfoxIdentityActions.sys.mjs": "a6a8d937442d48f1ae2d0104627acc900aa8a308989139c7029b54bc0718fad6",
+    "additions/browser/components/cloakfox/CloakfoxIdentityActions.sys.mjs": "d1364e481ae6161343c2737d7aa009f2424aa24a2889c260e28db2e8e8ce41a5",
     "additions/browser/components/cloakfox/CloakfoxInspector.sys.mjs": "f511e9a30b0f5350f20b84770d84d09aa6a210699c272ec8c0086ae17cd1893c",
     "additions/browser/components/cloakfox/CloakfoxMeasurements.sys.mjs": "716907303a091d43b382c94141bb6844d2bd02679bc1d8dc672a0659224c947b",
     "additions/browser/components/cloakfox/CloakfoxNetworkPolicy.sys.mjs": "797b3ca45f91e91cbf2b35bdc80959bb669d55a1561ed0ad91b277c5ac08c56d",
@@ -727,7 +729,7 @@
     "additions/browser/components/cloakfox/content/tracking-settings.js": "60901a25cfc29f22a1b225f4b9e5ed4f7812d4497fddffe3fd09cdc8c16fdb03",
     "additions/browser/components/cloakfox/content/workspace-settings.js": "6137e3e42919583e845982de72285d0e0b92a3b14e8e5d5d71bfc8ff5c99558d",
     "settings/cloakfox.cfg": "249221ba388a26dd051677831316935de364b3d88357aae27b3087331026ca99",
-    "patches/order.txt": "bcf1c7b50bcc591273887b5fc74475231cc5000b3c993e2706cf7dde55783ef0",
+    "patches/order.txt": "7bedb3721e2a2029c8766106e1266fb5232ef381ee6afddc4ec7547fbae7ce83",
     "scripts/_mixin.py": "65e504efc33d4b808f668e927662bc0f9a444fdbb87f063131a5a0a374703290",
     "upstream.sh": "868f08756a60af538cd43050ce391b4a19c291ed10f2d5c796ee1f95a9d4f809"
   }

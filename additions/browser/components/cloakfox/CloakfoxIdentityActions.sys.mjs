@@ -101,18 +101,19 @@ export async function pruneContainerRestoreFiles(id, paths, io = IOUtils) {
 
 // Destructive orchestration is separate from UI and native adapters so failures
 // can be exercised without touching a real profile. No seeds change on failure.
-export async function forgetContainerData(id, { confirmed = false } = {}, dependencies = null) {
+export async function forgetContainerData(id, { confirmed = false, deleting = false } = {}, dependencies = null) {
   if (!validId(id)) throw new Error('Invalid container ID');
   if (confirmed !== true) throw new Error('Explicit confirmation is required');
-  const deps = dependencies || nativeDependencies();
+  const deps = dependencies || nativeDependencies(deleting && id !== 0);
   if (!deps.exists(id)) throw new Error('Container no longer exists');
   if (active.has(id)) throw new Error('Forgetting this container is already in progress');
-  deps.preflight(id);
   active.add(id);
   let release;
   let destructive = false;
   let dataCleared = false;
   try {
+    await deps.preflight(id);
+    if (!deps.exists(id)) throw new Error('Container no longer exists');
     release = deps.acquire(id);
     destructive = true;
     await deps.closeTabs(id);
@@ -181,16 +182,18 @@ export function assertContainerCookiesCleared(id, cookies) {
   }
 }
 
-function nativeDependencies() {
+function nativeDependencies(deleting) {
   const { ContextualIdentityService } = ChromeUtils.importESModule(
     'moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs');
   const { SessionStore } = ChromeUtils.importESModule('moz-src:///browser/components/sessionstore/SessionStore.sys.mjs');
   return {
     exists: id => id === 0 || !!ContextualIdentityService.getPublicIdentityFromId(id),
-    preflight: () => SessionStore.assertContainerForgetReady(),
+    preflight: () => {
+      if (!deleting) SessionStore.assertContainerForgetReady();
+    },
     acquire: id => acquireNavigationGuard(id),
     closeTabs: id => closeTargetTabs(id),
-    pruneRestore: id => SessionStore.forgetContainerRestoreData(id),
+    pruneRestore: id => SessionStore.forgetContainerRestoreData(id, { deleting }),
     clearData: async id => {
       const manager = Cc['@mozilla.org/serviceworkers/manager;1'].getService(Ci.nsIServiceWorkerManager);
       const timers = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');

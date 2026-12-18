@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { forgetContainerData, pruneContainerRestoreState } from '../../additions/browser/components/cloakfox/CloakfoxIdentityActions.sys.mjs';
 
+
 const tab = (id, label) => ({ userContextId: id, entries: [{ url: label }] });
 const closed = (id, label) => ({ state: tab(id, label) });
 
@@ -119,6 +120,25 @@ test('restore preflight rejection leaves tabs and data untouched', async () => {
   deps.preflight = () => { throw new Error('Restore in progress'); };
   await assert.rejects(forgetContainerData(4, { confirmed: true }, deps), /Restore in progress/);
   assert.deepEqual(events, []);
+});
+
+test('waits for asynchronous restore readiness before any destructive step',async()=>{
+ const {deps,events}=harness();
+ let ready;
+ deps.preflight=()=>new Promise(resolve=>{ready=resolve;});
+ const pending=forgetContainerData(4,{confirmed:true},deps);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,[]);
+ await assert.rejects(forgetContainerData(4,{confirmed:true},deps),/already/);
+ ready();await pending;
+ assert.equal(events[0],'lock');assert.ok(events.includes('cleared'));
+});
+
+test('a container removed while waiting cannot start destructive cleanup',async()=>{
+ const {deps,events}=harness();
+ deps.preflight=async()=>{deps.exists=()=>false;};
+ await assert.rejects(forgetContainerData(4,{confirmed:true},deps),/no longer exists/);
+ assert.deepEqual(events,[]);
 });
 
 test('accepts legacy numeric-string IDs in restore records while action IDs stay strict', () => {
