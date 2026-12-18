@@ -117,6 +117,11 @@ IDs and Symbol names; unknown versions are untouched. To opt out, set
 - `privacy.resistFingerprinting` MUST be false — RFP conflicts with C++ patches (makes everyone identical; we want per-container uniqueness)
 - `privacy.userContext.enabled` MUST be true — containers are the foundation
 - Same container + same domain MUST produce identical fingerprints across reloads
+- Private browsing adds a parent-owned in-memory session key to seeded identity
+  derivation, separately per actual container and site. It rotates after the
+  last private context exits. Keep normal persona settings/seed bytes unchanged;
+  never persist private roots or substitute synthetic container IDs. Workers
+  inherit the prepared CookieJarSettings; they must not request keys via IPC.
 - Don't add console.log to any code that runs in page scope (detectable by fingerprinting sites)
 
 ## Code Style

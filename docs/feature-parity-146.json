@@ -51,6 +51,16 @@
       "feature": "Complete native privacy runtime parity",
       "status": "unverified",
       "detail": "All 12 listed patches exist in order. Patch presence and focused tests do not establish complete engine/runtime/proxy parity."
+    },
+    {
+      "feature": "Private-session fingerprint separation",
+      "status": "verified_targeted",
+      "detail": "Normal/private seed reuse reproduced locally and repaired with ephemeral per-container private-session roots. Installed159 temporary Win32/MacIntel containers, actual OA checks, canvas/audio/font/math separation, reload/normal stability, new-session rotation and frame/worker/storage checks passed. No new Castle device-ID or score measurements: original budget remains exhausted.",
+      "evidence": [
+        "docs/firefox-159/private-session-isolation.md",
+        "docs/firefox-159/private-session-validation.json",
+        "tests/fingerprint/probe_private_site_isolation.py"
+      ]
     }
   ],
   "validation": {
@@ -102,5 +112,15 @@
     "Local TLS fixture uses temporary self-signed certificate acceptance with loopback-only DNS. No external proxy/TLS/exit-IP parity assessment.",
     "Full native privacy parity and Castle lab are not established."
   ],
-  "local_artifacts": "Raw logs and tools remain untracked under .tools159/parity-probe-review; checkpoints retained."
+  "local_artifacts": "Raw logs and tools remain untracked under .tools159/parity-probe-review; checkpoints retained.",
+  "private_session_followup": {
+    "verified_at": "2026-10-29T19:38:48.515045+00:00",
+    "binary": "/Applications/Cloakfox.app/Contents/MacOS/cloakfox",
+    "runtime": {
+      "buildID": "20261029141736",
+      "version": "159.0-beta.1"
+    },
+    "xul_sha256": "3419f567d5af33058b352f27ad95786f4dd979120f3747a877deb3f460ebd8db",
+    "scope": "Focused local regression only; prior matrix validation metadata remains historical"
+  }
 }

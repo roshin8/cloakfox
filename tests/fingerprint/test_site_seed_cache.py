@@ -27,8 +27,9 @@ thread_local int hmacCalls=0;
 thread_local int64_t now=1000;
 std::string CloakConfigOverlay_Get(uint32_t owner){return overlays[owner];}
 using nsAutoString=std::string;
+struct nsAutoCString:std::string {const char* get() const{return c_str();}};
 struct NS_ConvertUTF16toUTF8 {std::string value; NS_ConvertUTF16toUTF8(std::string v):value(v){} const char* get(){return value.c_str();}};
-struct nsICookieJarSettings {std::string key;int failure=0;int GetPartitionKey(std::string& out){out=key;return failure;}};
+struct nsICookieJarSettings {std::string key;int failure=0;std::string privateKey; int GetCloakfoxPrivateSessionKey(std::string& out){out=privateKey;return 0;} int GetPartitionKey(std::string& out){out=key;return failure;}};
 bool NS_FAILED(int code){return code!=0;}
 int64_t PR_Now(){return now*1000;}
 constexpr int PR_USEC_PER_MSEC=1000, SEC_OID_SHA256=1;
@@ -86,6 +87,13 @@ int main(){
  // Workers use independent caches, not another thread's snapshot.
  std::thread worker([&]{overlays[44]=cfg.dump();assert(hmacCalls==0);assert(Derive(44,"canvas:seed",&amazon)==rotated);assert(hmacCalls==1);});worker.join();
  assert(Derive(0,"canvas:seed",&amazon)==first);
+ // The same config and top-level site must never reuse the normal seed in PB.
+ amazon.privateKey="{11111111-2222-4333-8444-555555555555}";
+ auto privateOne=Derive(0,"canvas:seed",&amazon);assert(privateOne!=first);
+ assert(Derive(0,"canvas:seed",&amazon)==privateOne);
+ amazon.privateKey="{21111111-2222-4333-8444-555555555555}";
+ assert(Derive(0,"canvas:seed",&amazon)!=privateOne);
+ amazon.privateKey.clear();assert(Derive(0,"canvas:seed",&amazon)==first);
 }
 '''
         with tempfile.TemporaryDirectory(prefix='cloakfox-site-cache-') as temp:

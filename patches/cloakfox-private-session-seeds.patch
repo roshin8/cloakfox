@@ -1,0 +1,331 @@
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -21145,6 +21145,16 @@
+ }
+ 
+ nsICookieJarSettings* Document::CookieJarSettings() {
++  auto bindPrivateKey = [this] {
++  const auto& attrs = NodePrincipal()->OriginAttributesRef();
++  if (attrs.IsPrivateBrowsing() &&
++      !net::CookieJarSettings::Cast(mCookieJarSettings)->HasCloakfoxPrivateKeyFor(attrs.mUserContextId)) {
++    // CJS can be inherited, or be the process-wide fixed blocking singleton.
++    // Key a document-owned clone, never mutate another owner's settings.
++    mCookieJarSettings = net::CookieJarSettings::Cast(mCookieJarSettings)->Clone();
++    net::CookieJarSettings::Cast(mCookieJarSettings)->InitCloakfoxPrivateKey(attrs);
++  }
++  };
+   // If we are here, this is probably a javascript: URL document. In any case,
+   // we must have a nsCookieJarSettings. Let's create it.
+   if (!mCookieJarSettings) {
+@@ -21205,6 +21215,7 @@
+       }
+     }
+ 
++    bindPrivateKey();
+     if (auto* wgc = GetWindowGlobalChild()) {
+       net::CookieJarSettingsArgs csArgs;
+ 
+@@ -21218,6 +21229,7 @@
+     }
+   }
+ 
++  bindPrivateKey();
+   return mCookieJarSettings;
+ }
+ 
+--- a/dom/ipc/ContentParent.cpp
++++ b/dom/ipc/ContentParent.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "ContentParent.h"
++#include "nsRFPService.h"
+ 
+ #include <functional>
+ #include <map>
+@@ -1210,6 +1211,21 @@
+   return IPC_OK();
+ }
+ 
++mozilla::ipc::IPCResult ContentParent::RecvCloakfoxPrivateSessionKey(
++    const OriginAttributes& aAttrs, nsCString* aOutKey) {
++  aOutKey->Truncate();
++  // A child may only retrieve the root for its trusted process owner. Never
++  // trust a supplied OA as permission to inspect another private container.
++  const auto& owner = GetRemoteType();
++  if (aAttrs.mPrivateBrowsingId != 1 ||
++      owner.PrivateBrowsingId() != aAttrs.mPrivateBrowsingId ||
++      owner.UserContextId() != aAttrs.mUserContextId) {
++    return IPC_OK();
++  }
++  *aOutKey = nsRFPService::CloakfoxPrivateSessionKey(owner.GetOriginAttributes());
++  return IPC_OK();
++}
++
+ mozilla::ipc::IPCResult ContentParent::RecvRoverfoxStorageGet(
+     const nsCString& aPrefName, nsCString* aOutValue) {
+   if (!StringBeginsWith(aPrefName, "roverfox.s."_ns) &&
+--- a/dom/ipc/ContentParent.h
++++ b/dom/ipc/ContentParent.h
+@@ -370,6 +370,9 @@
+ 
+   mozilla::ipc::IPCResult RecvRoverfoxStoragePut(
+       const nsCString& aPrefName, const nsCString& aValue);
++  mozilla::ipc::IPCResult RecvCloakfoxPrivateSessionKey(
++      const OriginAttributes& aAttrs, nsCString* aOutKey);
++
+   mozilla::ipc::IPCResult RecvRoverfoxStorageGet(
+       const nsCString& aPrefName, nsCString* aOutValue);
+ 
+--- a/dom/ipc/PContent.ipdl
++++ b/dom/ipc/PContent.ipdl
+@@ -1175,6 +1175,9 @@
+     // Roverfox: read a namespaced pref from parent (cross-process sync)
+     sync RoverfoxStorageGet(nsCString prefName) returns (nsCString value);
+ 
++    // In-memory private fingerprint root; never routed through storage prefs.
++    sync CloakfoxPrivateSessionKey(OriginAttributes attrs) returns (nsCString key);
++
+     async CreateClipboardContentAnalysis(Endpoint<PClipboardContentAnalysisParent> aParentEndpoint);
+ 
+     async InitStreamFilter(uint64_t channelId, nsString addonId)
+--- a/dom/workers/WorkerPrivate.cpp
++++ b/dom/workers/WorkerPrivate.cpp
+@@ -6767,12 +6767,16 @@
+   static thread_local uint32_t seed = 0;
+   static thread_local std::string previousSnapshot;
+   static thread_local nsString previousPartition;
++  static thread_local nsCString previousPrivateKey;
++  nsAutoCString privateKey;
++  if (NS_FAILED(aWorker->CookieJarSettings()->GetCloakfoxPrivateSessionKey(privateKey))) return 0;
+   if (!initialized || ucid != previousContainer || snapshot != previousSnapshot ||
+-      partition != previousPartition) {
++      partition != previousPartition || privateKey != previousPrivateKey) {
+     seed = CloakfoxSiteSeed::Derive(ucid, "math:trig_seed", aWorker->CookieJarSettings());
+     previousContainer = ucid;
+     previousSnapshot = snapshot;
+     previousPartition = partition;
++    previousPrivateKey = privateKey;
+     initialized = true;
+   }
+   return seed;
+--- a/ipc/ipdl/sync-messages.ini
++++ b/ipc/ipdl/sync-messages.ini
+@@ -376,6 +376,9 @@
+ [PContent::RoverfoxStoragePut]
+ description = Writes a roverfox-namespaced preference to the parent process. Synchronous to ensure the value is available in Firefox Preferences before any worker content process starts.
+ # -
++[PContent::CloakfoxPrivateSessionKey]
++description = Reads a parent-owned in-memory private-session fingerprint root once before a private document or worker can expose fingerprint APIs. No I/O, preference writes or content callbacks. Workers inherit the prepared CookieJarSettings and never make this synchronous call.
++# -
+ [PContent::RoverfoxStorageGet]
+ description = Reads a roverfox-namespaced preference from the parent process for cross-process fingerprint storage synchronization. Only used during initial fingerprint reads in worker processes.
+ # -
+--- a/netwerk/base/LoadInfo.cpp
++++ b/netwerk/base/LoadInfo.cpp
+@@ -1193,6 +1193,11 @@
+         shouldResistFingerprinting);
+   }
+ 
++  if (NS_IsMainThread() && mOriginAttributes.IsPrivateBrowsing() &&
++      !CookieJarSettings::Cast(mCookieJarSettings)->HasCloakfoxPrivateKeyFor(mOriginAttributes.mUserContextId)) {
++    mCookieJarSettings = CookieJarSettings::Cast(mCookieJarSettings)->Clone();
++    CookieJarSettings::Cast(mCookieJarSettings)->InitCloakfoxPrivateKey(mOriginAttributes);
++  }
+   nsCOMPtr<nsICookieJarSettings> cookieJarSettings = mCookieJarSettings;
+   cookieJarSettings.forget(aCookieJarSettings);
+   return NS_OK;
+--- a/netwerk/cookie/CookieJarSettings.cpp
++++ b/netwerk/cookie/CookieJarSettings.cpp
+@@ -18,6 +18,9 @@
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/net/NeckoChannelParams.h"
+ #include "nsIPrincipal.h"
++#include "mozilla/dom/ContentChild.h"
++#include "nsRFPService.h"
++#include "nsID.h"
+ #if defined(MOZ_THUNDERBIRD) || defined(MOZ_SUITE)
+ #  include "nsIProtocolHandler.h"
+ #endif
+@@ -134,7 +137,10 @@
+           RFPTarget::IsAlwaysEnabledForPrecompute);
+ 
+   if (aPrincipal && aPrincipal->OriginAttributesRef().IsPrivateBrowsing()) {
+-    return Create(ePrivate, shouldResistFingerprinting);
++    RefPtr<nsICookieJarSettings> created = Create(ePrivate, shouldResistFingerprinting);
++    RefPtr<CookieJarSettings> settings = Cast(created);
++    settings->InitCloakfoxPrivateKey(aPrincipal->OriginAttributesRef());
++    return settings.forget();
+   }
+ 
+   return Create(eRegular, shouldResistFingerprinting);
+@@ -322,6 +328,31 @@
+   return NS_OK;
+ }
+ 
++void CookieJarSettings::InitCloakfoxPrivateKey(const OriginAttributes& aAttrs) {
++  MOZ_ASSERT(NS_IsMainThread());
++  if (!aAttrs.IsPrivateBrowsing() || HasCloakfoxPrivateKeyFor(aAttrs.mUserContextId)) return;
++  nsCString key;
++  if (XRE_IsParentProcess()) {
++    key = nsRFPService::CloakfoxPrivateSessionKey(aAttrs);
++  } else if (auto* child = dom::ContentChild::GetSingleton()) {
++    if (child->CanSend()) {
++      (void)child->SendCloakfoxPrivateSessionKey(aAttrs, &key);
++    }
++  }
++  // A dying IPC channel cannot make private extraction reuse the normal root.
++  // This per-CJS emergency root remains masked and inherits into child workers;
++  // normal operation always receives the stable parent-owned private root.
++  if (key.IsEmpty()) key.Assign(nsID::GenerateUUID().ToString().get());
++  mCloakfoxPrivateSessionKey = key;
++  mCloakfoxPrivateOwner = aAttrs.mUserContextId;
++}
++
++NS_IMETHODIMP
++CookieJarSettings::GetCloakfoxPrivateSessionKey(nsACString& aKey) {
++  aKey = mCloakfoxPrivateSessionKey;
++  return NS_OK;
++}
++
+ NS_IMETHODIMP
+ CookieJarSettings::GetFingerprintingRandomizationKey(
+     nsTArray<uint8_t>& aFingerprintingRandomizationKey) {
+@@ -409,6 +440,8 @@
+   aData.shouldResistFingerprinting() = mShouldResistFingerprinting;
+   aData.isOnContentBlockingAllowList() = mIsOnContentBlockingAllowList;
+   aData.partitionKey() = mPartitionKey;
++  aData.cloakfoxPrivateSessionKey() = mCloakfoxPrivateSessionKey;
++  aData.cloakfoxPrivateOwner() = mCloakfoxPrivateOwner;
+   if (mFingerprintingRandomKey) {
+     aData.hasFingerprintingRandomizationKey() = true;
+     aData.fingerprintingRandomizationKey() = mFingerprintingRandomKey->Clone();
+@@ -460,6 +493,8 @@
+   cookieJarSettings->mIsOnContentBlockingAllowList =
+       aData.isOnContentBlockingAllowList();
+   cookieJarSettings->mPartitionKey = aData.partitionKey();
++  cookieJarSettings->mCloakfoxPrivateSessionKey = aData.cloakfoxPrivateSessionKey();
++  cookieJarSettings->mCloakfoxPrivateOwner = aData.cloakfoxPrivateOwner();
+   cookieJarSettings->mShouldResistFingerprinting =
+       aData.shouldResistFingerprinting();
+ 
+--- a/netwerk/cookie/CookieJarSettings.h
++++ b/netwerk/cookie/CookieJarSettings.h
+@@ -6,6 +6,7 @@
+ #define mozilla_net_CookieJarSettings_h
+ 
+ #include "mozilla/Maybe.h"
++#include "mozilla/OriginAttributes.h"
+ #include "mozilla/net/NeckoChannelParams.h"
+ #include "nsICookieJarSettings.h"
+ #include "nsIPermission.h"
+@@ -178,6 +179,11 @@
+ 
+   void UpdatePartitionKeyForDocumentLoadedByChannel(nsIChannel* aChannel);
+ 
++  bool HasCloakfoxPrivateKeyFor(uint32_t aOwner) const {
++    return !mCloakfoxPrivateSessionKey.IsEmpty() && mCloakfoxPrivateOwner == aOwner;
++  }
++  void InitCloakfoxPrivateKey(const OriginAttributes& aAttrs);
++
+   void SetFingerprintingRandomizationKey(const nsTArray<uint8_t>& aKey) {
+     mFingerprintingRandomKey.reset();
+ 
+@@ -227,6 +233,8 @@
+           Some(aOther.mFingerprintingRandomKey.ref().Clone());
+     }
+ 
++    mCloakfoxPrivateSessionKey = aOther.mCloakfoxPrivateSessionKey;
++    mCloakfoxPrivateOwner = aOther.mCloakfoxPrivateOwner;
+     mTopLevelWindowContextId = aOther.mTopLevelWindowContextId;
+   }
+ 
+@@ -234,6 +242,8 @@
+ 
+   ~CookieJarSettings();
+ 
++  nsCString mCloakfoxPrivateSessionKey;
++  uint32_t mCloakfoxPrivateOwner = 0;
+   uint32_t mCookieBehavior;
+   bool mIsFirstPartyIsolated;
+   CookiePermissionList mCookiePermissions;
+--- a/netwerk/cookie/nsICookieJarSettings.idl
++++ b/netwerk/cookie/nsICookieJarSettings.idl
+@@ -62,6 +62,9 @@
+    */
+   readonly attribute Array<uint8_t> fingerprintingRandomizationKey;
+ 
++  // Privileged internal identity material; never a web API or disk stream.
++  readonly attribute ACString cloakfoxPrivateSessionKey;
++
+   /**
+    * CookiePermission at the loading of the document for a particular
+    * principal. It returns the same cookiePermission also in case it changes
+--- a/netwerk/ipc/NeckoChannelParams.ipdlh
++++ b/netwerk/ipc/NeckoChannelParams.ipdlh
+@@ -72,6 +72,8 @@
+   CookiePermissionData[] cookiePermissions;
+   bool isFixed;
+   nsString partitionKey;
++  nsCString cloakfoxPrivateSessionKey;
++  uint32_t cloakfoxPrivateOwner;
+   bool hasFingerprintingRandomizationKey;
+   uint8_t[] fingerprintingRandomizationKey;
+   uint64_t topLevelWindowContextId;
+--- a/toolkit/components/resistfingerprinting/nsRFPService.cpp
++++ b/toolkit/components/resistfingerprinting/nsRFPService.cpp
+@@ -461,6 +461,7 @@
+     OriginAttributesPattern pattern;
+     pattern.mPrivateBrowsingId.Construct(1);
+     ClearBrowsingSessionKey(pattern);
++    mCloakfoxPrivateSessionKeys.Clear();
+   }
+ 
+   if (!strcmp(IDLE_TOPIC, aTopic)) {
+@@ -1321,6 +1322,25 @@
+ // ============================================================================
+ // ============================================================================
+ // Randomization Stuff
++// Private roots are not preferences, telemetry, or RFP diagnostic log data.
++// Normalize to the actual container and PB owner. The site remains a separate
++// HMAC domain in CloakfoxSiteSeed, inherited by frames and workers through CJS.
++nsCString nsRFPService::CloakfoxPrivateSessionKey(const OriginAttributes& aAttrs) {
++  MOZ_ASSERT(XRE_IsParentProcess());
++  MOZ_ASSERT(NS_IsMainThread());
++  if (aAttrs.mPrivateBrowsingId != 1) return nsCString();
++  RefPtr<nsRFPService> service = GetOrCreate();
++  if (!service) return nsCString();
++  OriginAttributes scope;
++  scope.mUserContextId = aAttrs.mUserContextId;
++  scope.mPrivateBrowsingId = aAttrs.mPrivateBrowsingId;
++  nsAutoCString suffix;
++  scope.CreateSuffix(suffix);
++  auto entry = service->mCloakfoxPrivateSessionKeys.LookupOrInsertWith(
++      suffix, [] { return nsID::GenerateUUID(); });
++  return nsCString(entry.ToString().get());
++}
++
+ nsresult nsRFPService::GetBrowsingSessionKey(
+     const OriginAttributes& aOriginAttributes, nsID& aBrowsingSessionKey) {
+   MOZ_ASSERT(XRE_IsParentProcess());
+--- a/toolkit/components/resistfingerprinting/nsRFPService.h
++++ b/toolkit/components/resistfingerprinting/nsRFPService.h
+@@ -514,6 +514,9 @@
+ 
+   // The method to generate the key for randomization. It can return nothing if
+   // the session key is not available due to the randomization is disabled.
++  // Cloakfox private identity root: parent memory only, separate from RFP's
++  // daily/site-reset cache. No normal-mode or preference-backed fallback.
++  static nsCString CloakfoxPrivateSessionKey(const OriginAttributes& aAttrs);
+   static Maybe<nsTArray<uint8_t>> GenerateKey(nsIChannel* aChannel);
+   static Maybe<nsTArray<uint8_t>> GenerateKeyForServiceWorker(
+       nsIURI* aFirstPartyURI, nsIPrincipal* aPrincipal,
+@@ -675,6 +678,8 @@
+       uint32_t aSize, nsTArray<uint8_t>& aCanvasKey);
+ 
+   // Generate the session key if it hasn't been generated.
++  nsTHashMap<nsCStringHashKey, nsID> mCloakfoxPrivateSessionKeys;
++
+   nsresult GetBrowsingSessionKey(const OriginAttributes& aOriginAttributes,
+                                  nsID& aBrowsingSessionKey);
+   void ClearBrowsingSessionKey(const OriginAttributesPattern& aPattern);

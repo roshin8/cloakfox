@@ -1,0 +1,154 @@
+{
+  "completed": "2026-10-29T19:38:48.515045+00:00",
+  "binary": "/Applications/Cloakfox.app/Contents/MacOS/cloakfox",
+  "runtime": {
+    "buildID": "20261029141736",
+    "version": "159.0-beta.1"
+  },
+  "xulSHA256": "3419f567d5af33058b352f27ad95786f4dd979120f3747a877deb3f460ebd8db",
+  "temporaryContainers": [
+    6,
+    7
+  ],
+  "personaPlatforms": [
+    "Win32",
+    "MacIntel"
+  ],
+  "checks": {
+    "normal-containers": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "normal-private-default": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "normal-private-a": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "normal-private-b": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "private-containers": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "private-cross-site": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "private-stability": true,
+    "private-reload": true,
+    "nested-workers": true,
+    "shared-workers": true,
+    "private-tracker-frame": true,
+    "first-visit-storage-isolated": true,
+    "same-private-owner-storage-retained": true,
+    "temporary-a-private-session-rotation": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "temporary-b-private-session-rotation": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "private-session-rotation": {
+      "canvas": true,
+      "math": true,
+      "font": true,
+      "audio": true
+    },
+    "normal-unchanged": true,
+    "private-storage-cleared": true,
+    "normal-storage-preserved": true
+  },
+  "regressionProbes": [
+    {
+      "probe": "probe_private_site_isolation.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_site_isolation.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_site_seed_cache.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_container_state_isolation.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_privacy_enforcement.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_websocket_privacy.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_realm_privacy.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_canvas_canonical_backing.py",
+      "exitCode": 0,
+      "pass": true
+    },
+    {
+      "probe": "probe_privacy_timing_controls.py",
+      "exitCode": 0,
+      "pass": true
+    }
+  ],
+  "unitTests": {
+    "nodePassed": 443,
+    "pythonPassed": 199,
+    "pythonSkipped": 14
+  },
+  "codeReview": {
+    "independent": true,
+    "ownershipFindingFixed": true,
+    "remainingActionable": []
+  },
+  "profile": {
+    "preserved": true,
+    "settingsCompared": 293,
+    "settingsChanged": 0,
+    "tabsRestored": 63,
+    "backup": "~/cloakfox-builds/app-backups/pre-private-session-20261029-143316/profile"
+  },
+  "bundleSignatureVerifiedAfterRuntime": true,
+  "newCastleRiskMeasurements": 0,
+  "castleBudgetTotalMeasurements": 10,
+  "castleAssignedIdsAfterFix": "not measured; budget exhausted",
+  "chromiumInputKey": "bbc651dcf5cbe4321f5fd1728eb40f2a20f7547053009258d96764370804dfcf",
+  "chromiumBuildInterrupted": false,
+  "checkpointsDeleted": false
+}

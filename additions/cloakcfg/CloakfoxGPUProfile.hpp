@@ -37,7 +37,7 @@ inline std::optional<Descriptor> ForGlobal(nsIGlobalObject* global) {
  if(NS_FAILED(settings->GetPartitionKey(partition)))return std::nullopt;
  const auto seedValue=cfg.find("canvas:seed");
  if(seedValue==cfg.end()||!seedValue->is_number_unsigned()||seedValue->get<uint64_t>()>UINT32_MAX)return std::nullopt;
- const auto input=IdentityMessage(seedValue->get<uint32_t>(),std::string(NS_ConvertUTF16toUTF8(partition).get()));
+ const auto input=CloakfoxSiteSeed::ScopedMessage(IdentityMessage(seedValue->get<uint32_t>(),std::string(NS_ConvertUTF16toUTF8(partition).get())),settings);
  if(input.empty()||!cfg.contains("fingerprint:secret")||!cfg["fingerprint:secret"].is_string())return std::nullopt;
  const auto secret=cfg["fingerprint:secret"].get<std::string>();
  if(!CloakfoxSiteSeed::ValidSecret(secret))return std::nullopt;

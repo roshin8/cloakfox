@@ -29,6 +29,20 @@ inline std::string Message(const std::string& vector, uint32_t baseSeed,
       vector.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:_-") != std::string::npos) return "";
   return "cloakfox-site-v1\n" + vector + "\n" + std::to_string(baseSeed) + "\n" + site;
 }
+// Normal message bytes are unchanged. Private UUID roots are parent-owned,
+// live only for the private session, and never exposed as a website property.
+inline std::string ScopeMessage(const std::string& message,
+                                 const std::string& privateKey) {
+  if (message.empty() || privateKey.empty()) return message;
+  if (privateKey.size() != 38 || privateKey.front() != '{' || privateKey.back() != '}') return "";
+  for (size_t i = 1; i < 37; ++i) {
+    const bool dash = i == 9 || i == 14 || i == 19 || i == 24;
+    const char c = privateKey[i];
+    const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    if (dash ? c != '-' : !hex) return "";
+  }
+  return message + "\nprivate-v1\n" + privateKey;
+}
 inline bool ValidSecret(const std::string& secret) {
   return secret.size() == 44 && secret.back() == '=' &&
     secret.substr(0, 43).find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/") == std::string::npos;

@@ -85,6 +85,13 @@ inline bool PolicyAllows(const nlohmann::json& cfg, const char* vector,
       std::string(NS_ConvertUTF16toUTF8(partition).get()),
       PR_Now() / PR_USEC_PER_MSEC);
 }
+inline std::string ScopedMessage(const std::string& message,
+                                  nsICookieJarSettings* settings) {
+  if (!settings) return "";
+  nsAutoCString privateKey;
+  if (NS_FAILED(settings->GetCloakfoxPrivateSessionKey(privateKey))) return "";
+  return ScopeMessage(message, std::string(privateKey.get()));
+}
 inline uint32_t Derive(uint32_t ucid, const char* vector,
                        nsICookieJarSettings* settings, const char* policyVector = nullptr) {
   if (!settings) return 0;
@@ -101,8 +108,9 @@ inline uint32_t Derive(uint32_t ucid, const char* vector,
   if (!baseSeed) return 0;
   nsAutoString partitionKey;
   if (NS_FAILED(settings->GetPartitionKey(partitionKey))) return 0;
-  const auto input = Message(vector, baseSeed,
+  auto message = Message(vector, baseSeed,
     std::string(NS_ConvertUTF16toUTF8(partitionKey).get()));
+  const auto input = ScopedMessage(message, settings);
   auto secretValue = cfg.find("fingerprint:secret");
   if (secretValue == cfg.end() || !secretValue->is_string()) return 0;
   const auto secret = secretValue->get<std::string>();
@@ -130,8 +138,8 @@ inline std::optional<std::array<uint64_t, 2>> OwnerKey(
   if (!ValidSecret(secret)) return std::nullopt;
   nsAutoString partition;
   if (NS_FAILED(settings->GetPartitionKey(partition))) return std::nullopt;
-  const auto message = CanvasOwnerMessage(seedValue->get<uint32_t>(),
-      std::string(NS_ConvertUTF16toUTF8(partition).get()));
+  const auto message = ScopedMessage(CanvasOwnerMessage(seedValue->get<uint32_t>(),
+      std::string(NS_ConvertUTF16toUTF8(partition).get())), settings);
   if (message.empty()) return std::nullopt;
   mozilla::HMAC hmac;
   if (NS_FAILED(hmac.Begin(SEC_OID_SHA256,
