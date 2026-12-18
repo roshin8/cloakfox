@@ -321,7 +321,8 @@ def main():
                   'UI observed identity count, OS and families match the bundled executable catalog')
             check(f'all {len(full_catalog["records"])} browser, platform, GPU and WebGL conditional paths' in text and
                   all(term in text for term in ['Source membership alone does not enable a profile',
-                    'incomplete records','inconsistent pairs','capabilities the software renderer cannot execute remain excluded',
+                    'incomplete records','inconsistent pairs','unmatched records need further validation',
+                    'Native checks also reject profiles the software renderer cannot execute',
                     'Apple personas retain the protected reference mode']),
                   'UI full source-path coverage and runtime admission exclusions match bundled corpus')
             check(all(term in text for term in ['fpgen or BrowserForge supplies the surrounding persona',

@@ -167,8 +167,11 @@ language lists and frozen caches follow own-container updates, while system
 windows/ChromeWorkers retain native values. Opaque content keeps masked languages.
 
 Canvas noise covers nonzero RGB even when alpha is zero; alpha and all-zero clears
-remain exact. Precise/PBO WebGL readback is restricted by default, with an explicit
-compatibility opt-out. Existing158 site seeds, asynchronous snapshot ownership and
+remain exact. Precise/PBO WebGL readback is restricted by default. The optional
+`cloakfox.opt.webgl_image_readback_mask` permits supported normalized byte/packed
+image reads, including PBO reads, with masking before buffer upload. It does not
+relax float/integer computation policy; the separate precise-readback opt-out
+restores exact compute values. Existing158 site seeds, asynchronous snapshot ownership and
 mutable WebGL state are preserved. FontFace URL/buffer loading remains native;
 existing158 masked local-font policy remains in force, and global whitelist
 retirement is parent-only.
