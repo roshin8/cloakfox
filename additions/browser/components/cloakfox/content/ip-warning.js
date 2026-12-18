@@ -58,7 +58,7 @@ if (!warning) {
   }
   renderComparison(warning);
   if (warning.preflight) document.getElementById('connection-notice').textContent =
-    'The website request is paused before connecting. Continue once releases only this pending request. Closing this warning cancels it.';
+    'The website request is paused before connecting. Continue once releases only this pending request. Stop cancels the request and closes this warning.';
   const refresh = () => {
     const current = monitor.getIPWarning(token);
     if (current) renderComparison(current);
@@ -68,25 +68,41 @@ if (!warning) {
   document.getElementById('website').textContent = new URL(warning.url).hostname;
   document.getElementById('destination').hidden = false;
   document.getElementById('settings').href = `about:cloakfox?ucid=${warning.id}#cfx-ip-conflict-panel`;
+  let stopped = false;
   for (const button of buttons) button.addEventListener('click',async()=>{
+    if (stopped) return;
     if (button.id === 'temporary' && !temporaryHours.checkValidity()) {
       temporaryHours.reportValidity();
       status.textContent = 'Choose 0.25–168 hours in 15-minute increments.';
       return;
     }
     const options = button.id === 'temporary' ? {hours:Number(temporaryHours.value)} : undefined;
-    buttons.forEach(b => b.disabled=true);
+    const rechecking = button.id === 'recheck';
+    buttons.forEach(b => b.disabled = !(rechecking && b.id === 'stop'));
     temporaryHours.disabled = true;
     button.setAttribute('aria-busy', 'true');
-    status.textContent = button.id === 'recheck' ? 'Checking your public IP…' : 'Applying your choice…';
+    status.textContent = rechecking ? 'Checking your public IP…' : button.id === 'stop' ? 'Stopping…' : 'Applying your choice…';
     try {
       const result=await monitor.resolveIPWarning(token,button.id === 'allow-website' ? 'website' : button.id,options);
-      if (button.id === 'recheck') {
+      if (stopped) return;
+      if (result.cancelled) {
+        stopped = true;
+        status.textContent = 'Request stopped.';
+        return;
+      }
+      if (rechecking) {
         const updated = monitor.getIPWarning(token);
         if (updated) renderComparison(updated);
       }
       status.textContent=result.error ? `Unknown: ${result.error} Check your route and try again.` : result.conflict ? 'Lookups still match: ' + (monitor.getIPWarning(token)?.matches?.map(match => match.ip).join(', ') || result.ip || 'recorded addresses') + '. Change your route and recheck, or choose an exception.' : 'Returning to the website…';
-    } catch(error) {status.textContent=error.message;}
-    finally {button.removeAttribute('aria-busy');buttons.forEach(b => b.disabled=false);temporaryHours.disabled=false;}
+    } catch(error) {
+      if (!stopped) status.textContent=error.message;
+    } finally {
+      button.removeAttribute('aria-busy');
+      if (!stopped) {
+        buttons.forEach(b => b.disabled=false);
+        temporaryHours.disabled=false;
+      }
+    }
   });
 }

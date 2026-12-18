@@ -46,19 +46,55 @@ def main():
     return d.execute_script("const w=[...Services.wm.getEnumerator(null)].find(w=>w.document.documentURI.includes('ip-warning.html'));return w?new URL(w.document.documentURI).searchParams.get('token'):null;")
    def resolve(action):
     return d.execute_async_script("const done=arguments[arguments.length-1];window.__m.resolveIPWarning(arguments[0],arguments[1]).then(done,e=>done({error:String(e)}));",warning_token(),action)
-   token=warning_token()
-   WebDriverWait(d,10).until(lambda _:d.execute_script("const w=[...Services.wm.getEnumerator(null)].find(w=>w.document.documentURI.includes('ip-warning.html'));return w?.document.getElementById('connection-notice')?.textContent.includes('paused before connecting');"))
+   def stop_warning(during_recheck=False):
+    token=warning_token()
+    WebDriverWait(d,10).until(lambda _:d.execute_script("""
+     const w=[...Services.wm.getEnumerator(null)].find(w=>w.document.documentURI.includes('ip-warning.html'));
+     return w?.document.getElementById('connection-notice')?.textContent.includes('paused before connecting');
+    """))
+    assert d.execute_script("""
+     const w=[...Services.wm.getEnumerator(null)].find(w=>w.document.documentURI.includes('ip-warning.html'));
+     const stop=w.document.getElementById('stop');
+     if (!stop?.getClientRects().length || stop.closest('details')) return false;
+     if (arguments[0]) w.document.getElementById('recheck').click();
+     if (stop.disabled) return false;
+     stop.click();
+     return true;
+    """,during_recheck)
+    WebDriverWait(d,10).until(lambda _:not warning_token() and d.execute_script("""
+     return !window.__m.getIPWarning(arguments[0]) && !gBrowser.selectedBrowser.webProgress.isLoadingDocument;
+    """,token))
+   stop_warning(during_recheck=True)
+   assert target.connections==0 and not target.requests,'Stop released the pending request'
+   d.execute_script("""
+    gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]),
+      {triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()});
+   """,f'http://127.0.0.1:{target.server_port}/protected')
+   WebDriverWait(d,10).until(lambda _:warning_token())
+   assert target.connections==0 and not target.requests,'Stop allowed a later visit'
+   print('Stop during recheck: zero TCP accepts and the next visit still prompts',flush=True)
    assert resolve('once').get('continued')
    WebDriverWait(d,10).until(lambda _:any(r[1]=='/protected' for r in target.requests))
    assert len([r for r in target.requests if r[1]=='/protected'])==1,target.requests
    d.switch_to.window(d.window_handles[-1]);d.set_context('content')
    WebDriverWait(d,10).until(lambda _:d.execute_script("return document.title==='Destination';"))
+   d.execute_script("""
+    const f=document.createElement('form');f.method='POST';f.action=arguments[0];
+    document.body.append(f);f.submit();
+   """,f'http://127.0.0.1:{target.server_port}/stopped-post')
+   d.set_context('chrome');WebDriverWait(d,10).until(lambda _:warning_token())
+   stop_warning()
+   d.set_context('content')
+   assert d.execute_script("return document.title==='Destination'"),'Stop replaced the current page'
+   assert not any(r[1]=='/stopped-post' for r in target.requests),target.requests
+   print('Stop cancelled the form submission and kept the original page',flush=True)
    d.execute_script("const f=document.createElement('form');f.method='POST';f.action=arguments[0];const i=document.createElement('input');i.name='payload';i.value='preserve = & + special';f.append(i);document.body.append(f);f.submit();",f'http://127.0.0.1:{target.server_port}/post')
    d.set_context('chrome');WebDriverWait(d,10).until(lambda _:warning_token())
    assert not any(r[1]=='/post' for r in target.requests),target.requests
    assert resolve('once').get('continued')
    WebDriverWait(d,10).until(lambda _:any(r[1]=='/post' for r in target.requests))
    assert [r for r in target.requests if r[1]=='/post']==[('POST','/post','payload=preserve+%3D+%26+%2B+special')],target.requests
+   assert not any(r[1]=='/stopped-post' for r in target.requests),target.requests
    print('GET and POST resume once with the original body',flush=True)
    # A changed route must recreate the native request without converting POST to GET.
    d.set_context('content')

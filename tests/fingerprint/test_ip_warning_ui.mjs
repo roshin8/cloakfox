@@ -19,7 +19,7 @@ function renderWarning(initial, recheck) {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   };
-  const buttons = ['recheck', 'once', 'temporary', 'allow-website', 'container', 'ip'].map(id => Object.assign(get(id), {id}));
+  const buttons = ['recheck', 'once', 'stop', 'temporary', 'allow-website', 'container', 'ip'].map(id => Object.assign(get(id), {id}));
   get('allow-hours').value='1';
   const actions = [];
   let warning = {id: 1, url: 'https://example.com/private', ip: '192.0.2.10', conflicts: [2], ...initial};
@@ -27,6 +27,7 @@ function renderWarning(initial, recheck) {
     getIPWarning: () => warning,
     async resolveIPWarning(token, action, options) {
       actions.push(options === undefined ? [token,action] : [token,action,JSON.parse(JSON.stringify(options))]);
+      if (action === 'stop') return {cancelled:true};
       warning = {...warning, ...(recheck?.warning || {ip: '2001:db8::1', conflicts: [2, 3]})};
       if (recheck?.result) return recheck.result;
       return {conflict: true, ip: warning.ip};
@@ -175,4 +176,19 @@ test('preconnection errors explain the held request without inventing a previous
  assert.match(get('warning-detail').textContent,/request remains paused/i);
  assert.doesNotMatch(get('warning-detail').textContent,/previous recorded match/i);
  assert.match(get('connection-notice').textContent,/Continue once releases only this pending request/);
+});
+
+test('Stop stays available during recheck and ignores a late completion', async () => {
+  let finish;
+  const get = renderWarning({preflight:true}, {result:new Promise(resolve => {finish = resolve;})});
+  const checking = get('recheck').listeners.click();
+  assert.equal(get('once').disabled,true);
+  assert.equal(get('stop').disabled,false);
+  await get('stop').listeners.click();
+  assert.deepEqual(get.actions, [['test','recheck'],['test','stop']]);
+  finish({cancelled:true});
+  await checking;
+  assert.equal(get('warning-status').textContent,'Request stopped.');
+  assert.equal(get('once').disabled,true);
+  assert.equal(get('stop').disabled,true);
 });

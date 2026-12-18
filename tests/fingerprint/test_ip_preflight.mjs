@@ -106,3 +106,15 @@ test('route replacement preserves the load-group redirect verifier when channel 
  c.notificationCallbacks.asyncOnChannelRedirect(c,f.makeChannel(),2,{onRedirectVerifyCallback(){}});
  assert.equal(delegated,true);
 });
+
+test('stopping a pending POST wins over a late clear recheck',async()=>{
+ const f=fixture(),c=f.makeChannel({method:'POST'});
+ f.setDecision('conflict');f.gate.observe(c);
+ f.requests[0].resolve({ip:'192.0.2.1'});await tick();
+ const hold=f.warnings[0].hold,check=hold.recheck();
+ hold.cancel();f.setDecision('clear');
+ f.requests[1].resolve({ip:'192.0.2.2'});
+ assert.deepEqual(await check,{cancelled:true});
+ assert.equal(c.cancelled,1);assert.equal(c.resumed,1);
+ assert.equal(f.closed.length,1);assert.equal(f.admitted.length,0);
+});

@@ -17,7 +17,7 @@ async function harness() {
   io:{newURI:spec=>({spec})},uuid:{generateUUID:()=>({toString:()=>`token-${serial}`})},
   scriptSecurityManager:{createContentPrincipal:(uri,attrs)=>({uri,attrs}),getSystemPrincipal:()=>({system:true})}
  };
- globalThis.Ci={nsILoadInfo:{SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL:1},nsIContentPolicy:{TYPE_OTHER:2},nsIRequest:{LOAD_ANONYMOUS:1,LOAD_BYPASS_CACHE:2,INHIBIT_CACHING:4},nsIHttpChannel:{}};
+ globalThis.Ci={nsIWebNavigation:{LOAD_FLAGS_REPLACE_HISTORY:128},nsILoadInfo:{SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL:1},nsIContentPolicy:{TYPE_OTHER:2},nsIRequest:{LOAD_ANONYMOUS:1,LOAD_BYPASS_CACHE:2,INHIBIT_CACHING:4},nsIHttpChannel:{}};
  globalThis.Cr={NS_ERROR_NET_TIMEOUT:1,NS_ERROR_FILE_TOO_BIG:2};
  globalThis.Components={isSuccessCode:s=>s===0}; globalThis.Cu={reportError:e=>{throw e;}};
  globalThis.ChromeUtils={importESModule(path){
@@ -308,4 +308,18 @@ test('saved history is retained but never compared across lookup modes',async()=
  m.setIPCheckRoute('background');
  assert.deepEqual(m.conflictForIP(3,'192.0.2.1','https://example.com/'),[2]);
  assert.equal(m.ipHistory().length,2);
+});
+
+test('Stop on an in-tab warning clears the destination without a retry or exception',async()=>{
+ const {m,addresses,visit,sessionStore}=await harness();
+ addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2),token=browser.currentURI.spec.split('token=')[1];
+ const before=m.ipHistory();
+ assert.deepEqual(await m.resolveIPWarning(token,'stop'),{cancelled:true});
+ assert.equal(browser.currentURI.spec,'about:blank');
+ assert.equal(sessionStore.getCustomTabValue(browser.tab,'cloakfox-ip-warning'),'');
+ assert.equal(m.getIPWarning(token),null);
+ assert.deepEqual(m.ipHistory(),before);
+ assert.equal(m.hasTemporaryIPAllowance(2),false);
+ await assert.rejects(m.resolveIPWarning(token,'once'),/expired/);
 });

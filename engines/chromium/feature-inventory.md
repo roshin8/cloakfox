@@ -480,6 +480,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `sec-screen-management`
 - `sec-seeds`
 - `settings`
+- `stop`
 - `temporary`
 - `temporary-scope`
 - `warning-detail`

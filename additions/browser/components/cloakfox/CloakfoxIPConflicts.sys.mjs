@@ -473,6 +473,10 @@ export async function resolveIPWarning(token, action, options = {}) {
   const context = warningContexts.get(token);
   if (context.preflight) {
     const hold=context.preflight;
+    if (action === 'stop') {
+      hold.cancel();
+      return {cancelled:true};
+    }
     if (action === 'recheck') return hold.recheck();
     if (action === 'temporary') allowIPWebsiteForHours(context.id,context.url,options.hours);
     else if (action === 'container') allowSharedIP(context.id,true);
@@ -491,8 +495,22 @@ export async function resolveIPWarning(token, action, options = {}) {
     return {continued:true};
   }
   if (context.browser.currentURI.spec !== WARNING_URL+token) throw new Error('This warning has expired. Return to the website to check again.');
+  if (action === 'stop') {
+    // In-tab warnings replaced a site that may have already connected.
+    // Leave locally, without going back to the site or granting an exception.
+    warningContexts.delete(token);
+    const tab = warningTab(context.browser);
+    if (tab) warningSessionStore().deleteCustomTabValue(tab,WARNING_TAB_KEY);
+    context.browser.loadURI(Services.io.newURI('about:blank'), {
+      triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal(),
+      loadFlags:Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
+    });
+    return {cancelled:true};
+  }
   if (action === 'recheck') {
     const result = await checkContainerIP(context.id,{force:true});
+    // Stop may have invalidated this warning before the local navigation commits.
+    if (warningContexts.get(token) !== context) return {cancelled:true};
     if (context.browser.currentURI.spec !== 'chrome://browser/content/cloakfox/ip-warning.html?token='+token) throw new Error('The tab has navigated away.');
     context.result = result;
     context.needsRecheck = false;
