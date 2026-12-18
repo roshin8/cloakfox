@@ -60,21 +60,30 @@ const { resolveNetworkProfile, writeNetworkProfile } = ChromeUtils.importESModul
 );
 
 async function initAppearanceControls() {
-  const { getAppearance, restartAppearance, revealAppearance } = ChromeUtils.importESModule(
+  const { getAppearance, getAppearanceNaming, resolveAppearanceName, restartAppearance, revealAppearance } = ChromeUtils.importESModule(
     "resource:///modules/CloakfoxAppearance.sys.mjs"
   );
   const toggle = document.getElementById("cfx-firefox-appearance");
   const button = document.getElementById("cfx-appearance-restart");
   const status = document.getElementById("cfx-appearance-status");
   const reveal = document.getElementById("cfx-appearance-reveal");
+  const mode = document.getElementById("cfx-appearance-name-mode");
+  const custom = document.getElementById("cfx-appearance-custom-name");
+  const customLabel = document.getElementById("cfx-appearance-custom-label");
+  const preview = document.getElementById("cfx-appearance-name-preview");
   const pref = toggle.dataset.pref;
   const appearance = await getAppearance();
   if (!appearance.supported) {
     toggle.disabled = true;
+    document.getElementById("cfx-appearance-naming").hidden = true;
     status.textContent = "Application appearance switching is available on macOS.";
     return;
   }
-  const name = appearance.active ? "Firefox" : "Cloakfox";
+  const naming = await getAppearanceNaming();
+  mode.value = naming.mode;
+  mode.querySelector('[value="profile"]').textContent = `Profile name (${naming.profileName})`;
+  custom.value = naming.customName;
+  const name = appearance.name;
   reveal.hidden = false;
   document.getElementById("cfx-appearance-permissions").hidden = false;
   reveal.addEventListener("click", async () => {
@@ -91,14 +100,42 @@ async function initAppearanceControls() {
     document.querySelector(".brand-mark").replaceChildren(icon);
   }
   const render = () => {
-    const pending = Services.prefs.getBoolPref(pref, false) !== appearance.active;
-    status.textContent = `Active: ${name}${pending ? " · Restart to apply your choice." : ""}`;
-    button.hidden = !pending;
+    mode.disabled = custom.disabled = !toggle.checked;
+    custom.hidden = customLabel.hidden = mode.value !== "custom";
+    try {
+      const desired = toggle.checked ? resolveAppearanceName({
+        mode: mode.value, customName: custom.value, profileName: naming.profileName,
+      }) : "Cloakfox";
+      custom.setCustomValidity("");
+      const pending = toggle.checked !== appearance.active || (toggle.checked && desired !== name);
+      preview.textContent = `Name in Dock after restart: ${desired}`;
+      status.textContent = `Active: ${name}${pending ? " · Restart to apply your choice." : ""}`;
+      button.hidden = !pending;
+      button.disabled = false;
+      return true;
+    } catch (error) {
+      custom.setCustomValidity(error.message);
+      preview.textContent = error.message;
+      button.disabled = true;
+      return false;
+    }
   };
+  const saveNaming = () => {
+    if (!render()) return;
+    Services.prefs.setStringPref("cloakfox.appearance.name_mode", mode.value);
+    Services.prefs.setStringPref("cloakfox.appearance.custom_name", custom.value.trim());
+    Services.prefs.savePrefFile(null);
+  };
+  mode.addEventListener("change", () => {
+    if (mode.value === "custom" && !custom.value.trim()) custom.value = naming.profileName;
+    saveNaming();
+  });
+  custom.addEventListener("input", saveNaming);
   toggle.addEventListener("change", render);
   button.addEventListener("click", async () => {
-    button.disabled = toggle.disabled = true;
-    status.textContent = toggle.checked ? "Preparing Firefox appearance…" : "Restoring Cloakfox appearance…";
+    if (!render()) return;
+    button.disabled = toggle.disabled = mode.disabled = custom.disabled = true;
+    status.textContent = toggle.checked ? "Preparing desktop appearance…" : "Restoring Cloakfox appearance…";
     try {
       const result = await restartAppearance();
       if (result.cancelled) {
@@ -108,6 +145,7 @@ async function initAppearanceControls() {
       status.textContent = `Could not switch appearance: ${error.message}`;
     } finally {
       button.disabled = toggle.disabled = false;
+      mode.disabled = custom.disabled = !toggle.checked;
     }
   });
   render();

@@ -6,7 +6,7 @@
 <head>
   <meta charset="utf-8">
   <title>Cloakfox</title>
-  <link rel="stylesheet" href="chrome://browser/content/cloakfox/settings.css?rev=inactive-buttons-toggle-1">
+  <link rel="stylesheet" href="chrome://browser/content/cloakfox/settings.css?rev=desktop-name-1">
 </head>
 <body>
   <header class="topbar">
@@ -33,14 +33,25 @@
       <div class="branding-control">
         <div class="appearance-choice">
           <input type="checkbox" data-pref="cloakfox.appearance.firefox" id="cfx-firefox-appearance">
-          <label class="appearance-switch" for="cfx-firefox-appearance" aria-label="Use Firefox name and icon"><span></span></label>
-          <div class="appearance-copy"><label for="cfx-firefox-appearance"><strong>Use Firefox name and icon</strong></label><details class="control-info"><summary aria-label="About Firefox desktop branding">i</summary><p>Changes the name and icon shown on your desktop after restarting. Your profile and privacy settings stay unchanged.</p></details></div>
+          <label class="appearance-switch" for="cfx-firefox-appearance" aria-label="Use Firefox icon"><span></span></label>
+          <div class="appearance-copy"><label for="cfx-firefox-appearance"><strong>Use Firefox icon</strong></label><details class="control-info"><summary aria-label="About Firefox desktop branding">i</summary><p>Uses the Firefox icon and your chosen desktop name after restarting. Your profile and privacy settings stay unchanged.</p></details></div>
         </div>
         <div class="hero-actions">
           <span id="cfx-appearance-status" role="status" aria-live="polite">Checking application appearance…</span>
           <button id="cfx-appearance-restart" class="btn btn-primary" hidden>Apply and restart</button>
           <button id="cfx-appearance-reveal" class="btn btn-secondary" hidden>Show app in Finder</button>
         </div>
+      </div>
+      <div class="appearance-naming" id="cfx-appearance-naming">
+        <label for="cfx-appearance-name-mode">Desktop name</label>
+        <select id="cfx-appearance-name-mode" aria-describedby="cfx-appearance-name-preview">
+          <option value="profile">Profile name</option>
+          <option value="firefox">Firefox</option>
+          <option value="custom">Custom name</option>
+        </select>
+        <label for="cfx-appearance-custom-name" id="cfx-appearance-custom-label" hidden>Custom name</label>
+        <input id="cfx-appearance-custom-name" type="text" maxlength="64" placeholder="e.g. Work" aria-describedby="cfx-appearance-name-preview" hidden>
+        <p class="card-help" id="cfx-appearance-name-preview" aria-live="polite"></p>
       </div>
       <div class="branding-control">
         <div class="appearance-choice">

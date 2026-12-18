@@ -245,6 +245,11 @@ Literal cloakfox.opt / cloakfox.webrtc names plus dynamically constructed userOp
 All id/data-pref bindings from component HTML, including secondary settings panels. This is a UI audit checklist; the Chromium companion does not expose the Gecko settings UI. Dynamic panels/API fields still require manual review.
 
 - `allow-website`
+- `cfx-appearance-custom-label`
+- `cfx-appearance-custom-name`
+- `cfx-appearance-name-mode`
+- `cfx-appearance-name-preview`
+- `cfx-appearance-naming`
 - `cfx-appearance-permissions`
 - `cfx-appearance-restart`
 - `cfx-appearance-reveal`

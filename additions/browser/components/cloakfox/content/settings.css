@@ -1270,7 +1270,8 @@ body[data-layout=grouped] #cfx-persona-panel .profile-heading,
 #sec-appearance .appearance-copy strong { color:var(--text); font-size:12px; line-height:1.3; }
 #sec-appearance .appearance-copy small { color:var(--text-dim); font-size:10px; line-height:1.45; }
 #sec-appearance .hero-actions {
-  display:contents;
+  grid-column:3 / -1; grid-row:1; justify-self:end;
+  display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px;
 }
 #sec-appearance #cfx-appearance-status {
   grid-column:3; grid-row:1;
@@ -1282,14 +1283,26 @@ body[data-layout=grouped] #cfx-persona-panel .profile-heading,
 #sec-appearance #cfx-appearance-status::before {
   content:""; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.72;
 }
-#sec-appearance .hero-actions .btn { grid-column:4; grid-row:1; flex:none; min-height:32px; margin:0; }
+#sec-appearance .hero-actions .btn { flex:none; min-height:32px; margin:0; }
+#sec-appearance .hero-actions .btn-primary { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+#sec-appearance .appearance-naming {
+  display:grid; grid-template-columns:140px minmax(0, 360px); gap:10px 14px;
+  align-items:center; padding:16px;
+}
+#sec-appearance .appearance-naming label { font-size:12px; color:var(--text); }
+#sec-appearance .appearance-naming select,
+#sec-appearance .appearance-naming input { width:100%; min-width:0; margin:0; }
+#sec-appearance #cfx-appearance-name-preview { grid-column:1 / -1; margin:0; overflow-wrap:anywhere; }
 #sec-appearance > #cfx-appearance-permissions {
   margin:10px 2px 0; padding:0; border:0; color:var(--text-dim); font-size:10px; line-height:1.45;
 }
 @media(max-width:820px) {
   #sec-appearance .branding-control { grid-template-columns:auto minmax(0,1fr) auto; gap:11px 12px; }
   #sec-appearance #cfx-appearance-status { grid-column:2; grid-row:2; justify-self:start; }
-  #sec-appearance .hero-actions .btn { grid-column:3; grid-row:2; }
+  #sec-appearance .hero-actions { grid-column:2 / -1; grid-row:2; }
+}
+@media(max-width:480px) {
+  #sec-appearance .appearance-naming { grid-template-columns:minmax(0,1fr); }
 }
 
 /* Identity section switcher: document tabs attached to the selected panel. */
