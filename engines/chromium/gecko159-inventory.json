@@ -176,7 +176,8 @@
     "patches/cloakfox-private-session-seeds.patch",
     "patches/cloakfox-audio-partial-reads.patch",
     "patches/cloakfox-audio-buffer-provenance.patch",
-    "patches/cloakfox-audio-content-binding.patch"
+    "patches/cloakfox-audio-content-binding.patch",
+    "patches/cloakfox-audioworklet-content-mask.patch"
   ],
   "preferences": [
     "cloakfox.opt.canvas_render_privacy",
@@ -629,6 +630,7 @@
     "patches/cloakfox-audio-partial-reads.patch": "958ef50fd6348fc2fecb7a3c2d020c77f7f9ed02979155cadf445a7dc3573c2f",
     "patches/cloakfox-audio-buffer-provenance.patch": "635e161d26e049c96623c4d85128023683c547e6fd7d3c07f099f756ae93469e",
     "patches/cloakfox-audio-content-binding.patch": "bcbc28587f2c21696d14b8630a1289436a1d7dcd3546f24023fb2693b7a83208",
+    "patches/cloakfox-audioworklet-content-mask.patch": "db68e9ca8831a3fa3a63d9b85302a2a3bf87a864550ee64c766b09e04a2a2833",
     "additions/browser/components/cloakfox/CloakfoxAppearance.sys.mjs": "ca73338a1505025e06604f0489dd6eb90db7818807774b463211fc7ed58da297",
     "additions/browser/components/cloakfox/CloakfoxBFNetwork.sys.mjs": "564a9dc342a08c9bfe00de75ba09d62bbb857a870e0ae3f59d10b305bb00d728",
     "additions/browser/components/cloakfox/CloakfoxBayesianNetwork.sys.mjs": "f55d9c3bf2b74f10d2fa8abfedc2a0b00c302ff812ca6d672a98aa90b7b9e9b2",
@@ -721,7 +723,7 @@
     "additions/browser/components/cloakfox/content/tracking-settings.js": "60901a25cfc29f22a1b225f4b9e5ed4f7812d4497fddffe3fd09cdc8c16fdb03",
     "additions/browser/components/cloakfox/content/workspace-settings.js": "6137e3e42919583e845982de72285d0e0b92a3b14e8e5d5d71bfc8ff5c99558d",
     "settings/cloakfox.cfg": "35bacf11d95d8cda0afd31e6fc3a2aa8bfbd3044849a59c1ebeeccc74e4a2912",
-    "patches/order.txt": "e2bd8e35dfcf1728d1203db820ef7024a27163f0d7627ae9e8d4a82263c66923",
+    "patches/order.txt": "99f9c251aa5fe6d367304f0a47223958dc78b55726989241f61d028bc46f36e7",
     "scripts/_mixin.py": "65e504efc33d4b808f668e927662bc0f9a444fdbb87f063131a5a0a374703290",
     "upstream.sh": "868f08756a60af538cd43050ce391b4a19c291ed10f2d5c796ee1f95a9d4f809"
   }

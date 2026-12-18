@@ -178,3 +178,17 @@ lookup remains separately opt-in (`cloakfox.webrtc.ip_lookup.enabled`). Required
 proxy checks cover resolver, actual connection, failover and replacement routes.
 TURN-less or unsupported proxy combinations can fail. Existing calls need ICE
 restart/recreation after routing changes; this is not an OS VPN kill switch.
+
+### AudioWorklet protection
+
+Worklet JS input copies and connected graph AudioParam contributions use an
+immutable 128-bit own-document/container/site/private key resolved at node
+construction (`CloakfoxAudioWorkletKey.hpp`). `CloakfoxAudioWorkletMask.hpp` binds
+all original block samples and separate frame/port/channel fields into SipHash,
+then uses a separate keyed PRF per sample. Keep the existing <=1ppm fidelity
+bound; intrinsic defaults/automation and system/off/policy-exempt audio remain
+native. Unavailable required keys suppress graph contributions, never select
+native raw data. The mask itself must not allocate, use NSS/config, or request
+IPC on the graph thread. Recreate nodes after policy/persona changes. Tiny noise
+does not establish concealment of all coarse statistics; see
+`docs/firefox-159/audioworklet-hardening.md` for evidence and timing limits.
