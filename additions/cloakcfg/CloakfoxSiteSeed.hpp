@@ -14,6 +14,8 @@ namespace CloakfoxCanonicalGeometry {
 bool Ready(mozilla::dom::Document*);
 }
 #include "prtime.h"
+#include "mozilla/StaticPrefs_cloakfox.h"
+#include <algorithm>
 
 namespace CloakfoxSiteSeed {
 inline nsICookieJarSettings* SettingsForGlobal(nsIGlobalObject* global) {
@@ -93,7 +95,8 @@ inline std::string ScopedMessage(const std::string& message,
   return ScopeMessage(message, std::string(privateKey.get()));
 }
 inline uint32_t Derive(uint32_t ucid, const char* vector,
-                       nsICookieJarSettings* settings, const char* policyVector = nullptr) {
+                       nsICookieJarSettings* settings, const char* policyVector = nullptr,
+                       const std::string& contentKey = "") {
   if (!settings) return 0;
   const auto snapshot = ExactSnapshot(ucid);
   const auto& cfg = snapshot->Config();
@@ -110,6 +113,7 @@ inline uint32_t Derive(uint32_t ucid, const char* vector,
   if (NS_FAILED(settings->GetPartitionKey(partitionKey))) return 0;
   auto message = Message(vector, baseSeed,
     std::string(NS_ConvertUTF16toUTF8(partitionKey).get()));
+  if (!contentKey.empty()) message += "|audio-content-v1|" + contentKey;
   const auto input = ScopedMessage(message, settings);
   auto secretValue = cfg.find("fingerprint:secret");
   if (secretValue == cfg.end() || !secretValue->is_string()) return 0;
@@ -181,5 +185,53 @@ inline uint32_t ForContext(uint32_t ucid, const char* vector,
     }
   }
   return 0;
+}
+
+// Bind extraction noise to the complete immutable input, not a reusable
+// calibration signal. The digest is internal and never exposed to content.
+// Only the digest is cached; policy, private scope and identity are rechecked.
+inline std::optional<uint32_t> AudioForContent(
+    uint32_t ucid, mozilla::dom::Document* doc, const void* data, size_t length,
+    const char* domain, std::string* cachedKey = nullptr) {
+  if (!mozilla::StaticPrefs::cloakfox_enabled() ||
+      (doc && doc->NodePrincipal()->IsSystemPrincipal())) return 0;
+  const auto cfg = ExactConfig(ucid);
+  const auto configured = cfg.find("audio:seed");
+  if (configured == cfg.end() || !configured->is_number_unsigned() ||
+      configured->get<uint64_t>() > UINT32_MAX) return std::nullopt;
+  if (!configured->get<uint32_t>()) return 0;
+  nsICookieJarSettings* settings = doc ? doc->CookieJarSettings() : nullptr;
+  if (!settings && !NS_IsMainThread()) {
+    if (auto* worker = mozilla::dom::GetCurrentThreadWorkerPrivate())
+      settings = worker->CookieJarSettings();
+  }
+  if (!settings) return std::nullopt;
+  if (!PolicyAllows(cfg, "audio", settings)) return 0;
+  std::string key = cachedKey ? *cachedKey : "";
+  if (key.empty()) {
+    mozilla::Digest digest;
+    if (NS_FAILED(digest.Begin(SEC_OID_SHA256))) return std::nullopt;
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    for (size_t offset = 0; offset < length;) {
+      const uint32_t count = static_cast<uint32_t>(
+          std::min(size_t(1024 * 1024), length - offset));
+      if (!bytes || NS_FAILED(digest.Update(bytes + offset, count)))
+        return std::nullopt;
+      offset += count;
+    }
+    nsTArray<uint8_t> result;
+    if (NS_FAILED(digest.End(result)) || result.Length() != 32)
+      return std::nullopt;
+    key = std::string(domain) + ":" + std::to_string(length) + ":";
+    constexpr char hex[] = "0123456789abcdef";
+    for (const auto byte : result) {
+      key.push_back(hex[byte >> 4]);
+      key.push_back(hex[byte & 15]);
+    }
+    if (cachedKey) *cachedKey = key;
+  }
+  const auto seed = Derive(ucid, "audio:seed", settings, "audio", key);
+  // An enabled protection must never return raw samples on crypto failure.
+  return seed ? std::optional<uint32_t>(seed) : std::nullopt;
 }
 } // namespace CloakfoxSiteSeed

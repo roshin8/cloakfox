@@ -84,6 +84,7 @@ int main(){
                    'const float* AnalyserNode::NoisedOutput(')
         cpp(r'''
 #include <cassert>
+#include <optional>
 #include <cstdint>
 #include <vector>
 #include <algorithm>
@@ -105,7 +106,8 @@ struct WorkerPrivate {Attr GetOriginAttributes(){return {11};}};
 WorkerPrivate* GetCurrentThreadWorkerPrivate(){return nullptr;}
 namespace CloakfoxSiteSeed {
 uint32_t seed=123;
-uint32_t ForContext(uint32_t id,const char*,void* doc){assert(id==7&&doc);return seed;}
+bool fail=false;
+std::optional<uint32_t> AudioForContent(uint32_t id,void* doc,const void*,size_t,const char*){assert(id==7&&doc);if(fail)return std::nullopt;return seed;}
 }
 namespace AudioFingerprintManager {
 void ApplyTransformation(float* out,size_t n,uint32_t seed){assert(seed==123); for(size_t i=0;i<n;i++)out[i]*=1.004f;}
@@ -126,8 +128,11 @@ int main(){
   assert(out[0]==1.004f && node.mOutputBuffer==original);
  }
  AlignedTArray<float> scratch; scratch.fail=true;
- assert(node.NoisedOutput(scratch)==node.mOutputBuffer.Elements());
+ assert(node.NoisedOutput(scratch)==nullptr);
  assert(node.mOutputBuffer==original);
+ scratch.fail=false;CloakfoxSiteSeed::fail=true;
+ assert(node.NoisedOutput(scratch)==nullptr);
+ assert(node.mOutputBuffer==original);CloakfoxSiteSeed::fail=false;
  scratch.fail=false; CloakfoxSiteSeed::seed=0;
  assert(node.NoisedOutput(scratch)==node.mOutputBuffer.Elements());
  assert(scratch.empty() && node.mOutputBuffer==original);

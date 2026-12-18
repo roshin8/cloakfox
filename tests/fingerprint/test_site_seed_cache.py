@@ -87,6 +87,18 @@ int main(){
  // Workers use independent caches, not another thread's snapshot.
  std::thread worker([&]{overlays[44]=cfg.dump();assert(hmacCalls==0);assert(Derive(44,"canvas:seed",&amazon)==rotated);assert(hmacCalls==1);});worker.join();
  assert(Derive(0,"canvas:seed",&amazon)==first);
+ // Content binding uses the full site/container/private secret, with a separate
+ // message domain. A known buffer cannot supply another buffer's sequence.
+ const auto savedDefault=overlays[0];
+ auto audioCfg=cfg;audioCfg["audio:seed"]=17u;overlays[0]=audioCfg.dump();
+ const auto unboundAudio=Derive(0,"audio:seed",&amazon);
+ const auto contentA=Derive(0,"audio:seed",&amazon,"audio","buffer-a");
+ const auto contentB=Derive(0,"audio:seed",&amazon,"audio","buffer-b");
+ assert(contentA && contentB && contentA!=contentB && contentA!=unboundAudio);
+ assert(Derive(0,"audio:seed",&amazon,"audio","buffer-a")==contentA);
+ amazon.privateKey="{11111111-2222-4333-8444-555555555555}";
+ assert(Derive(0,"audio:seed",&amazon,"audio","buffer-a")!=contentA);
+ amazon.privateKey.clear();overlays[0]=savedDefault;
  // The same config and top-level site must never reuse the normal seed in PB.
  amazon.privateKey="{11111111-2222-4333-8444-555555555555}";
  auto privateOne=Derive(0,"canvas:seed",&amazon);assert(privateOne!=first);
