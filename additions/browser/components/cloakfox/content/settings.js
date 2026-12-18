@@ -1,5 +1,5 @@
 const { confirmConsistencyChange } = ChromeUtils.importESModule("resource:///modules/CloakfoxInspector.sys.mjs");
-import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=control-help-1";
+import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=container-display-1";
 import { initMediaWebsiteLabels, initCameraExposure, initMicrophoneExposure } from "./media-label-controls.mjs";
 import { getPersonaHardwareFamilies } from "resource:///modules/CloakfoxBayesianNetwork.sys.mjs";
 import { listBrowserFamilies, listBrowserVersions, normalizeBrowserSelection } from "resource:///modules/CloakfoxBrowserProfiles.sys.mjs";

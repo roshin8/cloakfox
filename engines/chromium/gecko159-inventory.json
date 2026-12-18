@@ -179,7 +179,8 @@
     "patches/cloakfox-audio-content-binding.patch",
     "patches/cloakfox-audioworklet-content-mask.patch",
     "patches/cloakfox-image-readback-mask.patch",
-    "patches/cloakfox-delete-during-restore.patch"
+    "patches/cloakfox-delete-during-restore.patch",
+    "patches/cloakfox-container-letterboxing.patch"
   ],
   "preferences": [
     "cloakfox.opt.canvas_render_privacy",
@@ -649,6 +650,7 @@
     "patches/cloakfox-audioworklet-content-mask.patch": "db68e9ca8831a3fa3a63d9b85302a2a3bf87a864550ee64c766b09e04a2a2833",
     "patches/cloakfox-image-readback-mask.patch": "a4964fada182b4d4d1c3504b8bd3d1f7eac12f13a21ce219899c321cb7529373",
     "patches/cloakfox-delete-during-restore.patch": "349614454a5480deac92d9c866dda086970c34a5aa9eee7a5678f7d9f441331b",
+    "patches/cloakfox-container-letterboxing.patch": "4e882ba24ad5b0fa0c1220bf26720e37762036346f805a3d5712965259911786",
     "additions/browser/components/cloakfox/CloakfoxAppearance.sys.mjs": "f13b78fdd09566b9da8d876b3259a6f2be7464730c9a42ad37912ccb5d337981",
     "additions/browser/components/cloakfox/CloakfoxBFNetwork.sys.mjs": "564a9dc342a08c9bfe00de75ba09d62bbb857a870e0ae3f59d10b305bb00d728",
     "additions/browser/components/cloakfox/CloakfoxBayesianNetwork.sys.mjs": "f55d9c3bf2b74f10d2fa8abfedc2a0b00c302ff812ca6d672a98aa90b7b9e9b2",
@@ -735,15 +737,15 @@
     "additions/browser/components/cloakfox/content/proxy-manager.js": "e41b2cc5e2e5c9c432f3403ac41d6eb6ddf98f35b854f836361ee5be20d25c7e",
     "additions/browser/components/cloakfox/content/region-settings.js": "513ba8813ca45c4ac377b29de75f2b5708bd113f270e3d6e6ff8fd54ee0a8c1a",
     "additions/browser/components/cloakfox/content/release-status.js": "0be1766dcc0aa0267d4d8209384bd976d5be4ed2c62c41d89bde093a03536b13",
-    "additions/browser/components/cloakfox/content/settings-field-help.mjs": "2269bf674a35c775e38dc77717fdcc095a3c9b95a10ba741bcc924364340cb63",
+    "additions/browser/components/cloakfox/content/settings-field-help.mjs": "fab1f36c32f1f0763569e1384106a0d019eeec9163223e59f69dbe774bd8d5ac",
     "additions/browser/components/cloakfox/content/settings-presets.mjs": "c3bae07fb322b97427d132c6dd4bc4b6d46ceb391f318dd21de4f8744c588319",
-    "additions/browser/components/cloakfox/content/settings.html": "00efdf6b60b06e7ab933003e7fdc28419019d43ad236cbb9a6963e10111d4a89",
-    "additions/browser/components/cloakfox/content/settings.js": "22dd0154299e33e4f7e76f221d0c40081e0c532d30e06e5b81d39f14e6648202",
+    "additions/browser/components/cloakfox/content/settings.html": "3e148cd9052631c05f76b0c0b0cf67492266957c9edb71a25c8f1d59b13c993c",
+    "additions/browser/components/cloakfox/content/settings.js": "a1cea9ae45b02a7ce94d3bc7e8bc8f62cac4bb473c89a4a49f5a0bb36f9afebb",
     "additions/browser/components/cloakfox/content/template-settings.js": "1bbe57258738d8b6e80ab3b8ebac1fb5f5997a761dda25c2ddd14c9496e29f55",
     "additions/browser/components/cloakfox/content/tracking-settings.js": "60901a25cfc29f22a1b225f4b9e5ed4f7812d4497fddffe3fd09cdc8c16fdb03",
     "additions/browser/components/cloakfox/content/workspace-settings.js": "6137e3e42919583e845982de72285d0e0b92a3b14e8e5d5d71bfc8ff5c99558d",
     "settings/cloakfox.cfg": "b16ecdee9ae28316e3d89ea9ae735bcc3cd6a0f69d6e0c6021803ce610334d66",
-    "patches/order.txt": "7bedb3721e2a2029c8766106e1266fb5232ef381ee6afddc4ec7547fbae7ce83",
+    "patches/order.txt": "8d5b7bab3ac6df64612b87d3734ed57860fcaa7f455937806d1c3605d70f50e8",
     "scripts/_mixin.py": "65e504efc33d4b808f668e927662bc0f9a444fdbb87f063131a5a0a374703290",
     "upstream.sh": "868f08756a60af538cd43050ce391b4a19c291ed10f2d5c796ee1f95a9d4f809"
   }

@@ -67,9 +67,11 @@ def main():
         f.set_config(0,{'screen.left':2147483640,'screen.width':1366})
         value=read();assert (value['left'],value['width'],value['dpr'])==(0,1920,1),value
         f.pref('privacy.resistFingerprinting.letterboxing',True); d.refresh()
-        value=read(); assert (value['width'],value['height'])==(value['availWidth'],value['availHeight']),value
+        value=read(); assert (value['width'],value['height'],value['availWidth'],value['availHeight'])==(1366,768,1300,728),value
         d.set_window_rect(width=400,height=1000);d.refresh()
-        portrait=read();assert portrait['height']>portrait['width'] and portrait['angle']==90,portrait
+        narrow=read(); assert narrow==value and narrow['angle']==0,narrow
+        f.set_config(0,{'screen.width':768,'screen.height':1366,'screen.availWidth':728,'screen.availHeight':1326})
+        portrait=read();assert (portrait['width'],portrait['height'],portrait['angle'])==(768,1366,90),portrait
         rows.append(portrait)
         (f.report_path/'presentation.json').write_text(json.dumps(rows,indent=2))
         print('SCREEN PRESENTATION PASS')

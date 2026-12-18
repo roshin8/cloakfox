@@ -19,16 +19,16 @@ export const FIELD_DETAILS = {
   "headers.Accept-Language": ["Preferred languages header", "The ordered language preferences sent with website requests, such as en-US,en;q=0.9. Servers may use them to select a translated page. Keep them consistent with the reported browser language."],
   "headers.Accept-Encoding": ["Accept-Encoding header", "The response compression formats advertised in website requests, such as gzip, br and zstd. Advertising a format the browser cannot decode can prevent pages from loading."],
   "headers.User-Agent": ["Browser identification header", "The browser identification string sent to servers in HTTP requests. It should agree with the JavaScript User-Agent so the server and page select compatible browser features."],
-  "screen.width": ["Reported screen width", "The full display width reported to websites, in CSS pixels. This describes the persona's screen size and can affect responsive layout checks."],
-  "screen.height": ["Reported screen height", "The full display height reported to websites, in CSS pixels. Keep it consistent with the available screen and browser-window dimensions."],
+  "screen.width": ["Reported screen width", "The full width of this container’s screen in CSS pixels. Resizing the window changes the space for the page and leaves this width unchanged."],
+  "screen.height": ["Reported screen height", "The full height of this container’s screen in CSS pixels. A page can be shorter because the system menu, tabs and toolbars take up space."],
   "screen.availWidth": ["Available screen width", "The display width reported as available to applications, in CSS pixels. Operating-system elements such as a dock can make this smaller than the full screen width."],
   "screen.availHeight": ["Available screen height", "The display height reported as available to applications, in CSS pixels. A menu bar or taskbar can make this smaller than the full screen height."],
   "screen.availLeft": ["Available area left edge", "The reported horizontal start of the screen area available to applications, in CSS pixels. It is often zero and can differ on a multi-monitor desktop."],
   "screen.availTop": ["Available area top edge", "The reported vertical start of the screen area available to applications, in CSS pixels. A menu bar can move this below zero's position at the top of the display."],
-  "window.outerWidth": ["Window width", "The reported width of the entire browser window, including its frame, in CSS pixels. This normally equals or exceeds the page's inner width."],
-  "window.outerHeight": ["Window height", "The reported height of the entire browser window, including tabs and toolbars, in CSS pixels. This normally exceeds the page's inner height."],
-  "window.innerWidth": ["Page viewport width", "The width reported for the area displaying the webpage, in CSS pixels. Websites use this to select desktop or mobile layouts."],
-  "window.innerHeight": ["Page viewport height", "The height reported for the area displaying the webpage, in CSS pixels. Toolbars and the window frame are outside this area."],
+  "window.outerWidth": ["Window width", "The saved browser width in CSS pixels, including its frame. With letterboxing on, this limits the page width and websites see the fitted width."],
+  "window.outerHeight": ["Window height", "The saved browser height in CSS pixels, including tabs and toolbars. With letterboxing on, this limits the page height and websites see the fitted height."],
+  "window.innerWidth": ["Page viewport width", "The target page width in CSS pixels. Letterboxing can reduce it to fit the available screen and window. Extra space appears as side margins."],
+  "window.innerHeight": ["Page viewport height", "The target page height in CSS pixels, excluding tabs and toolbars. Letterboxing can reduce it to fit the space below the toolbar."],
   "window.devicePixelRatio": ["Reported pixel density", "The reported number of device pixels per CSS pixel. A value of 1 describes standard density and 2 describes double density. Websites use this when selecting images and sizing canvases."],
   "window.screenX": ["Window left position", "The reported horizontal position of the browser window on the desktop, in CSS pixels. Multi-monitor layouts can have negative positions."],
   "window.screenY": ["Window top position", "The reported vertical position of the browser window on the desktop, in CSS pixels. Websites may compare it with the reported screen dimensions."],
@@ -157,7 +157,8 @@ function addHelp(host, id, label, description, readValue) {
   const current = document.createElement("div");
   current.className = "field-current";
   const heading = document.createElement("strong");
-  heading.textContent = "Current value";
+  heading.textContent = /^window\.(inner|outer)(Width|Height)$/.test(id)
+    ? "Configured value" : "Current value";
   const value = document.createTextNode("");
   current.append(heading, " ", value);
   if (readValue) tooltip.append(current);

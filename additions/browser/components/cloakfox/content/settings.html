@@ -258,7 +258,7 @@
         <span class="card-icon" data-color="cyan" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="3" y="3" width="10" height="10" rx="2"/></svg></span>
         <div>
           <h2>Display</h2>
-          <p class="card-help">With letterboxing on, all containers in this window report the same rounded page size. With it off, each container reports its configured screen dimensions.</p>
+          <p class="card-help">Websites see this container’s screen resolution. Letterboxing uses the saved page size when it fits and rounds down when the window is smaller.</p>
         </div>
       </header>
       <div class="spoof-grid" id="grp-screen"></div>
@@ -669,7 +669,7 @@ Services.ppmm.sharedData.get("cloakfox-public-ipv4");</code></pre>
     </details>
   </main>
 
-  <script type="module" src="chrome://browser/content/cloakfox/settings.js?rev=default-label-1"></script>
+  <script type="module" src="chrome://browser/content/cloakfox/settings.js?rev=container-display-1"></script>
   <script type="module" src="chrome://browser/content/cloakfox/network-settings.js?rev=control-help-1"></script>
   <script src="chrome://browser/content/cloakfox/container-workflows.js?rev=control-help-1" defer="defer"></script>
   <script type="module" src="chrome://browser/content/cloakfox/release-status.js"></script>
