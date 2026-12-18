@@ -44,6 +44,50 @@ test('temporary allowance expires and website exclusions take precedence',()=>{
  monitor.allowIPOnce(1,1000);assert.equal(monitor.hasTemporaryIPAllowance(1,30999),true);
  assert.equal(monitor.hasTemporaryIPAllowance(1,31000),false);
 });
+test('hour-based website allowance is scoped, persistent, and expires at its deadline', async()=>{
+ prefs.clear();
+ monitor.setIPRules({mode:'all',include:[],exclude:[]},1);
+ const saved=monitor.allowIPWebsiteForHours(1,'https://Example.com/account?secret=1',2.5,1000);
+ assert.deepEqual(saved,{ucid:1,hostname:'example.com',expires:9001000});
+ assert.equal(monitor.shouldCheckWebsite(1,'https://example.com/path',9000999),false);
+ assert.equal(monitor.shouldCheckWebsite(1,'https://login.example.com/path',9000999),false);
+ assert.equal(monitor.shouldCheckWebsite(1,'https://example.com./path',9000999),false);
+ assert.equal(monitor.shouldCheckWebsite(2,'https://example.com/',9000999),true);
+ assert.equal(monitor.shouldCheckWebsite(1,'https://notexample.com/',9000999),true);
+ const restarted=await import('../../additions/browser/components/cloakfox/CloakfoxIPConflicts.sys.mjs?timed-restart');
+ assert.equal(restarted.shouldCheckWebsite(1,'https://example.com/',9000999),false);
+ assert.equal(restarted.shouldCheckWebsite(1,'https://example.com/',9001000),true);
+ assert.equal(prefs.get('cloakfox.ip_conflicts.temporary_websites'),'[]');
+ assert.deepEqual(monitor.getIPRules(1),{mode:'all',include:[],exclude:[]});
+});
+test('invalid temporary hours never save an exception',()=>{
+ prefs.clear();
+ for(const hours of [0,-1,.1,1.2,169,Infinity,NaN,'2',null,undefined]) {
+  assert.throws(()=>monitor.allowIPWebsiteForHours(1,'https://example.com/',hours,1000),/hours/i);
+ }
+ assert.equal(prefs.has('cloakfox.ip_conflicts.temporary_websites'),false);
+ assert.throws(()=>monitor.allowIPWebsiteForHours(1,'about:blank',1,1000),/website|hostname|URL/i);
+});
+test('temporary allowances are bounded and malformed records cannot widen their scope',()=>{
+ prefs.clear();
+ prefs.set('cloakfox.ip_conflicts.temporary_websites',JSON.stringify([
+  {ucid:1,hostname:'example.com',expires:5000},
+  {ucid:2,hostname:'',expires:5000}, {ucid:2,hostname:'com',expires:'forever'},
+  {ucid:-1,hostname:'example.com',expires:5000}, {ucid:2,hostname:'*.example.com',expires:5000},
+ ]));
+ assert.equal(monitor.shouldCheckWebsite(2,'https://example.com/',1000),true);
+ assert.equal(monitor.shouldCheckWebsite(1,'https://example.com/',1000),false);
+ assert.equal(JSON.parse(prefs.get('cloakfox.ip_conflicts.temporary_websites')).length,1);
+ monitor.allowIPWebsiteForHours(1,'https://example.com/',1,1000);
+ assert.equal(JSON.parse(prefs.get('cloakfox.ip_conflicts.temporary_websites')).length,1);
+ const full=Array.from({length:200},(_,index)=>({ucid:1,hostname:`site${index}.example`,expires:5000}));
+ prefs.set('cloakfox.ip_conflicts.temporary_websites',JSON.stringify(full));
+ assert.throws(()=>monitor.allowIPWebsiteForHours(1,'https://extra.example/',1,1000),/limit/i);
+ assert.deepEqual(JSON.parse(prefs.get('cloakfox.ip_conflicts.temporary_websites')),full);
+ monitor.allowIPWebsiteForHours(1,'https://site0.example/',1,1000);
+ assert.equal(JSON.parse(prefs.get('cloakfox.ip_conflicts.temporary_websites')).length,200);
+ prefs.clear();
+});
 test('container visits remain separate and expired history is removed from storage',()=>{
  monitor.clearIPHistory();monitor.recordIPAccess('192.0.2.8',1,'https://example.com');monitor.recordIPAccess('192.0.2.8',2,'https://example.com');
  assert.deepEqual(monitor.ipHistory().map(row=>row.ucid).sort(),[1,2]);assert.ok(monitor.ipHistory().every(row=>row.accessCount===1));

@@ -749,14 +749,45 @@ matching maximum.
 Connections & proxies → IP conflict management offers Background and Tab lookup routes.
 Background remains the default. Tab probes use temporary hidden, unselected tabs in the
 requested container, so tab-based proxy extensions receive a real tab ID.
-Switching invalidates cached results and warning contexts, cancels pending probes,
-and rejects stale completions. Saved visit history remains scoped to its lookup mode.
+Switching invalidates cached results, cancels pending probes, and rejects stale
+completions. Legacy warning tabs retain their destination and require a fresh check.
+Saved visit history remains scoped to its lookup mode.
 Private windows are never used as probe hosts; probe tabs never count as visits.
+
+With checking enabled and the response set to **warning**, the parent suspends
+eligible top-level HTTP(S) channels at `http-on-modify-request`, before native
+`OnBeforeConnect`. A matching family opens a separate native warning window while
+the original channel remains suspended. A complete clear dual-family result
+releases it automatically; incomplete/failed checks stay paused. Continue once
+releases only that original request, preserving POST uploads. Closing the warning
+cancels it. Redirect targets are checked independently. Changing the route before
+continuing rebinds the original native request with its upload intact.
+
+Strict warning mode temporarily locks speculative connections, Early Hints
+preconnects, prefetch and predictor features off. Existing user preference values
+are preserved and become effective again when strict warning mode is disabled.
+The notification response remains report-only. Private-window exclusions and
+explicit website/container/IP exceptions retain their existing scope.
+
+The native tab session stores the warning's destination, container and required
+families, without persisting IP measurements in that tab value. A restored warning
+requires a fresh check; older warnings can recover their immediately preceding
+HTTP(S) entry from the same tab's session history. Recovery never imports a token
+from another container or a private tab. This compatibility path is for older
+warning tabs; new preconnection warnings retain the live channel in memory.
 
 Run `node --test tests/fingerprint/test_ip_conflicts_dual.mjs` and
 `CLOAKFOX_BIN=/Applications/Cloakfox.app/Contents/MacOS/cloakfox python tests/fingerprint/probe_ip_check_routes.py`.
 The latter uses local TLS fixtures in a disposable profile and tests native proxies,
 tab-based extension routes, blocked routes, cache invalidation, UI wiring and cleanup.
+`node --test tests/fingerprint/test_ip_preflight.mjs` checks channel suspension,
+request-scoped continuation, upload retention, route replacement, cancellation,
+diagnostic/private exclusions and speculation preference restoration.
+`CLOAKFOX_BIN=... python tests/fingerprint/probe_ip_preflight.py` counts actual
+destination TCP accepts and HTTP requests. It checks zero connections before
+approval for HTTP, HTTPS and redirect targets, native POST continuation/rebinding,
+unknown results staying blocked, tab-route probe exclusion and clear-result
+continuation. All destinations and echo responses use local fixtures.
 
 ### Firefox 146 parity regression coverage
 

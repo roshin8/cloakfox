@@ -244,6 +244,7 @@ Literal cloakfox.opt / cloakfox.webrtc names plus dynamically constructed userOp
 
 All id/data-pref bindings from component HTML, including secondary settings panels. This is a UI audit checklist; the Chromium companion does not expose the Gecko settings UI. Dynamic panels/API fields still require manual review.
 
+- `allow-hours`
 - `allow-website`
 - `cfx-appearance-custom-label`
 - `cfx-appearance-custom-name`
@@ -439,6 +440,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `comparison`
 - `comparison-status`
 - `conflicting-containers`
+- `connection-notice`
 - `container`
 - `current-container`
 - `current-ip`
@@ -476,6 +478,8 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `sec-screen-management`
 - `sec-seeds`
 - `settings`
+- `temporary`
+- `temporary-scope`
 - `warning-detail`
 - `warning-status`
 - `website`
