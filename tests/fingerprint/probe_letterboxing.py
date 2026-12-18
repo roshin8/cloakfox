@@ -72,6 +72,8 @@ def main():
             opts.add_argument("-purgecaches")
             opts.set_preference("cloakfox.enabled", True)
             opts.set_preference("privacy.resistFingerprinting", False)
+            # Exercise the full geometry suite with a fixed outer window.
+            opts.set_preference("cloakfox.display.window_mode", "strict")
             # Do not set the letterboxing pref: also test the shipped default.
             driver = webdriver.Firefox(options=opts, service=Service(
                 executable_path=gecko, service_args=["--allow-system-access"],
@@ -207,7 +209,7 @@ def main():
                     WebDriverWait(driver, 5).until(
                         lambda d: d.current_url == f"http://127.0.0.1:{server.server_port}/"
                         and d.execute_script("return document.readyState") == "complete")
-                    expected = [1120, 630] if container == 1 else top["inner"]
+                    expected = [1000, 600] if container == 1 else top["inner"]
                     WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == expected)
                     data = driver.execute_script(READ)
                     print(json.dumps({"container": container, "page": data}), flush=True)
@@ -216,21 +218,21 @@ def main():
                     check(data["media"] and data["deviceMedia"] and data["client"] == data["visual"] == expected,
                           f"container {container} layout", data)
                     if container == 1:
-                        configure(1, [1280, 720], [1280, 680], [1100, 660], [1024, 600])
-                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1024, 600])
+                        configure(1, [1280, 720], [1280, 680], [1100, 660], [930, 560])
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [800, 500])
                         data = driver.execute_script(READ)
                         check(data["screen"] == [1280, 720] and data["deviceMedia"] and data["media"],
                               "live resize in selected container", data)
                         # A manually reduced resolution also caps stale, larger window fields.
                         configure(1, [1000, 640], [1200, 615], [1300, 900], [1280, 800])
-                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 615])
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 600])
                         data = driver.execute_script(READ)
-                        check(data["screen"] == [1000, 640] and data["avail"] == data["inner"],
+                        check(data["screen"] == [1000, 640] and data["avail"] == [1000, 615] and data["inner"] == [1000, 600],
                               "page stays within the configured work area", data)
                         # Fill the content area even when the saved screen is narrower.
                         # Check the actual edges as well as the content-facing measurements.
                         driver.set_context("chrome")
-                        driver.execute_script("Services.prefs.setBoolPref('cloakfox.display.fill_window', true)")
+                        driver.execute_script("Services.prefs.setStringPref('cloakfox.display.window_mode', 'fill')")
                         def fitted_page(d):
                             return d.execute_script("""
                               const browser = gBrowser.selectedBrowser;
@@ -247,9 +249,9 @@ def main():
                         check(data["screen"] == [1000, 640] and data["visual"] == data["client"] == fitted
                               and data["media"] and data["deviceMedia"], "edge-to-edge layout", data)
                         driver.set_context("chrome")
-                        driver.execute_script("Services.prefs.clearUserPref('cloakfox.display.fill_window')")
+                        driver.execute_script("Services.prefs.setStringPref('cloakfox.display.window_mode', 'strict')")
                         driver.set_context("content")
-                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 615])
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 600])
                         configure(1, [0, 640], [600, 400], [600, 400], [500, 300])
                         WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == top["inner"])
                         data = driver.execute_script(READ)

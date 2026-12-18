@@ -1,5 +1,5 @@
 const { confirmConsistencyChange } = ChromeUtils.importESModule("resource:///modules/CloakfoxInspector.sys.mjs");
-import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=window-fit-1";
+import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=window-modes-1";
 import { initMediaWebsiteLabels, initCameraExposure, initMicrophoneExposure } from "./media-label-controls.mjs";
 import { getPersonaHardwareFamilies } from "resource:///modules/CloakfoxBayesianNetwork.sys.mjs";
 import { listBrowserFamilies, listBrowserVersions, normalizeBrowserSelection } from "resource:///modules/CloakfoxBrowserProfiles.sys.mjs";
@@ -1592,6 +1592,42 @@ document.addEventListener("DOMContentLoaded", () => {
     updateChromiumCompatibility();
   });
 
+  // Read the same mode as the browser, including the previous checkbox.
+  const { WINDOW_MODE_PREF, getWindowMode } =
+    ChromeUtils.importESModule("resource://gre/modules/RFPHelper.sys.mjs");
+  const windowMode = document.getElementById("cfx-window-mode");
+  const modeStatus = document.getElementById("cfx-window-mode-status");
+  const letterboxing = "privacy.resistFingerprinting.letterboxing";
+  const modePrefs = [WINDOW_MODE_PREF, "cloakfox.display.fill_window", letterboxing, PREF_ENABLED];
+  const modeDescriptions = {
+    strict: "Keeps the window in place. Pages use standard sizes and may have margins.",
+    balanced: "Fits normal windows to a standard page size. Margins may remain when maximized or fullscreen.",
+    fill: "Uses the full window. Sites can measure the exact page size, even if it exceeds the saved screen."
+  };
+  function syncWindowMode() {
+    windowMode.value = getWindowMode();
+    const enabled = Services.prefs.getBoolPref(PREF_ENABLED, true);
+    const active = Services.prefs.getBoolPref(letterboxing, false);
+    windowMode.disabled = !enabled || !active || Services.prefs.prefIsLocked(WINDOW_MODE_PREF);
+    modeStatus.textContent = !enabled ? "Turn on Cloakfox to use window sizing."
+      : !active ? "Window sizing is inactive while Firefox letterboxing is disabled."
+      : modeDescriptions[windowMode.value];
+  }
+  syncWindowMode();
+  for (const key of modePrefs) Services.prefs.addObserver(key, syncWindowMode);
+  window.addEventListener("unload", () => {
+    for (const key of modePrefs) Services.prefs.removeObserver(key, syncWindowMode);
+  }, {once: true});
+  windowMode.addEventListener("change", () => {
+    try {
+      Services.prefs.setStringPref(WINDOW_MODE_PREF, windowMode.value);
+      Services.prefs.savePrefFile(null);
+    } catch (error) {
+      syncWindowMode();
+      modeStatus.textContent = "Could not save window sizing. " + error.message;
+    }
+  });
+
   // Opt-in flag toggles auto-bind via data-pref.
   for (const el of document.querySelectorAll("input[data-pref]")) {
     const pref = el.dataset.pref;
@@ -1605,7 +1641,7 @@ document.addEventListener("DOMContentLoaded", () => {
           Services.prefs.setBoolPref(pref, false);
         }
         else Services.prefs.setBoolPref(pref, el.checked);
-        if (pref === "cloakfox.appearance.colored_inactive_buttons" || pref === "cloakfox.display.fill_window") {
+        if (pref === "cloakfox.appearance.colored_inactive_buttons") {
           Services.prefs.savePrefFile(null);
           return;
         }

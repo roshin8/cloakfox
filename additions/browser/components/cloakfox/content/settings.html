@@ -258,13 +258,20 @@
         <span class="card-icon" data-color="cyan" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="3" y="3" width="10" height="10" rx="2"/></svg></span>
         <div>
           <h2>Display</h2>
-          <p class="card-help">Each container keeps its screen resolution. Letterboxing limits the page size and can leave dark margins.</p>
+          <p class="card-help">Window sizing applies to all containers in this profile. Each container keeps its own screen resolution.</p>
         </div>
       </header>
-      <label class="flag-row">
-        <input type="checkbox" data-pref="cloakfox.display.fill_window">
-        <span><strong>Fill window</strong><small>Removes letterboxing margins for every container in this profile. Websites can measure the actual page area, even when it’s larger than the saved screen. Turn this off to restore letterboxing.</small></span>
-      </label>
+      <div class="spoof-row picker-row">
+        <label class="k" for="cfx-window-mode">Window sizing</label>
+        <div>
+          <select class="v" id="cfx-window-mode" aria-describedby="cfx-window-mode-status">
+            <option value="strict">Strict</option>
+            <option value="balanced">Balanced (default)</option>
+            <option value="fill">Fill window</option>
+          </select>
+          <p class="card-help" id="cfx-window-mode-status" aria-live="polite"></p>
+        </div>
+      </div>
       <div class="spoof-grid" id="grp-screen"></div>
       <div class="spoof-grid" id="grp-display-features"></div>
       <fieldset class="hardening-group"><legend>Display capabilities</legend><div class="hardening-controls"><label class="flag-row">
@@ -673,7 +680,7 @@ Services.ppmm.sharedData.get("cloakfox-public-ipv4");</code></pre>
     </details>
   </main>
 
-  <script type="module" src="chrome://browser/content/cloakfox/settings.js?rev=window-fit-1"></script>
+  <script type="module" src="chrome://browser/content/cloakfox/settings.js?rev=window-modes-1"></script>
   <script type="module" src="chrome://browser/content/cloakfox/network-settings.js?rev=control-help-1"></script>
   <script src="chrome://browser/content/cloakfox/container-workflows.js?rev=control-help-1" defer="defer"></script>
   <script type="module" src="chrome://browser/content/cloakfox/release-status.js"></script>
