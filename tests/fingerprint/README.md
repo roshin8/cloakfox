@@ -23,6 +23,27 @@ malformed settings, mutable state and native controls. Canvas results default to
 WebGL uses `REPORT_DIR` or a fresh temporary directory.
 Neither probe requires membership in fingerprint-library reference tables.
 
+The opt-in **Mask additional GPU image readbacks** setting is off by default.
+It supports normalized byte-color and packed 565/4444/5551 layouts accepted by
+the native framebuffer. Pixel-buffer output is masked before upload, preserving
+row skips, padding and untouched bytes. Float and integer computation formats
+retain the separate precise-readback policy. Masking can change image values and
+pixel-buffer transfers may use more CPU and memory.
+
+```bash
+python3 tests/fingerprint/test_image_readback_mask.py
+CLOAKFOX_BIN=/path/to/Cloakfox.app/Contents/MacOS/cloakfox \
+  python tests/fingerprint/probe_webgl_image_readback.py
+CLOAKFOX_BIN=/path/to/Cloakfox.app/Contents/MacOS/cloakfox \
+  python tests/fingerprint/probe_settings_search.py
+```
+
+These probes use disposable profiles and local pages. The GPU probe covers
+default blocking, masked PBO/direct consistency, buffer copies, clipping and
+failed reads, strict numerical formats, determinism and site isolation. Settings
+search covers labels, descriptions and preference keys across categories, hidden
+media controls, keyboard shortcuts and restoration of drafts/disclosures.
+
 ## Letterboxing / native window geometry
 
 ```bash
@@ -728,11 +749,72 @@ matching maximum.
 Connections & proxies → IP conflict management offers Background and Tab lookup routes.
 Background remains the default. Tab probes use temporary hidden, unselected tabs in the
 requested container, so tab-based proxy extensions receive a real tab ID.
-Switching invalidates cached results and warning contexts, cancels pending probes,
-and rejects stale completions. Saved visit history remains scoped to its lookup mode.
+Switching invalidates cached results, cancels pending probes, and rejects stale
+completions. Legacy warning tabs retain their destination and require a fresh check.
+Saved visit history remains scoped to its lookup mode.
 Private windows are never used as probe hosts; probe tabs never count as visits.
+
+With checking enabled and the response set to **warning**, the parent suspends
+eligible top-level HTTP(S) channels at `http-on-modify-request`, before native
+`OnBeforeConnect`. A matching family opens a separate native warning window while
+the original channel remains suspended. A complete clear dual-family result
+releases it automatically; incomplete/failed checks stay paused. Continue once
+releases only that original request, preserving POST uploads. Closing the warning
+cancels it. Redirect targets are checked independently. Changing the route before
+continuing rebinds the original native request with its upload intact.
+
+Strict warning mode temporarily locks speculative connections, Early Hints
+preconnects, prefetch and predictor features off. Existing user preference values
+are preserved and become effective again when strict warning mode is disabled.
+The notification response remains report-only. Private-window exclusions and
+explicit website/container/IP exceptions retain their existing scope.
+
+The native tab session stores the warning's destination, container and required
+families, without persisting IP measurements in that tab value. A restored warning
+requires a fresh check; older warnings can recover their immediately preceding
+HTTP(S) entry from the same tab's session history. Recovery never imports a token
+from another container or a private tab. This compatibility path is for older
+warning tabs; new preconnection warnings retain the live channel in memory.
 
 Run `node --test tests/fingerprint/test_ip_conflicts_dual.mjs` and
 `CLOAKFOX_BIN=/Applications/Cloakfox.app/Contents/MacOS/cloakfox python tests/fingerprint/probe_ip_check_routes.py`.
 The latter uses local TLS fixtures in a disposable profile and tests native proxies,
 tab-based extension routes, blocked routes, cache invalidation, UI wiring and cleanup.
+`node --test tests/fingerprint/test_ip_preflight.mjs` checks channel suspension,
+request-scoped continuation, upload retention, route replacement, cancellation,
+diagnostic/private exclusions and speculation preference restoration.
+`CLOAKFOX_BIN=... python tests/fingerprint/probe_ip_preflight.py` counts actual
+destination TCP accepts and HTTP requests. It checks zero connections before
+approval for HTTP, HTTPS and redirect targets, native POST continuation/rebinding,
+unknown results staying blocked, tab-route probe exclusion and clear-result
+continuation. All destinations and echo responses use local fixtures.
+
+### Firefox 146 parity regression coverage
+
+- `test_consistency_inspector.mjs` covers configuration contradictions, optional
+  fields, canonical language aliases, and existing repair/measurement safeguards.
+- `test_settings_consistency.mjs` executes the actual settings edit and generation
+  handlers: Cancel preserves seed/preferences/overrides; Accept keeps custom values.
+- `probe_settings_consistency.py` loads the maintained inspector through a temporary
+  resource mapping in a disposable browser profile and exercises real override
+  writes. It does not replace installed application resources or drive the settings UI.
+- `probe_container_state_isolation.py` checks same-origin, non-default-container
+  service-worker registration separation, worker identity, storage, and HTTP-cache
+  separation with same-owner cache-reuse and worker positive controls.
+- `probe_container_storage_channels.py` covers cookies (including request cookies),
+  local/session storage, IndexedDB, CacheStorage, SharedWorker and BroadcastChannel
+  separation plus profile-restart controls. CacheStorage is distinct from HTTP cache.
+
+Run the runtime probes with `CLOAKFOX_BIN` pointing to the respective development
+app and `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` for builds requiring explicit privileged
+automation access. Profiles and servers are temporary/local. These checks do not
+establish complete native privacy parity, proxy/IP behavior, or remote-site behavior.
+The Castle lab is outside this verification and is not covered by these probes.
+
+The current Firefox 159 verification is recorded in
+[`docs/feature-parity-146.json`](../../docs/feature-parity-146.json): 49 state/worker/
+HTTP-cache checks, 70 storage/channel/restart checks, 7 sandboxed settings checks,
+and 440 JavaScript tests passed. The state probe requires the configured Windows
+and Linux identities for both pages and workers; agreement alone is insufficient.
+These results apply to the tested macOS 159 binary, not a fresh 146/158 comparison.
+Raw browser logs and local tooling are kept outside the committed evidence.

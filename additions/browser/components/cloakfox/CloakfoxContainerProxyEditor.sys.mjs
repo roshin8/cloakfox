@@ -10,6 +10,54 @@ export function initContainerProxyEditor() {
     allFrames:true, safeForUntrustedWebProcess:true,
   });
   registered = true;
+  const watch = win => {
+    win.document.addEventListener('command', event => {
+      if (event.target.id !== 'Browser:OpenAboutContainers' ||
+          event.sourceEvent?.target?.closest?.('#userContext-indicator-menu')?.id !== 'userContext-indicator-menu') return;
+      const policy = WebExtensionPolicy.getByID(MAC_ID);
+      const action = policy?.active && win.gUnifiedExtensions.browserActionFor(policy);
+      // Keep Firefox's settings entry point when the add-on is unavailable.
+      if (!action) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const id = Number(win.gBrowser.selectedTab.getAttribute('usercontextid') || 0);
+      void openMACContainerEditor(win, policy.extension, action, id).catch(Cu.reportError);
+    }, true);
+  };
+  Services.obs.addObserver(win => watch(win), 'browser-delayed-startup-finished');
+  for (const win of Services.wm.getEnumerator('navigator:browser')) {
+    if (win.gBrowserInit?.delayedStartupFinished) watch(win);
+  }
+}
+
+async function openMACContainerEditor(win, extension, action, id) {
+  const {BasePopup} = ChromeUtils.importESModule('resource:///modules/ExtensionPopups.sys.mjs');
+  // openPopup dispatches the toolbar command before its view is constructed.
+  // Wait for that view, including when Firefox reuses a preloaded popup.
+  if (!BasePopup.for(extension, win)?.attached) {
+    await new Promise((resolve, reject) => {
+      const cleanup = () => {
+        win.document.removeEventListener('ViewShown', shown);
+        win.clearTimeout(timer);
+      };
+      const shown = event => {
+        if (event.target.id !== action.viewId) return;
+        cleanup();resolve();
+      };
+      const timer = win.setTimeout(() => {
+        cleanup();reject(new Error('Container editor popup did not open.'));
+      }, 5000);
+      win.document.addEventListener('ViewShown', shown);
+      action.openPopup(win).catch(error => {cleanup();reject(error);});
+    });
+  }
+  const popup = BasePopup.for(extension, win);
+  if (!popup) return;
+  await Promise.all([popup.browserReady, popup.browserLoaded]);
+  if (popup.destroyed || win.closed) return;
+  await popup.browser.browsingContext.currentWindowGlobal
+    .getActor('CloakfoxContainerProxyEditor')
+    .sendQuery('OpenContainerEditor', {cookieStoreId: id > 0 ? `firefox-container-${id}` : null});
 }
 export function readMACCredentials(proxy) {
   if (!proxy?.proxyAuthorizationHeader) {

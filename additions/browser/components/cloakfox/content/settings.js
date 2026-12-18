@@ -1,4 +1,5 @@
 const { confirmConsistencyChange } = ChromeUtils.importESModule("resource:///modules/CloakfoxInspector.sys.mjs");
+import { createFieldName, FIELD_DETAILS, initSettingsHelp, addControlHelp } from "./settings-field-help.mjs?rev=window-modes-1";
 import { initMediaWebsiteLabels, initCameraExposure, initMicrophoneExposure } from "./media-label-controls.mjs";
 import { getPersonaHardwareFamilies } from "resource:///modules/CloakfoxBayesianNetwork.sys.mjs";
 import { listBrowserFamilies, listBrowserVersions, normalizeBrowserSelection } from "resource:///modules/CloakfoxBrowserProfiles.sys.mjs";
@@ -60,21 +61,30 @@ const { resolveNetworkProfile, writeNetworkProfile } = ChromeUtils.importESModul
 );
 
 async function initAppearanceControls() {
-  const { getAppearance, restartAppearance, revealAppearance } = ChromeUtils.importESModule(
+  const { getAppearance, getAppearanceNaming, resolveAppearanceName, restartAppearance, revealAppearance } = ChromeUtils.importESModule(
     "resource:///modules/CloakfoxAppearance.sys.mjs"
   );
   const toggle = document.getElementById("cfx-firefox-appearance");
   const button = document.getElementById("cfx-appearance-restart");
   const status = document.getElementById("cfx-appearance-status");
   const reveal = document.getElementById("cfx-appearance-reveal");
+  const mode = document.getElementById("cfx-appearance-name-mode");
+  const custom = document.getElementById("cfx-appearance-custom-name");
+  const customLabel = document.getElementById("cfx-appearance-custom-label");
+  const preview = document.getElementById("cfx-appearance-name-preview");
   const pref = toggle.dataset.pref;
   const appearance = await getAppearance();
   if (!appearance.supported) {
     toggle.disabled = true;
+    document.getElementById("cfx-appearance-naming").hidden = true;
     status.textContent = "Application appearance switching is available on macOS.";
     return;
   }
-  const name = appearance.active ? "Firefox" : "Cloakfox";
+  const naming = await getAppearanceNaming();
+  mode.value = naming.mode;
+  mode.querySelector('[value="profile"]').textContent = `Profile name (${naming.profileName})`;
+  custom.value = naming.customName;
+  const name = appearance.name;
   reveal.hidden = false;
   document.getElementById("cfx-appearance-permissions").hidden = false;
   reveal.addEventListener("click", async () => {
@@ -91,14 +101,42 @@ async function initAppearanceControls() {
     document.querySelector(".brand-mark").replaceChildren(icon);
   }
   const render = () => {
-    const pending = Services.prefs.getBoolPref(pref, false) !== appearance.active;
-    status.textContent = `Active: ${name}${pending ? " · Restart to apply your choice." : ""}`;
-    button.hidden = !pending;
+    mode.disabled = custom.disabled = !toggle.checked;
+    custom.hidden = customLabel.hidden = mode.value !== "custom";
+    try {
+      const desired = toggle.checked ? resolveAppearanceName({
+        mode: mode.value, customName: custom.value, profileName: naming.profileName,
+      }) : "Cloakfox";
+      custom.setCustomValidity("");
+      const pending = toggle.checked !== appearance.active || (toggle.checked && desired !== name);
+      preview.textContent = `Name in Dock after restart: ${desired}`;
+      status.textContent = `Active: ${name}${pending ? " · Restart to apply your choice." : ""}`;
+      button.hidden = !pending;
+      button.disabled = false;
+      return true;
+    } catch (error) {
+      custom.setCustomValidity(error.message);
+      preview.textContent = error.message;
+      button.disabled = true;
+      return false;
+    }
   };
+  const saveNaming = () => {
+    if (!render()) return;
+    Services.prefs.setStringPref("cloakfox.appearance.name_mode", mode.value);
+    Services.prefs.setStringPref("cloakfox.appearance.custom_name", custom.value.trim());
+    Services.prefs.savePrefFile(null);
+  };
+  mode.addEventListener("change", () => {
+    if (mode.value === "custom" && !custom.value.trim()) custom.value = naming.profileName;
+    saveNaming();
+  });
+  custom.addEventListener("input", saveNaming);
   toggle.addEventListener("change", render);
   button.addEventListener("click", async () => {
-    button.disabled = toggle.disabled = true;
-    status.textContent = toggle.checked ? "Preparing Firefox appearance…" : "Restoring Cloakfox appearance…";
+    if (!render()) return;
+    button.disabled = toggle.disabled = mode.disabled = custom.disabled = true;
+    status.textContent = toggle.checked ? "Preparing desktop appearance…" : "Restoring Cloakfox appearance…";
     try {
       const result = await restartAppearance();
       if (result.cancelled) {
@@ -108,6 +146,7 @@ async function initAppearanceControls() {
       status.textContent = `Could not switch appearance: ${error.message}`;
     } finally {
       button.disabled = toggle.disabled = false;
+      mode.disabled = custom.disabled = !toggle.checked;
     }
   });
   render();
@@ -278,9 +317,6 @@ const GROUPS = {
     ["navigator.oscpu",               "navigator.oscpu"],
     ["navigator.hardwareConcurrency", "navigator.hardwareConcurrency"],
     ["navigator:maxTouchPoints",      "navigator:maxTouchPoints"],
-    ["navigator.language",            "navigator.language"],
-    ["Accept-Language header",        "headers.Accept-Language"],
-    ["Accept-Encoding header",        "headers.Accept-Encoding"],
     ["User-Agent header",             "headers.User-Agent"],
   ],
   "grp-screen": [
@@ -300,6 +336,7 @@ const GROUPS = {
     ["screen.orientation.type", "screen:orientation:type"],
   ],
   "grp-graphics": [
+    ["navigator:webgpu:disabled",    "navigator:webgpu:disabled"],
     ["webGl.vendor",   "webGl:vendor"],
     ["webGl.renderer", "webGl:renderer"],
   ],
@@ -310,6 +347,8 @@ const GROUPS = {
   ],
   "grp-fonts": [],   // populated below from seeds (no overrides — derived)
   "grp-locale": [
+    ["Accept-Language header",        "headers.Accept-Language"],
+    ["navigator.language",            "navigator.language"],
     ["locale.language", "locale:language"],
     ["locale.region",   "locale:region"],
     ["locale.script",   "locale:script"],
@@ -319,8 +358,9 @@ const GROUPS = {
     ["longitude", "geolocation:longitude"],
     ["accuracy",  "geolocation:accuracy"],
   ],
-  "grp-network": [   // public IPs sourced from parent sharedData; the
-                     // override fields below let the user pin custom ones.
+  "grp-network": [
+    ["Accept-Encoding header",        "headers.Accept-Encoding"],
+    // Public IPs come from parent sharedData unless overridden here.
     ["WebRTC IPv4 override", "webrtc:ipv4"],
     ["WebRTC IPv6 override", "webrtc:ipv6"],
   ],
@@ -331,6 +371,8 @@ const GROUPS = {
     ["Maximum exposed speakers", "mediaDevices:speakers"],
     ["codecs:spoof",                              "codecs:spoof"],
     ["mediaCapabilities:spoof",                   "mediaCapabilities:spoof"],
+  ],
+  "grp-display-features": [
     ["mediaFeature:resolution",                   "mediaFeature:resolution"],
     ["mediaFeature:invertedColors",               "mediaFeature:invertedColors"],
     ["mediaFeature:prefersReducedMotion",         "mediaFeature:prefersReducedMotion"],
@@ -346,7 +388,6 @@ const GROUPS = {
     ["indexedDB:databases:hidden",   "indexedDB:databases:hidden"],
     ["document:lastModified:hidden", "document:lastModified:hidden"],
     ["navigator:vibrate:disabled",   "navigator:vibrate:disabled"],
-    ["navigator:webgpu:disabled",    "navigator:webgpu:disabled"],
   ],
 };
 
@@ -369,7 +410,7 @@ function makePresetRow(definition, cfg, ucid, overrides, onChange) {
   const ownedKeys = Object.keys(definition.values(definition.items[0], cfg || {}));
   const automatic = document.createElement("option");
   automatic.value = "auto";
-  automatic.textContent = "Automatic — from persona";
+  automatic.textContent = "Default (from identity)";
   select.appendChild(automatic);
   const custom = document.createElement("option");
   custom.value = "custom";
@@ -407,6 +448,8 @@ function makePresetRow(definition, cfg, ucid, overrides, onChange) {
     onChange();
   });
   row.append(label, select, document.createElement("span"));
+  addControlHelp(select, "settings_preset." + definition.id,
+    "Applies a matching set of values to this container. Choose Default to clear these overrides and use the generated identity.", label);
   return row;
 }
 
@@ -438,32 +481,21 @@ const FIELD_LABELS = {
 // Boolean cloak_cfg keys render presence-as-on. Absence = no spoof.
 function fmtValue(key, v) {
   if (v === undefined || v === null || v === "") return "Not overridden";
-  if (KEY_TYPES[key] === "bool") return v ? "spoofed (on)" : "off";
+  if (KEY_TYPES[key] === "bool") return v ? "On" : "Off";
   return String(v);
 }
 
 // Build an editable row. UX:
 //   • Click the VALUE to edit — no separate edit button.
 //   • Text/number inputs auto-save on blur (no save button to click).
-//   • Booleans are inline cycle buttons: click → cycles between
-//     "spoofed (on)" / "off" / "auto (from persona)" with no popup.
+//   • Boolean menus show the default value and explicit On / Off choices.
 //   • Overridden rows show a small × at the end to reset to persona.
 function makeRow(label, key, cfg, ucid, overrides, onChange) {
   const row = document.createElement("div");
-  row.className = "spoof-row dyn";
+  row.className = "spoof-row dyn field-row";
   if (["mediaDevices:micros", "mediaDevices:webcams", "mediaDevices:speakers"].includes(key)) row.classList.add("media-device-limit");
 
-  const k = document.createElement("span");
-  k.className = "k";
-  k.textContent = FIELD_LABELS[key] || label;
-  k.title = key;
-  if (["navigator.userAgent", "navigator.appVersion", "navigator.oscpu", "headers.User-Agent", "navigator.language", "headers.Accept-Language"].includes(key)) {
-    k.classList.add("identity-field-label");
-    const technical = document.createElement("small");
-    technical.textContent = key;
-    k.append(technical);
-  }
-
+  const accessibleName = FIELD_LABELS[key] || FIELD_DETAILS[key]?.[0] || label;
   const rawVal = cfg ? cfg[key] : undefined;
   const isBool = KEY_TYPES[key] === "bool";
 
@@ -471,6 +503,8 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
   v.className = "v";
   v.type = "button";
   const sval = fmtValue(key, rawVal);
+  const k = createFieldName(document, key, accessibleName, sval);
+  v.setAttribute("aria-label", `${accessibleName}, ${sval}`);
   v.textContent = trunc(sval, 80);
   v.title = String(rawVal ?? sval);
   if (sval === "Not overridden") v.classList.add("v-empty");
@@ -508,9 +542,9 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
   const choices = isBool ? [true, false] : FIELD_CHOICES[key];
   if (choices) {
     const picker = document.createElement("select");
-    picker.setAttribute("aria-label", FIELD_LABELS[key] || label);
+    picker.setAttribute("aria-label", accessibleName);
     picker.dataset.key = key;
-    picker.add(new Option(key in overrides ? "Automatic (from identity)" : `Automatic (${fmtValue(key, rawVal)})`, "auto"));
+    picker.add(new Option(key in overrides ? "Default (from identity)" : `Default (${fmtValue(key, rawVal)})`, "auto"));
     for (const value of choices) picker.add(new Option(isBool ? (value ? "On" : "Off") : String(value), String(value)));
     if (!isBool) picker.add(new Option("Custom…", "custom"));
     picker.value = key in overrides ? String(overrides[key]) : "auto";
@@ -572,6 +606,7 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
     } else {
       input.rows = Math.min(6, Math.max(2, Math.ceil(initialValue.length / 60)));
     }
+    input.setAttribute("aria-label", accessibleName);
     input.value = initialValue;
     input.className = "row-input";
     v.replaceWith(input);
@@ -609,9 +644,7 @@ function makeRow(label, key, cfg, ucid, overrides, onChange) {
     });
   }
 
-  row.appendChild(k);
-  row.appendChild(v);
-  row.appendChild(actions);
+  row.append(k, v, actions);
   return row;
 }
 
@@ -1187,6 +1220,7 @@ document.addEventListener("DOMContentLoaded", () => {
     populateGrid("grp-locale",    cfg, GROUPS["grp-locale"],    ucid, overrides, onEdit);
     populateGrid("grp-geo",       cfg, GROUPS["grp-geo"],       ucid, overrides, onEdit);
     populateGrid("grp-network",   cfg, GROUPS["grp-network"],   ucid, overrides, onEdit);
+    populateGrid("grp-display-features", cfg, GROUPS["grp-display-features"], ucid, overrides, onEdit);
     populateGrid("grp-media",     cfg, GROUPS["grp-media"],     ucid, overrides, onEdit);
     populateGrid("grp-voices",    cfg, GROUPS["grp-voices"],    ucid, overrides, onEdit);
     populateGrid("grp-hidden",    cfg, GROUPS["grp-hidden"],    ucid, overrides, onEdit);
@@ -1558,6 +1592,42 @@ document.addEventListener("DOMContentLoaded", () => {
     updateChromiumCompatibility();
   });
 
+  // Read the same mode as the browser, including the previous checkbox.
+  const { WINDOW_MODE_PREF, getWindowMode } =
+    ChromeUtils.importESModule("resource://gre/modules/RFPHelper.sys.mjs");
+  const windowMode = document.getElementById("cfx-window-mode");
+  const modeStatus = document.getElementById("cfx-window-mode-status");
+  const letterboxing = "privacy.resistFingerprinting.letterboxing";
+  const modePrefs = [WINDOW_MODE_PREF, "cloakfox.display.fill_window", letterboxing, PREF_ENABLED];
+  const modeDescriptions = {
+    strict: "Keeps the window in place. Pages use standard sizes and may have margins.",
+    balanced: "Fits normal windows to a standard page size. Margins may remain when maximized or fullscreen.",
+    fill: "Uses the full window. Sites can measure the exact page size, even if it exceeds the saved screen."
+  };
+  function syncWindowMode() {
+    windowMode.value = getWindowMode();
+    const enabled = Services.prefs.getBoolPref(PREF_ENABLED, true);
+    const active = Services.prefs.getBoolPref(letterboxing, false);
+    windowMode.disabled = !enabled || !active || Services.prefs.prefIsLocked(WINDOW_MODE_PREF);
+    modeStatus.textContent = !enabled ? "Turn on Cloakfox to use window sizing."
+      : !active ? "Window sizing is inactive while Firefox letterboxing is disabled."
+      : modeDescriptions[windowMode.value];
+  }
+  syncWindowMode();
+  for (const key of modePrefs) Services.prefs.addObserver(key, syncWindowMode);
+  window.addEventListener("unload", () => {
+    for (const key of modePrefs) Services.prefs.removeObserver(key, syncWindowMode);
+  }, {once: true});
+  windowMode.addEventListener("change", () => {
+    try {
+      Services.prefs.setStringPref(WINDOW_MODE_PREF, windowMode.value);
+      Services.prefs.savePrefFile(null);
+    } catch (error) {
+      syncWindowMode();
+      modeStatus.textContent = "Could not save window sizing. " + error.message;
+    }
+  });
+
   // Opt-in flag toggles auto-bind via data-pref.
   for (const el of document.querySelectorAll("input[data-pref]")) {
     const pref = el.dataset.pref;
@@ -1666,12 +1736,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const details = [...main.querySelectorAll(":scope > details")];
   details.forEach((node, index) => { node.id ||= `cfx-reference-${index}`; });
   const categories = [
-    {id:"identity",label:"Persona & identity",description:"Generate an identity, edit its reported fields, choose an engine, reset data, or open help.",panels:["cfx-persona-panel","sec-identity","cfx-font-settings","cfx-persona-similarity","sec-appearance","sec-screen-management","cfx-engine-settings","cfx-identity-maintenance","cfx-identity-help"]},
-    {id:"display",label:"Display & graphics",description:"Customize screen geometry, virtual screens, pixel density and the graphics identity.",panels:["sec-display","sec-graphics"]},
+    {id:"identity",label:"Persona & identity",description:"Generate an identity, edit its reported fields, choose an engine, reset data, or open help.",panels:["cfx-persona-panel","sec-identity","cfx-font-settings","cfx-persona-similarity","sec-appearance","cfx-engine-settings","cfx-identity-maintenance","cfx-identity-help"]},
+    {id:"display",label:"Display & graphics",description:"Customize screen geometry, virtual screens, pixel density and the graphics identity.",panels:["sec-display","sec-screen-management","sec-graphics"]},
     {id:"region",label:"Language & region",description:"Coordinate language, timezone and optional location for this container.",panels:["cfx-region-settings","sec-locale","sec-geo"]},
     {id:"media",label:"Audio & media",description:"Control audio characteristics, media capabilities and exposed device surfaces.",panels:["sec-audio","sec-media"]},
-    {id:"connections",label:"Connections & proxies",description:"Choose this container’s connection policy and manage saved proxy routes.",panels:["sec-network-policy","cfx-proxy-manager","cfx-ip-conflict-panel"]},
-    {id:"privacy",label:"Privacy & permissions",description:"Choose protection presets, compatibility exceptions and permission expiry.",panels:["cfx-privacy-settings","cfx-permission-settings","sec-hardening"]},
+    {id:"connections",label:"Connections & proxies",description:"Manage WebRTC, WebSockets, HTTP compression and saved proxy routes.",panels:["sec-network-policy","sec-connections","cfx-proxy-manager","cfx-ip-conflict-panel"]},
+    {id:"privacy",label:"Privacy & permissions",description:"Manage website privacy, protection presets, compatibility exceptions and permission expiry.",panels:["cfx-privacy-settings","cfx-permission-settings","sec-hardening"]},
     {id:"templates",label:"Persona templates",description:"Reuse a persona configuration to create containers with independent identity secrets.",panels:["cfx-template-settings"]},
     {id:"containers",label:"Containers & backups",description:"Manage site assignments, temporary containers and encrypted identity backups.",panels:["cfx-container-workflows"]},
     {id:"network",label:"DNS & tracking",description:"Browser-wide DNS and tracking protection settings apply across containers.",panels:["cfx-dns-settings","cfx-tracking-settings"]},
@@ -1695,15 +1765,25 @@ document.addEventListener("DOMContentLoaded", () => {
   searchLabel.textContent = "Find a setting";
   const search = document.createElement("input"); search.type = "search"; search.id = "cfx-settings-search";
   search.placeholder = "Search settings…";
+  search.setAttribute("aria-describedby", "cfx-settings-search-status");
+  search.setAttribute("aria-keyshortcuts", "Control+k Meta+k");
+  const searchControls = document.createElement("div"); searchControls.className = "settings-search-controls";
+  const clearSearch = document.createElement("button"); clearSearch.type = "button";
+  clearSearch.id = "cfx-settings-search-clear"; clearSearch.textContent = "Clear"; clearSearch.hidden = true;
+  clearSearch.setAttribute("aria-label", "Clear settings search");
+  searchControls.append(search, clearSearch);
+  const searchStatus = document.createElement("p"); searchStatus.id = "cfx-settings-search-status";
+  searchStatus.className = "settings-search-status"; searchStatus.setAttribute("role", "status");
+  searchStatus.setAttribute("aria-live", "polite"); searchStatus.setAttribute("aria-atomic", "true");
   const nav = document.createElement("nav"); nav.setAttribute("aria-label", "Settings categories");
-  sidebar.append(context, searchLabel, search, nav);
+  sidebar.append(context, searchLabel, searchControls, searchStatus, nav);
   main.before(sidebar); document.body.classList.add("has-settings-sidebar");
   const header = document.createElement("header"); header.className = "category-header";
   const title = document.createElement("h1"); title.id = "cfx-category-title"; title.tabIndex = -1;
   const description = document.createElement("p");
   header.append(title, description); main.prepend(header);
   const empty = document.createElement("p"); empty.className = "settings-empty"; empty.hidden = true;
-  empty.textContent = "No settings match. Try a category name, such as proxy, screen or language."; main.append(empty);
+  empty.textContent = "No settings match. Try a setting or category name, such as proxy, screen or language."; main.append(empty);
   const appearance = document.createElement("div"); appearance.className = "settings-appearance";
   function appearanceSelect(id, label, choices, pref, fallback) {
     const field = document.createElement("label"); field.textContent = label;
@@ -1797,6 +1877,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   let active = "identity";
+  // Searching reveals the original controls, retaining drafts and listeners.
+  // Restore disclosure and device-tab visibility when the query changes or clears.
+  const searchDisclosures = new Map();
+  const searchDevicePanels = new Map();
+  const searchText = node => `${node.textContent} ${[...node.querySelectorAll("[title]")].map(item => item.title).join(" ")}`.replace(/\s+/g, " ").toLocaleLowerCase();
   const links = new Map();
   const categoryIcons = ["<circle cx=\"12\" cy=\"8\" r=\"3\"/><path d=\"M5 21v-3a7 7 0 0 1 14 0v3\"/>", "<rect x=\"3\" y=\"4\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M8 21h8m-4-4v4\"/>", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18\"/>", "<path d=\"m11 4-6 5H2v6h3l6 5ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14\"/>", "<path d=\"M8 8h8v8H8ZM12 3v5m0 8v5M3 12h5m8 0h5\"/>", "<path d=\"m12 3-8 3v6c0 4 4 7 8 9 4-2 8-5 8-9V6Z\"/>", "<rect x=\"4\" y=\"3\" width=\"16\" height=\"18\" rx=\"2\"/><path d=\"M8 8h8M8 12h8M8 16h4\"/>", "<path d=\"m3 7 9-4 9 4-9 4ZM3 7v10l9 4 9-4V7M12 11v10\"/>"];
   categories.forEach((category,index) => {
@@ -1835,7 +1920,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.documentElement.dataset.theme = theme.value;
     document.body.dataset.layout = layout.value;
     document.body.dataset.category = active;
-    const query = search.value.trim().toLocaleLowerCase();
+    const query = search.value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    document.body.classList.toggle("settings-searching", !!query);
+    clearSearch.hidden = !search.value;
+    for (const [node, open] of searchDisclosures) if (node.isConnected) node.open = open;
+    for (const [node, hidden] of searchDevicePanels) if (node.isConnected) node.hidden = hidden;
+    if (query) {
+      for (const node of main.querySelectorAll("details")) if (!searchDisclosures.has(node)) searchDisclosures.set(node, node.open);
+      for (const node of main.querySelectorAll(".media-device-panel")) if (!searchDevicePanels.has(node)) searchDevicePanels.set(node, node.hidden);
+    } else { searchDisclosures.clear(); searchDevicePanels.clear(); }
     const currentCategory = categories.find(item => item.id === active);
     const available = currentCategory.panels.filter(id => groups.has(id) && panelSupportsSelectedBrowser(id));
     const selected = selectedPanels.get(active);
@@ -1871,13 +1964,20 @@ document.addEventListener("DOMContentLoaded", () => {
       for (const id of category.panels) {
         const panel = document.getElementById(id); if (!panel) continue;
         const supported = panelSupportsSelectedBrowser(id);
-        const match = supported && (query ? `${category.label} ${panel.textContent}`.toLocaleLowerCase().includes(query) : layout.value === "grouped" || category.id === active);
+        const categoryMatch = !!query && category.label.toLocaleLowerCase().includes(query);
+        const match = supported && (query ? categoryMatch || searchText(panel).includes(query) : layout.value === "grouped" || category.id === active);
         const visible = match && (query || layout.value === "grouped" || id === selectedId);
         panel.hidden = !visible;
         const group = groups.get(id); group.hidden = !visible;
         if (layout.value === "console" || query) group.open = true;
-        if (query && match) for (const disclosure of panel.querySelectorAll("details")) {
-          if (disclosure.textContent.toLocaleLowerCase().includes(query)) disclosure.open = true;
+        if (query && match) {
+          if (panel.tagName === "DETAILS") panel.open = true;
+          for (const disclosure of panel.querySelectorAll("details")) {
+            if (categoryMatch || searchText(disclosure).includes(query)) disclosure.open = true;
+          }
+          for (const device of panel.querySelectorAll(".media-device-panel")) {
+            device.hidden = !categoryMatch && !searchText(device).includes(query);
+          }
         }
         if (layout.value === "console" && !query && category.id === active && available.length > 1) {
           panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", `tab-${id}`);
@@ -1891,8 +1991,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const category = categories.find(item=>item.id===active);
     title.textContent = query ? "Search settings" : layout.value === "grouped" ? "All controls" : category.label;
-    description.textContent = query ? `${count} sections match “${search.value.trim()}”. Clear search to return to your category.`
+    description.textContent = query ? `${count} ${count === 1 ? "section matches" : "sections match"} “${search.value.trim()}”. Clear search to return to your category.`
       : layout.value === "grouped" ? "The complete settings page. Use the sidebar to jump between sections, or switch to Focused for one category at a time." : category.description;
+    const status = query ? `${count} ${count === 1 ? "section" : "sections"} found.` : "Search all categories · Ctrl/⌘ K";
+    if (searchStatus.textContent !== status) searchStatus.textContent = status;
     empty.hidden = count > 0;
   }
   function followHash() {
@@ -1905,11 +2007,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     search.value = ""; render();
     const target = document.getElementById(hash);
+    const devicePanel = target?.closest(".media-device-panel");
+    if (devicePanel) document.getElementById("grp-media")?._selectMediaDeviceTab?.(devicePanel.dataset.device, false, false);
     for (let node = target; node && node !== main; node = node.parentElement) {
       if (node.tagName === "DETAILS") node.open = true;
     }
   }
   search.addEventListener("input",render);
+  function resetSearch() { search.value = ""; render(); search.focus({preventScroll:true}); }
+  clearSearch.addEventListener("click", resetSearch);
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape" && search.value) { event.preventDefault(); event.stopPropagation(); resetSearch(); }
+  });
+  document.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLocaleLowerCase() === "k") {
+      event.preventDefault(); search.focus(); search.select();
+    }
+  });
   // Hold the current category through its gaps; switch only when the next
   // category's first visible section crosses the reading line below the toolbar.
   let scrollTrackingFrame = 0;
@@ -1943,6 +2057,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("hashchange",followHash);
   window.addEventListener("popstate",followHash);
   // Container workflows mount asynchronously. Classify newly mounted panels too.
+  initSettingsHelp(document);
   new MutationObserver(render).observe(main,{childList:true});
   followHash();
 });

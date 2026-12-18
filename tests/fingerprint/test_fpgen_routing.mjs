@@ -30,8 +30,12 @@ test('missing-source BrowserForge identities preserve full mapped output and PRN
  ];
  for(const [settings,expected] of cases) {
   const r=runtime();for(const [key,value] of Object.entries(settings))r.prefs.set('cloakfox.container.7.'+key,value);
-  assert.equal(hash(r.fill(seed,7)),expected);
-  r.prefs.set('cloakfox.container.7.persona_source','browserforge');assert.equal(hash(r.fill(seed,7)),expected);
+  const cfg=r.fill(seed,7);
+  assert.equal(cfg['document:lastModified:hidden'],false);
+  // Compare with the historical snapshot using its old timestamp default.
+  assert.equal(hash({...cfg, 'document:lastModified:hidden':true}),expected);
+  r.prefs.set('cloakfox.container.7.persona_source','browserforge');
+  assert.deepEqual(r.fill(seed,7),cfg);
  }
 });
 test('real fpgen passes through the native mapper deterministically without changing policy flags',()=>{

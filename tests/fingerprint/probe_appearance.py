@@ -124,6 +124,7 @@ def main():
         def launch(executable, bound=False):
             opts = Options()
             opts.binary_location = str(executable)
+            opts.set_preference("cloakfox.appearance.name_mode", "firefox")
             if bound:
                 # Finder/OS relaunch does not supply --profile or XRE_PROFILE_*.
                 # Geckodriver normally adds --profile, so launch ourselves and
@@ -195,6 +196,19 @@ def main():
             assert refreshed == target, "An unchanged source must reuse the same signed appearance app"
             assert Path(refreshed["app"], "Contents/_CodeSignature/CodeResources").read_bytes() == signature
             target = refreshed
+            for mode, custom in [("profile", ""), ("custom", "Work & Research")]:
+                chrome(driver, """
+                  Services.prefs.setStringPref('cloakfox.appearance.name_mode', arguments[0]);
+                  Services.prefs.setStringPref('cloakfox.appearance.custom_name', arguments[1]);
+                """, mode, custom)
+                named = prepare(driver, True)
+                with Path(named["app"], "Contents/Info.plist").open("rb") as stream:
+                    metadata = plistlib.load(stream)
+                expected = "profile with spaces" if mode == "profile" else custom
+                assert Path(named["app"]).name == expected + ".app", named
+                assert metadata["CFBundleName"] == metadata["CFBundleDisplayName"] == expected, metadata
+                print(f"PASS — {mode} desktop name in app filename and native metadata", flush=True)
+            chrome(driver, "Services.prefs.setStringPref('cloakfox.appearance.name_mode', 'firefox');")
             assert source_plist.read_bytes() == source_bytes, "Source bundle changed"
             driver.set_context("chrome")
             cancelled = driver.execute_async_script("""
@@ -212,7 +226,7 @@ def main():
             close(driver)
 
         firefox_app = Path(target["app"])
-        assert firefox_app.name == "Stealthfox.app"
+        assert firefox_app.name == "Firefox.app"
         info = plistlib.loads((firefox_app / "Contents/Info.plist").read_bytes())
         assert info["CFBundleName"] == info["CFBundleDisplayName"] == "Firefox", info
         assert info["CFBundleExecutable"] == "firefox", info

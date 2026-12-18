@@ -71,6 +71,9 @@ jobs:
           python tests/fingerprint/test_canvas_extraction_policy.py
           python tests/fingerprint/test_cpp_first_worker_cache.py
 
+      - name: Private fingerprint owner and derivation boundaries
+        run: python3 -m pytest --noconftest -q tests/fingerprint/test_private_session_native.py tests/fingerprint/test_site_seed_cache.py tests/fingerprint/test_audio_content_seed.py tests/fingerprint/test_audioworklet_mask.py tests/fingerprint/test_audioworklet_key.py
+
       - name: Release, blocker and native network policy tests
         run: |
           python -m unittest discover -s tests/release -p 'test_*.py'

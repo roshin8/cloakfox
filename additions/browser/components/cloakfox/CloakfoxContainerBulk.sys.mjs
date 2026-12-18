@@ -67,10 +67,13 @@ export async function deleteBulkContainers(plan){
   const current=validateBulkSelection(plan.map(item=>item.id),identities());
   if(current.some((item,index)=>item.name!==plan[index].name))throw new Error('The selection changed. Review the container names again.');
   const {forgetContainerData}=ChromeUtils.importESModule('resource:///modules/CloakfoxIdentityActions.sys.mjs');
+  // Exclude every confirmed target before the first asynchronous cleanup.
+  const {SessionStore}=ChromeUtils.importESModule('moz-src:///browser/components/sessionstore/SessionStore.sys.mjs');
+  SessionStore.excludeContainersFromRestore(current.map(item=>item.id));
   const deleted=[],failed=[];
   for(const item of current){
     try{
-      await forgetContainerData(item.id,{confirmed:true});
+      await forgetContainerData(item.id,{confirmed:true,deleting:true});
       if(!service().remove(item.id))throw new Error('Could not remove the container.');
       Services.prefs.deleteBranch(`cloakfox.container.${item.id}.`);
       Services.prefs.clearUserPref(`cloakfox.s.cloak_cfg_${item.id}`);

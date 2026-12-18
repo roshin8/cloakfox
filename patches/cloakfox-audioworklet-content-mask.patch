@@ -1,0 +1,104 @@
+--- a/dom/media/webaudio/AudioWorkletNode.cpp
++++ b/dom/media/webaudio/AudioWorkletNode.cpp
+@@ -7,7 +7,7 @@
+ #include <cmath>
+ #include <limits>
+ 
+-#include "CloakfoxSiteSeed.hpp"
++#include "CloakfoxAudioWorkletKey.hpp"
+ #include "nsGlobalWindowInner.h"
+ 
+ #include "AudioDestinationNode.h"
+@@ -68,11 +68,11 @@
+                     AudioDestinationNode* aDestinationNode,
+                     nsTArray<NamedAudioParamTimeline>&& aParamTimelines,
+                     const Optional<Sequence<uint32_t>>& aOutputChannelCount,
+-                    uint32_t aAudioPrivacySeed)
++                    CloakfoxAudioWorklet::Mask aAudioPrivacyMask)
+       : AudioNodeEngine(aNode),
+         mDestination(aDestinationNode->Track()),
+         mParamTimelines(std::move(aParamTimelines)),
+-        mAudioPrivacySeed(aAudioPrivacySeed) {
++        mAudioPrivacyMask(aAudioPrivacyMask) {
+     if (aOutputChannelCount.WasPassed()) {
+       mOutputChannelCount = aOutputChannelCount.Value();
+     }
+@@ -161,39 +161,14 @@
+   RefPtr<AudioNodeTrack> mDestination;
+   nsTArray<uint32_t> mOutputChannelCount;
+   nsTArray<NamedAudioParamTimeline> mParamTimelines;
+-  // Immutable own-document/container/site policy snapshot, captured on the main
+-  // thread. No config access, hashing, IPC, or allocation on the audio thread.
+-  const uint32_t mAudioPrivacySeed;
++  // Main-thread-derived immutable key; no NSS, config, IPC, or allocation on
++  // the rendering thread. Only JS-exposed input copies are transformed.
++  const CloakfoxAudioWorklet::Mask mAudioPrivacyMask;
+   uint64_t mInputFrames = 0;
+ 
+-  void ProtectInputCopy(float* aData, size_t aPort, size_t aChannel) const {
+-    if (!mAudioPrivacySeed) {
+-      return;
+-    }
+-    uint32_t state = mAudioPrivacySeed ^ uint32_t(mInputFrames) ^
+-                     uint32_t(mInputFrames >> 32) ^
+-                     (uint32_t(aPort) * 0x9e3779b9u) ^
+-                     (uint32_t(aChannel) * 0x85ebca6bu);
+-    for (size_t i = 0; i < WEBAUDIO_BLOCK_SIZE; ++i) {
+-      state = state * 1664525u + 1013904223u;
+-      const float sample = aData[i];
+-      // Preserve exact silence (including signed zero), subnormals and
+-      // exceptional values. Avoid overflow, underflow and clipping: worklet
+-      // inputs are not restricted to [-1, 1].
+-      if (!std::isfinite(sample) ||
+-          std::abs(sample) < std::numeric_limits<float>::min()) {
+-        continue;
+-      }
+-      // At most one ppm of attenuation on the JS-exposed copy only. The
+-      // stronger AudioBuffer extraction noise would compound audibly in DSP
+-      // chains. This remains deterministic but is not a cryptographic defense
+-      // against averaging or deliberate sample quantization.
+-      const double factor = 1.0 - (0.1 + 0.9 * (double(state) / UINT32_MAX)) * 1e-6;
+-      const float transformed = float(double(sample) * factor);
+-      if (std::abs(transformed) >= std::numeric_limits<float>::min()) {
+-        aData[i] = transformed;
+-      }
+-    }
++  void ProtectInputCopy(float* aData, uint64_t aPort, uint64_t aChannel) const {
++    mAudioPrivacyMask.Protect(aData, WEBAUDIO_BLOCK_SIZE, mInputFrames,
++                              aPort, aChannel);
+   }
+ 
+   // The AudioWorkletGlobalScope-associated objects referenced from
+@@ -612,7 +587,7 @@
+     size_t frames =
+         mParamTimelines[i].mTimeline.HasSimpleValue() ? 1 : WEBAUDIO_BLOCK_SIZE;
+     auto& timeline = mParamTimelines[i].mTimeline;
+-    if (mAudioPrivacySeed && timeline.Track() &&
++    if (mAudioPrivacyMask.RequiresProtection() && timeline.Track() &&
+         !timeline.Track()->LastChunks()[0].IsNull()) {
+       // Connected AudioNodes can expose raw DSP through a-rate AudioParams,
+       // even with no normal input port. Protect that graph contribution before
+@@ -620,7 +595,7 @@
+       MOZ_ASSERT(frames == WEBAUDIO_BLOCK_SIZE);
+       float graphInput[WEBAUDIO_BLOCK_SIZE];
+       timeline.GetValuesAtTime(tick, dest, frames, graphInput);
+-      ProtectInputCopy(graphInput, SIZE_MAX, i);
++      ProtectInputCopy(graphInput, UINT64_MAX, i);
+       for (size_t frame = 0; frame < frames; ++frame) {
+         dest[frame] += graphInput[frame];
+       }
+@@ -866,11 +841,11 @@
+   // Resolve the owning document before crossing to the graph thread. Do not
+   // infer a caller/container from the AudioWorklet global (it has no window).
+   nsGlobalWindowInner* owner = aAudioContext.GetOwnerWindow();
+-  const uint32_t audioPrivacySeed = CloakfoxSiteSeed::ForDocument(
+-      owner ? owner->GetExtantDoc() : nullptr, "audio:seed").value_or(0);
++  const auto audioPrivacyMask = CloakfoxSiteSeed::AudioWorkletMaskForDocument(
++      owner ? owner->GetExtantDoc() : nullptr);
+   auto engine = new WorkletNodeEngine(
+       audioWorkletNode, aAudioContext.Destination(), std::move(paramTimelines),
+-      aOptions.mOutputChannelCount, audioPrivacySeed);
++      aOptions.mOutputChannelCount, audioPrivacyMask);
+   audioWorkletNode->mTrack = AudioNodeTrack::Create(
+       &aAudioContext, engine, AudioNodeTrack::NO_TRACK_FLAGS,
+       aAudioContext.Graph());

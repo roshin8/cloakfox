@@ -29,7 +29,7 @@ Gecko158 additions missing from the old157 checklist include AudioWorklet privac
 <!-- BEGIN GENERATED GECKO INVENTORY -->
 ## Active Gecko 159.0 source inventory
 
-Canonical patch resolver: 172 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
+Canonical patch resolver: 182 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
 
 Canvas/GPU/config entries have partial Chromium equivalents described above. Gecko UI, branding, build and compatibility patches can be engine-specific; no patch is mechanically applied to Chromium.
 
@@ -205,6 +205,16 @@ Canvas/GPU/config entries have partial Chromium equivalents described above. Gec
 - `patches/cloakfox-container-tab-accents.patch`
 - `patches/cloakfox-container-label-spacing.patch`
 - `patches/cloakfox-quick-container.patch`
+- `patches/cloakfox-private-session-seeds.patch`
+- `patches/cloakfox-audio-partial-reads.patch`
+- `patches/cloakfox-audio-buffer-provenance.patch`
+- `patches/cloakfox-audio-content-binding.patch`
+- `patches/cloakfox-audioworklet-content-mask.patch`
+- `patches/cloakfox-image-readback-mask.patch`
+- `patches/cloakfox-delete-during-restore.patch`
+- `patches/cloakfox-container-letterboxing.patch`
+- `patches/cloakfox-fill-window.patch`
+- `patches/cloakfox-window-modes.patch`
 
 ## Optional/privacy preference inventory
 
@@ -225,6 +235,7 @@ Literal cloakfox.opt / cloakfox.webrtc names plus dynamically constructed userOp
 - `cloakfox.opt.storage_persisted_disabled`
 - `cloakfox.opt.timer_high_precision_jitter`
 - `cloakfox.opt.timer_quantization_off`
+- `cloakfox.opt.webgl_image_readback_mask`
 - `cloakfox.opt.webgl_typed_readback_disabled`
 - `cloakfox.opt.websocket_disabled`
 - `cloakfox.opt.window_name_disabled`
@@ -236,7 +247,13 @@ Literal cloakfox.opt / cloakfox.webrtc names plus dynamically constructed userOp
 
 All id/data-pref bindings from component HTML, including secondary settings panels. This is a UI audit checklist; the Chromium companion does not expose the Gecko settings UI. Dynamic panels/API fields still require manual review.
 
+- `allow-hours`
 - `allow-website`
+- `cfx-appearance-custom-label`
+- `cfx-appearance-custom-name`
+- `cfx-appearance-name-mode`
+- `cfx-appearance-name-preview`
+- `cfx-appearance-naming`
 - `cfx-appearance-permissions`
 - `cfx-appearance-restart`
 - `cfx-appearance-reveal`
@@ -397,6 +414,8 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `cfx-tz-select`
 - `cfx-update-readiness`
 - `cfx-webrtc-mode`
+- `cfx-window-mode`
+- `cfx-window-mode-status`
 - `cfx-workspace-settings`
 - `cloakfox.appearance.colored_inactive_buttons`
 - `cloakfox.appearance.firefox`
@@ -417,6 +436,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `cloakfox.opt.storage_persisted_disabled`
 - `cloakfox.opt.timer_high_precision_jitter`
 - `cloakfox.opt.timer_quantization_off`
+- `cloakfox.opt.webgl_image_readback_mask`
 - `cloakfox.opt.webgl_typed_readback_disabled`
 - `cloakfox.opt.websocket_disabled`
 - `cloakfox.opt.window_name_disabled`
@@ -425,6 +445,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `comparison`
 - `comparison-status`
 - `conflicting-containers`
+- `connection-notice`
 - `container`
 - `current-container`
 - `current-ip`
@@ -432,6 +453,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `current-ipv6`
 - `destination`
 - `grp-audio`
+- `grp-display-features`
 - `grp-geo`
 - `grp-graphics`
 - `grp-hidden`
@@ -451,6 +473,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `recheck`
 - `sec-appearance`
 - `sec-audio`
+- `sec-connections`
 - `sec-display`
 - `sec-geo`
 - `sec-graphics`
@@ -462,6 +485,9 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `sec-screen-management`
 - `sec-seeds`
 - `settings`
+- `stop`
+- `temporary`
+- `temporary-scope`
 - `warning-detail`
 - `warning-status`
 - `website`

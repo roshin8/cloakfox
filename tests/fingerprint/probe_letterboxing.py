@@ -69,8 +69,11 @@ def main():
             opts = Options()
             opts.binary_location = binary
             opts.add_argument("-headless")
+            opts.add_argument("-purgecaches")
             opts.set_preference("cloakfox.enabled", True)
             opts.set_preference("privacy.resistFingerprinting", False)
+            # Exercise the full geometry suite with a fixed outer window.
+            opts.set_preference("cloakfox.display.window_mode", "strict")
             # Do not set the letterboxing pref: also test the shipped default.
             driver = webdriver.Firefox(options=opts, service=Service(
                 executable_path=gecko, service_args=["--allow-system-access"],
@@ -79,7 +82,25 @@ def main():
                 driver.set_context("chrome")
                 identity = driver.execute_script("return Services.appinfo.name")
                 assert identity == "Cloakfox", f"Wrong browser launched: {identity}"
-                driver.set_context("content")
+                def configure(owner, screen, available, outer, inner):
+                    driver.set_context("chrome")
+                    driver.execute_script("""
+                      const [id, screen, available, outer, inner] = arguments;
+                      const key = "cloakfox.s.cloak_cfg_" + id;
+                      const cfg = JSON.parse(Services.prefs.getStringPref(key, "{}"));
+                      Object.assign(cfg, {
+                        "screen.width": screen[0], "screen.height": screen[1],
+                        "screen.availWidth": available[0], "screen.availHeight": available[1],
+                        "window.outerWidth": outer[0], "window.outerHeight": outer[1],
+                        "window.innerWidth": inner[0], "window.innerHeight": inner[1],
+                      });
+                      Services.prefs.setStringPref(key, JSON.stringify(cfg));
+                    """, owner, screen, available, outer, inner)
+                    driver.set_context("content")
+
+                configure(0, [2560, 1440], [2560, 1400], [2400, 1350], [2300, 1250])
+                configure(1, [1366, 768], [1366, 728], [1200, 700], [1120, 630])
+                configure(2, [1920, 1080], [1920, 1040], [1880, 1010], [1860, 940])
                 driver.get(f"http://127.0.0.1:{server.server_port}/")
                 sizes = []
                 for width, height in [(1100, 850), (1500, 1000), (900, 1100)]:
@@ -96,7 +117,9 @@ def main():
                     check(data["inner"] == data["client"] == data["visual"], "viewport agreement", data)
                     check(data["body"] == data["inner"][0], "body width", data)
                     check(data["media"] and data["deviceMedia"] and data["dprMedia"], "CSS agreement", data)
-                    check(data["screen"] == data["avail"] == data["outer"] == data["inner"], "protected screen", data)
+                    check(data["screen"] == [2560, 1440] and data["avail"] == [2560, 1400],
+                          "stable container display", data)
+                    check(data["outer"] == data["inner"], "protected window", data)
                     check(data["origin"] == [0] * 6, "protected origin", data)
                     orientation = "landscape-primary" if data["screen"][0] > data["screen"][1] else "portrait-primary"
                     check(data["orientation"] == orientation, "screen orientation", data)
@@ -145,8 +168,18 @@ def main():
                 top = driver.execute_script(READ)
                 driver.switch_to.frame(0)
                 cached = driver.execute_script("return [savedQuery.matches, getComputedStyle(document.body).getPropertyValue('--screen-match')]")
-                check(cached == [False, "0"], "iframe cached CSS updates after top resize", cached)
+                check(cached == [True, "1"], "iframe device CSS stays stable after top resize", cached)
                 driver.switch_to.default_content()
+                configure(0, [2048, 1152], [2048, 1112], [2048, 1100], [2000, 1000])
+                driver.switch_to.frame(0)
+                WebDriverWait(driver, 5).until(lambda d: d.execute_script("""
+                  return screen.width === 2048 && !savedQuery.matches &&
+                    getComputedStyle(document.body).getPropertyValue('--screen-match') === '0';
+                """))
+                driver.switch_to.default_content()
+                data = driver.execute_script(READ)
+                check(data["screen"] == [2048, 1152] and data["inner"] == top["inner"] and data["deviceMedia"],
+                      "live display change with unchanged viewport", data)
                 driver.execute_script("scrollTo(0, 500)")
                 WebDriverWait(driver, 5).until(lambda d: d.execute_script("return document.documentElement.scrollTop") == 500)
                 data = driver.execute_script(READ)
@@ -176,11 +209,59 @@ def main():
                     WebDriverWait(driver, 5).until(
                         lambda d: d.current_url == f"http://127.0.0.1:{server.server_port}/"
                         and d.execute_script("return document.readyState") == "complete")
+                    expected = [1000, 600] if container == 1 else top["inner"]
+                    WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == expected)
                     data = driver.execute_script(READ)
-                    check(data["inner"] == data["screen"] == top["inner"] and data["media"],
-                          f"container {container} uses protected viewport", data)
+                    print(json.dumps({"container": container, "page": data}), flush=True)
+                    check(data["screen"] == ([1366, 768] if container == 1 else [1920, 1080]),
+                          f"container {container} screen", data)
+                    check(data["media"] and data["deviceMedia"] and data["client"] == data["visual"] == expected,
+                          f"container {container} layout", data)
+                    if container == 1:
+                        configure(1, [1280, 720], [1280, 680], [1100, 660], [930, 560])
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [800, 500])
+                        data = driver.execute_script(READ)
+                        check(data["screen"] == [1280, 720] and data["deviceMedia"] and data["media"],
+                              "live resize in selected container", data)
+                        # A manually reduced resolution also caps stale, larger window fields.
+                        configure(1, [1000, 640], [1200, 615], [1300, 900], [1280, 800])
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 600])
+                        data = driver.execute_script(READ)
+                        check(data["screen"] == [1000, 640] and data["avail"] == [1000, 615] and data["inner"] == [1000, 600],
+                              "page stays within the configured work area", data)
+                        # Fill the content area even when the saved screen is narrower.
+                        # Check the actual edges as well as the content-facing measurements.
+                        driver.set_context("chrome")
+                        driver.execute_script("Services.prefs.setStringPref('cloakfox.display.window_mode', 'fill')")
+                        def fitted_page(d):
+                            return d.execute_script("""
+                              const browser = gBrowser.selectedBrowser;
+                              const page = browser.getBoundingClientRect();
+                              const stack = browser.parentElement.getBoundingClientRect();
+                              return page.width && page.height &&
+                                ["left", "right", "top", "bottom"].every(edge => page[edge] === stack[edge])
+                                ? [page.width, page.height] : null;
+                            """)
+                        fitted = WebDriverWait(driver, 5).until(fitted_page)
+                        driver.set_context("content")
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == fitted)
+                        data = driver.execute_script(READ)
+                        check(data["screen"] == [1000, 640] and data["visual"] == data["client"] == fitted
+                              and data["media"] and data["deviceMedia"], "edge-to-edge layout", data)
+                        driver.set_context("chrome")
+                        driver.execute_script("Services.prefs.setStringPref('cloakfox.display.window_mode', 'strict')")
+                        driver.set_context("content")
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == [1000, 600])
+                        configure(1, [0, 640], [600, 400], [600, 400], [500, 300])
+                        WebDriverWait(driver, 5).until(lambda d: d.execute_script("return [innerWidth,innerHeight]") == top["inner"])
+                        data = driver.execute_script(READ)
+                        check(data["screen"] == data["avail"] == data["inner"] and data["deviceMedia"],
+                              "invalid display falls back to protected page size", data)
                     driver.close()
                     driver.switch_to.window(original)
+                    data = driver.execute_script(READ)
+                    check(data["screen"] == [2048, 1152] and data["inner"] == top["inner"],
+                          "other display remains unchanged", data)
                 driver.execute_script("document.querySelector('iframe').src = arguments[0]",
                                       f"http://localhost:{server.server_port}/frame")
                 driver.switch_to.frame(0)

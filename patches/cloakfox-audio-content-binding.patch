@@ -1,0 +1,293 @@
+--- a/dom/media/webaudio/AudioBuffer.h
++++ b/dom/media/webaudio/AudioBuffer.h
+@@ -5,6 +5,9 @@
+ #ifndef AudioBuffer_h_
+ #define AudioBuffer_h_
+ 
++#include <optional>
++#include <string>
++
+ #include "AudioSegment.h"
+ #include "js/TypeDecls.h"
+ #include "mozilla/MemoryReporting.h"
+@@ -112,6 +115,7 @@
+       bool aAlreadyExposed = false);
+ 
+   bool RestoreJSChannelData(JSContext* aJSContext);
++  std::optional<uint32_t> AudioProtectionSeed(uint32_t aChannel);
+ 
+   already_AddRefed<ThreadSharedFloatArrayBufferList>
+   StealJSArrayDataIntoSharedChannels(JSContext* aJSContext);
+@@ -128,6 +132,7 @@
+   // Acquisition can move the already-protected, script-visible view back into
+   // shared storage. Preserve that view rather than transforming it again.
+   bool mSharedChannelsAlreadyExposed = false;
++  AutoTArray<std::string, 2> mAudioContentKeys;
+ 
+   nsWeakPtr mOwnerWindow;
+   float mSampleRate;
+--- a/dom/media/webaudio/AudioBuffer.cpp
++++ b/dom/media/webaudio/AudioBuffer.cpp
+@@ -217,6 +217,7 @@
+   mSharedChannels.mBuffer = std::move(buffer);
+   mSharedChannels.mBufferFormat = AUDIO_FORMAT_FLOAT32;
+   mSharedChannelsAlreadyExposed = aAlreadyExposed;
++  mAudioContentKeys.Clear();
+ }
+ 
+ /* static */
+@@ -275,7 +276,25 @@
+                         aOutput, aLength);
+   }
+ }
++
+ 
++std::optional<uint32_t> AudioBuffer::AudioProtectionSeed(uint32_t aChannel) {
++  if (mSharedChannels.IsNull() || mSharedChannelsAlreadyExposed) return 0;
++  nsPIDOMWindowInner* global = GetParentObject();
++  uint32_t owner = 0;
++  if (global && global->GetBrowsingContext())
++    owner = global->GetBrowsingContext()->OriginAttributesRef().mUserContextId;
++  mAudioContentKeys.SetLength(NumberOfChannels());
++  const bool floating = mSharedChannels.mBufferFormat == AUDIO_FORMAT_FLOAT32;
++  const void* data = floating
++      ? static_cast<const void*>(mSharedChannels.ChannelData<float>()[aChannel])
++      : static_cast<const void*>(mSharedChannels.ChannelData<int16_t>()[aChannel]);
++  return CloakfoxSiteSeed::AudioForContent(
++      owner, global ? global->GetExtantDoc() : nullptr, data,
++      size_t(Length()) * (floating ? sizeof(float) : sizeof(int16_t)),
++      floating ? "buffer-f32" : "buffer-s16", &mAudioContentKeys[aChannel]);
++}
++
+ bool AudioBuffer::RestoreJSChannelData(JSContext* aJSContext) {
+   nsPIDOMWindowInner* global = GetParentObject();
+   if (!global || !global->AsGlobal()->HasJSGlobal()) {
+@@ -308,33 +327,22 @@
+       CopyChannelDataToFloat(mSharedChannels, i, 0, jsData, Length());
+     }
+ 
+-    // Fresh engine samples need protection; acquired JS samples already expose
+-    // the protected view (including subsequent script edits).
+-    if (!mSharedChannelsAlreadyExposed) {
+-      uint32_t userContextId = 0;
+-      nsPIDOMWindowInner* global = GetParentObject();
+-      if (global) {
+-        if (BrowsingContext* bc = global->GetBrowsingContext()) {
+-          userContextId = bc->OriginAttributesRef().mUserContextId;
+-        }
+-      }
+-      // Seed lookup runs even when global is null (workers get ucid=0 fallback)
+-      uint32_t seed = CloakfoxSiteSeed::ForContext(userContextId, "audio:seed",
+-          global ? global->GetExtantDoc() : nullptr);
+-      if (seed != 0) {
+-        JS::AutoCheckCannotGC nogc;
+-        bool isShared;
+-        float* jsData = JS_GetFloat32ArrayData(array, &isShared, nogc);
+-        if (!isShared && jsData) {
+-          AudioFingerprintManager::ApplyTransformation(jsData, Length(), seed);
+-        }
+-      }
++    const auto seed = AudioProtectionSeed(i);
++    JS::AutoCheckCannotGC nogc;
++    bool isShared;
++    float* jsData = JS_GetFloat32ArrayData(array, &isShared, nogc);
++    MOZ_ASSERT(!isShared);
++    if (!seed) {
++      PodZero(jsData, Length());
++    } else if (*seed) {
++      AudioFingerprintManager::ApplyTransformation(jsData, Length(), *seed);
+     }
+     mJSChannels[i] = array;
+   }
+ 
+   mSharedChannels.SetNull(Length());
+   mSharedChannelsAlreadyExposed = false;
++  mAudioContentKeys.Clear();
+ 
+   return true;
+ }
+@@ -382,24 +390,12 @@
+                                  JS::AutoCheckCannotGC&&) {
+       CopyChannelDataToFloat(mSharedChannels, aChannelNumber, aBufferOffset,
+                              aData.Elements(), calculateCount(aData.Length()));
+-      // Apply audio fingerprint transformation to raw copied data.
+-      // Path 1 (mJSChannels) already has transformed data from
+-      // RestoreJSChannelData. Acquired shared storage also contains that view.
+-      if (!mSharedChannelsAlreadyExposed) {
+-        uint32_t userContextId = 0;
+-        nsPIDOMWindowInner* global = GetParentObject();
+-        if (global) {
+-          if (BrowsingContext* bc = global->GetBrowsingContext()) {
+-            userContextId = bc->OriginAttributesRef().mUserContextId;
+-          }
+-        }
+-        // Seed lookup runs even when global is null (workers get ucid=0 fallback)
+-        uint32_t seed = CloakfoxSiteSeed::ForContext(userContextId, "audio:seed",
+-          global ? global->GetExtantDoc() : nullptr);
+-        if (seed != 0) {
+-          AudioFingerprintManager::ApplyTransformation(
+-              aData.Elements(), calculateCount(aData.Length()), seed, aBufferOffset);
+-        }
++      const auto seed = AudioProtectionSeed(aChannelNumber);
++      if (!seed) {
++        PodZero(aData.Elements(), calculateCount(aData.Length()));
++      } else if (*seed) {
++        AudioFingerprintManager::ApplyTransformation(
++            aData.Elements(), calculateCount(aData.Length()), *seed, aBufferOffset);
+       }
+     });
+     return;
+--- a/dom/media/webaudio/AnalyserNode.h
++++ b/dom/media/webaudio/AnalyserNode.h
+@@ -63,6 +63,7 @@
+   void ApplyBlackmanWindow(float* aBuffer, uint32_t aSize);
+   void GetTimeDomainData(float* aData, size_t aLength);
+   const float* NoisedOutput(AlignedTArray<float>& aScratch) const;
++  bool NoisedTimeDomain(AlignedTArray<float>& aScratch);
+ 
+  private:
+   explicit AnalyserNode(AudioContext* aContext);
+--- a/dom/media/webaudio/AnalyserNode.cpp
++++ b/dom/media/webaudio/AnalyserNode.cpp
+@@ -228,14 +228,16 @@
+   } else if (WorkerPrivate* wp = GetCurrentThreadWorkerPrivate()) {
+     userContextId = wp->GetOriginAttributes().mUserContextId;
+   }
+-  uint32_t seed = CloakfoxSiteSeed::ForContext(userContextId, "audio:seed",
+-        global ? global->GetExtantDoc() : nullptr);
+-  if (!seed || !aScratch.SetLength(mOutputBuffer.Length(), fallible)) {
+-    return mOutputBuffer.Elements();
+-  }
++  const auto seed = CloakfoxSiteSeed::AudioForContent(
++      userContextId, global ? global->GetExtantDoc() : nullptr,
++      mOutputBuffer.Elements(), mOutputBuffer.Length() * sizeof(float),
++      "analyser-frequency-f32");
++  if (!seed) return nullptr;
++  if (!*seed) return mOutputBuffer.Elements();
++  if (!aScratch.SetLength(mOutputBuffer.Length(), fallible)) return nullptr;
+   PodCopy(aScratch.Elements(), mOutputBuffer.Elements(), mOutputBuffer.Length());
+   AudioFingerprintManager::ApplyTransformation(aScratch.Elements(),
+-                                                aScratch.Length(), seed);
++                                                aScratch.Length(), *seed);
+   return aScratch.Elements();
+ }
+ 
+@@ -247,6 +249,7 @@
+ 
+   AlignedTArray<float> noised;
+   const float* output = NoisedOutput(noised);
++  if (!output) return;
+   aArray.ProcessData([&](const Span<float>& aData, JS::AutoCheckCannotGC&&) {
+     size_t length = std::min(size_t(aData.Length()), mOutputBuffer.Length());
+ 
+@@ -265,6 +268,7 @@
+ 
+   AlignedTArray<float> noised;
+   const float* output = NoisedOutput(noised);
++  if (!output) return;
+   const double rangeScaleFactor = 1.0 / (mMaxDecibels - mMinDecibels);
+ 
+   aArray.ProcessData([&](const Span<uint8_t>& aData, JS::AutoCheckCannotGC&&) {
+@@ -281,72 +285,46 @@
+       aData[i] = static_cast<unsigned char>(scaled);
+     }
+   });
++}
++
++bool AnalyserNode::NoisedTimeDomain(AlignedTArray<float>& aScratch) {
++  if (!aScratch.SetLength(FftSize(), fallible)) return false;
++  GetTimeDomainData(aScratch.Elements(), aScratch.Length());
++  AudioContext* context = GetParentObject();
++  nsIGlobalObject* globalObj = context ? context->GetParentObject() : nullptr;
++  nsPIDOMWindowInner* global = globalObj ? globalObj->GetAsInnerWindow() : nullptr;
++  uint32_t owner = 0;
++  if (global && global->GetBrowsingContext())
++    owner = global->GetBrowsingContext()->OriginAttributesRef().mUserContextId;
++  else if (WorkerPrivate* worker = GetCurrentThreadWorkerPrivate())
++    owner = worker->GetOriginAttributes().mUserContextId;
++  const auto seed = CloakfoxSiteSeed::AudioForContent(
++      owner, global ? global->GetExtantDoc() : nullptr,
++      aScratch.Elements(), aScratch.Length() * sizeof(float), "analyser-time-f32");
++  if (!seed) return false;
++  if (*seed) AudioFingerprintManager::ApplyTransformation(
++      aScratch.Elements(), aScratch.Length(), *seed);
++  return true;
+ }
+ 
+ void AnalyserNode::GetFloatTimeDomainData(const Float32Array& aArray) {
++  AlignedTArray<float> scratch;
++  if (!NoisedTimeDomain(scratch)) return;
+   aArray.ProcessData([&](const Span<float>& aData, JS::AutoCheckCannotGC&&) {
+-    size_t length = std::min(aData.Length(), size_t(FftSize()));
+-
+-    GetTimeDomainData(aData.Elements(), length);
+-    // Apply audio fingerprint transformation to time domain data
+-    {
+-      uint32_t userContextId = 0;
+-      AudioContext* context = GetParentObject();
+-      nsIGlobalObject* globalObj = context ? context->GetParentObject() : nullptr;
+-      nsPIDOMWindowInner* global = globalObj ? globalObj->GetAsInnerWindow() : nullptr;
+-      if (global) {
+-        if (BrowsingContext* bc = global->GetBrowsingContext()) {
+-          userContextId = bc->OriginAttributesRef().mUserContextId;
+-        }
+-      } else if (WorkerPrivate* wp = GetCurrentThreadWorkerPrivate()) {
+-        userContextId = wp->GetOriginAttributes().mUserContextId;
+-      }
+-      uint32_t seed = CloakfoxSiteSeed::ForContext(userContextId, "audio:seed",
+-          global ? global->GetExtantDoc() : nullptr);
+-      if (seed != 0) {
+-        AudioFingerprintManager::ApplyTransformation(aData.Elements(), length, seed);
+-      }
+-    }
++    PodCopy(aData.Elements(), scratch.Elements(),
++            std::min(aData.Length(), scratch.Length()));
+   });
+ }
+ 
+ void AnalyserNode::GetByteTimeDomainData(const Uint8Array& aArray) {
++  AlignedTArray<float> scratch;
++  if (!NoisedTimeDomain(scratch)) return;
+   aArray.ProcessData([&](const Span<uint8_t>& aData, JS::AutoCheckCannotGC&&) {
+-    size_t length = std::min(aData.Length(), size_t(FftSize()));
+-
+-    AlignedTArray<float> tmpBuffer;
+-    if (!tmpBuffer.SetLength(length, fallible)) {
+-      return;
+-    }
+-
+-    GetTimeDomainData(tmpBuffer.Elements(), length);
+-
+-    // Apply audio fingerprint transformation before byte conversion
+-    {
+-      uint32_t userContextId = 0;
+-      AudioContext* context = GetParentObject();
+-      nsIGlobalObject* globalObj = context ? context->GetParentObject() : nullptr;
+-      nsPIDOMWindowInner* global = globalObj ? globalObj->GetAsInnerWindow() : nullptr;
+-      if (global) {
+-        if (BrowsingContext* bc = global->GetBrowsingContext()) {
+-          userContextId = bc->OriginAttributesRef().mUserContextId;
+-        }
+-      } else if (WorkerPrivate* wp = GetCurrentThreadWorkerPrivate()) {
+-        userContextId = wp->GetOriginAttributes().mUserContextId;
+-      }
+-      uint32_t seed = CloakfoxSiteSeed::ForContext(userContextId, "audio:seed",
+-          global ? global->GetExtantDoc() : nullptr);
+-      if (seed != 0) {
+-        AudioFingerprintManager::ApplyTransformation(tmpBuffer.Elements(), length, seed);
+-      }
+-    }
+-    unsigned char* buffer = aData.Elements();
++    const size_t length = std::min(aData.Length(), scratch.Length());
+     for (size_t i = 0; i < length; ++i) {
+-      const float value = tmpBuffer[i];
+-      // scale the value to the range of [0, UCHAR_MAX]
+-      const float scaled =
+-          std::max(0.0f, std::min(float(UCHAR_MAX), 128.0f * (value + 1.0f)));
+-      buffer[i] = static_cast<unsigned char>(scaled);
++      const float scaled = std::max(0.0f, std::min(float(UCHAR_MAX),
++                                    128.0f * (scratch[i] + 1.0f)));
++      aData[i] = static_cast<unsigned char>(scaled);
+     }
+   });
+ }

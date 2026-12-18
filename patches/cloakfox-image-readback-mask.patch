@@ -1,0 +1,320 @@
+diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
+--- a/dom/canvas/ClientWebGLContext.cpp
++++ b/dom/canvas/ClientWebGLContext.cpp
+@@ -1,5 +1,6 @@
+ #include "CloakfoxGPUProfile.hpp"
+ #include "CloakfoxSiteSeed.hpp"
++#include "CloakfoxImageReadback.hpp"
+ /* This Source Code Form is subject to the terms of the Mozilla Public
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+@@ -6124,7 +6125,8 @@
+ // unprotected readbacks; explicit compatibility restores exact values. PBOs
+ // bypass CPU noise and obey the same policy. Invalid enums retain native errors.
+ static bool CloakfoxBlockPixelReadback(GLenum format, GLenum type, bool pbo,
+-                                      uint32_t userContextId, bool canonicalGpu) {
++                                      uint32_t userContextId, bool canonicalGpu,
++                                      bool maskImageReadback) {
+   // A frozen canonical context retains strict extraction policy even when an
+   // asynchronous overlay is missing, stale, or explicitly opts out.
+   canonicalGpu |= StaticPrefs::cloakfox_enabled() &&
+@@ -6136,6 +6138,7 @@
+     return false;
+   }
+   if (!webgl::PackingInfoInfo::For({format, type})) return false;
++  if (maskImageReadback) return false;
+   return pbo || format != LOCAL_GL_RGBA || type != LOCAL_GL_UNSIGNED_BYTE;
+ }
+ 
+@@ -6150,9 +6153,13 @@
+   if (!ValidateNonNegative("width", width)) return;
+   if (!ValidateNonNegative("height", height)) return;
+   if (!ValidateNonNegative("offset", offset)) return;
++  const bool maskImageReadback = aCallerType != dom::CallerType::System &&
++      StaticPrefs::cloakfox_enabled() &&
++      StaticPrefs::cloakfox_opt_webgl_image_readback_mask() &&
++      CloakfoxImageReadback::BytesPerPixel(format, type);
+   if (aCallerType != dom::CallerType::System &&
+       CloakfoxBlockPixelReadback(format, type, true, GetUserContextId(),
+-                                mCloakfoxCanonicalGpu.valueOr(false))) {
++                                mCloakfoxCanonicalGpu.valueOr(false), maskImageReadback)) {
+     EnqueueError(LOCAL_GL_INVALID_OPERATION,
+                  "Pixel readback is disabled by browser policy.");
+     return;
+@@ -6162,7 +6169,20 @@
+                                           *uvec2::From(width, height),
+                                           {format, type},
+                                           state.mPixelPackState};
+-  Run<RPROC(ReadPixelsPbo)>(desc, static_cast<uint64_t>(offset));
++  uint32_t imageMaskSeed = 0;
++  if (maskImageReadback) {
++    const auto policy = GetCanvasPrivacyMetadata();
++    if (!gfx::CanExtractCanonicalCanvasPixels(policy)) {
++      imageMaskSeed = CloakfoxSiteSeed::Derive(
++          GetUserContextId(), "canvas:seed", GetCookieJarSettings());
++      if (!imageMaskSeed) {
++        EnqueueError(LOCAL_GL_INVALID_OPERATION,
++                     "Image readback has no available privacy policy.");
++        return;
++      }
++    }
++  }
++  Run<RPROC(ReadPixelsPbo)>(desc, static_cast<uint64_t>(offset), imageMaskSeed);
+ }
+ 
+ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
+@@ -6198,9 +6218,13 @@
+     return;
+   }
+ 
++  const bool maskImageReadback = aCallerType != dom::CallerType::System &&
++      StaticPrefs::cloakfox_enabled() &&
++      StaticPrefs::cloakfox_opt_webgl_image_readback_mask() &&
++      CloakfoxImageReadback::BytesPerPixel(format, type);
+   if (aCallerType != dom::CallerType::System &&
+       CloakfoxBlockPixelReadback(format, type, false, GetUserContextId(),
+-                                mCloakfoxCanonicalGpu.valueOr(false))) {
++                                mCloakfoxCanonicalGpu.valueOr(false), maskImageReadback)) {
+     EnqueueError(LOCAL_GL_INVALID_OPERATION,
+                  "Pixel readback is disabled by browser policy.");
+     return;
+@@ -6218,7 +6242,7 @@
+                                             *uvec2::From(width, height),
+                                             {format, type},
+                                             state.mPixelPackState};
+-    bool succeeded = DoReadPixels(desc, *range);
++    bool succeeded = DoReadPixels(desc, *range, maskImageReadback);
+     if (succeeded) {
+       CanvasUtils::ImageExtraction extraction =
+           ImageExtractionResult(mCanvasElement, mOffscreenCanvas);
+@@ -6271,9 +6295,11 @@
+ static void CloakfoxNoiseReadPixels(const webgl::ReadPixelsDesc& desc,
+                                     const webgl::ReadPixelsResult& result,
+                                     const Span<uint8_t>& dest,
+-                                    uint32_t seed) {
+-  if (desc.pi.type != LOCAL_GL_UNSIGNED_BYTE ||
+-      desc.pi.format != LOCAL_GL_RGBA) {
++                                    uint32_t seed, bool maskImageReadback = false) {
++  const bool extended = maskImageReadback &&
++      CloakfoxImageReadback::BytesPerPixel(desc.pi.format, desc.pi.type);
++  if (!extended && (desc.pi.type != LOCAL_GL_UNSIGNED_BYTE ||
++                   desc.pi.format != LOCAL_GL_RGBA)) {
+     return;
+   }
+   if (!seed || !result.byteStride || result.subrect.IsEmpty()) {
+@@ -6282,25 +6308,32 @@
+   // Noise only pixels the backend actually wrote. PACK_SKIP_ROWS/PIXELS,
+   // row padding, untouched destination tails and failed reads stay exact.
+   const auto& rect = result.subrect;
+-  const size_t rowBytes = size_t(rect.width) * 4;
++  const size_t bpp = extended ? CloakfoxImageReadback::BytesPerPixel(desc.pi.format, desc.pi.type) : 4;
++  const size_t rowBytes = size_t(rect.width) * bpp;
+   for (int32_t row = 0; row < rect.height; ++row) {
+     const size_t offset =
+         (size_t(desc.packState.skipRows) + rect.y + row) * result.byteStride +
+-        (size_t(desc.packState.skipPixels) + rect.x) * 4;
++        (size_t(desc.packState.skipPixels) + rect.x) * bpp;
+     if (offset > dest.size() || rowBytes > dest.size() - offset ||
+         rowBytes > UINT32_MAX) {
+       return;
+     }
+     const uint32_t firstPixel =
+         uint32_t(uint64_t(rect.y + row) * desc.size.x + rect.x);
+-    mozilla::dom::CanvasFingerprintManager::ApplyCanvasNoise(
+-        dest.data() + offset, static_cast<uint32_t>(rowBytes),
+-        CloakfoxAdvanceCanvasSeed(seed, firstPixel));
++    if (extended) {
++      CloakfoxImageReadback::ApplyRow(dest.data() + offset, rowBytes,
++          desc.pi.format, desc.pi.type, seed, firstPixel);
++    } else {
++      mozilla::dom::CanvasFingerprintManager::ApplyCanvasNoise(
++          dest.data() + offset, static_cast<uint32_t>(rowBytes),
++          CloakfoxAdvanceCanvasSeed(seed, firstPixel));
++    }
+   }
+ }
+ 
+ bool ClientWebGLContext::DoReadPixels(const webgl::ReadPixelsDesc& desc,
+-                                      const Span<uint8_t> dest) const {
++                                      const Span<uint8_t> dest,
++                                      const bool maskImageReadback) const {
+   RefPtr<webgl::NotLostData> notLost(mNotLost);
+   if (!notLost) {
+     return false;
+@@ -6310,6 +6343,12 @@
+       gfx::CanExtractCanonicalCanvasPixels(gpuPrivacyPolicy) ? 0 :
+       CloakfoxSiteSeed::Derive(GetUserContextId(), "canvas:seed",
+                               GetCookieJarSettings());
++  if (maskImageReadback &&
++      !gfx::CanExtractCanonicalCanvasPixels(gpuPrivacyPolicy) && !noiseSeed) {
++    EnqueueError(LOCAL_GL_INVALID_OPERATION,
++                 "Image readback has no available privacy policy.");
++    return false;
++  }
+   if (CloakfoxRejectUnprotectedCanonicalReadback(
+           notLost->info.options.cloakfoxCanonicalGpu, gpuPrivacyPolicy,
+           noiseSeed)) {
+@@ -6359,7 +6398,7 @@
+   }
+ 
+   if (!gfx::CanExtractCanonicalCanvasPixels(gpuPrivacyPolicy)) {
+-    CloakfoxNoiseReadPixels(desc, res, dest, noiseSeed);
++    CloakfoxNoiseReadPixels(desc, res, dest, noiseSeed, maskImageReadback);
+   }
+   return true;
+ }
+diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
+--- a/dom/canvas/ClientWebGLContext.h
++++ b/dom/canvas/ClientWebGLContext.h
+@@ -1126,7 +1126,7 @@
+  private:
+   RefPtr<gfx::DataSourceSurface> BackBufferSnapshot();
+   [[nodiscard]] bool DoReadPixels(const webgl::ReadPixelsDesc&,
+-                                  Span<uint8_t>) const;
++                                  Span<uint8_t>, bool maskImageReadback = false) const;
+ 
+   RefPtr<dom::HTMLCanvasElement::SurfaceSnapshotPromise>
+   BackBufferSnapshotAsync();
+diff --git a/dom/canvas/WebGLContextGL.cpp b/dom/canvas/WebGLContextGL.cpp
+--- a/dom/canvas/WebGLContextGL.cpp
++++ b/dom/canvas/WebGLContextGL.cpp
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ 
+ #include "CanvasUtils.h"
++#include "CloakfoxImageReadback.hpp"
+ #include "GLContext.h"
+ #include "MozFramebuffer.h"
+ #include "WebGL2Context.h"
+@@ -28,6 +29,8 @@
+ #include "gfxUtils.h"
+ #include "jsfriendapi.h"
+ #include "mozilla/RefPtr.h"
++#include "mozilla/AutoRestore.h"
++#include "mozilla/UniquePtr.h"
+ #include "mozilla/StaticPrefs_webgl.h"
+ #include "mozilla/dom/BindingUtils.h"
+ #include "mozilla/dom/ImageData.h"
+@@ -915,11 +918,12 @@
+ }
+ 
+ void WebGLContext::ReadPixelsPbo(const webgl::ReadPixelsDesc& desc,
+-                                 const uint64_t offset) {
++                                 const uint64_t offset,
++                                 const uint32_t imageMaskSeed) {
+   const FuncScope funcScope(*this, "readPixels");
+   if (IsContextLost()) return;
+ 
+-  const auto& buffer = ValidateBufferSelection(LOCAL_GL_PIXEL_PACK_BUFFER);
++  const auto buffer = ValidateBufferSelection(LOCAL_GL_PIXEL_PACK_BUFFER);
+   if (!buffer) return;
+ 
+   //////
+@@ -953,6 +957,63 @@
+     return;
+   }
+   bytesAvailable -= offset;
++
++  if (imageMaskSeed) {
++    // Read into private CPU storage, mask only the successfully written image
++    // rows, then upload those rows to the PBO. Raw pixels never enter a buffer
++    // that can be copied, rebound or consumed by another GPU operation.
++    const auto bpp = CloakfoxImageReadback::BytesPerPixel(desc.pi.format, desc.pi.type);
++    if (!bpp) {
++      ErrorInvalidOperation("Unsupported image readback format.");
++      return;
++    }
++    switch (desc.packState.alignmentInTypeElems) {
++      case 1: case 2: case 4: case 8: break;
++      default:
++        ErrorInvalidValue("pack alignment must be 1, 2, 4, or 8.");
++        return;
++    }
++    const auto packed = webgl::ExplicitPixelPackingState::ForUseWith(
++        desc.packState, LOCAL_GL_TEXTURE_2D, {desc.size.x, desc.size.y, 1},
++        desc.pi, {});
++    if (!packed.isOk()) {
++      ErrorInvalidOperation("%s", packed.inspectErr().c_str());
++      return;
++    }
++    const auto needed = packed.inspect().metrics.totalBytesUsed;
++    if (needed > bytesAvailable) {
++      ErrorInvalidOperation("buffer too small");
++      return;
++    }
++    auto pixels = MakeUniqueFallible<uint8_t[]>(std::max<size_t>(1, needed));
++    if (!pixels) {
++      ErrorOutOfMemory("Failed to allocate protected image readback.");
++      return;
++    }
++    webgl::ReadPixelsResult result;
++    {
++      const AutoRestore restore(mBoundPixelPackBuffer);
++      mBoundPixelPackBuffer = nullptr;
++      const ScopedLazyBind unbind(gl, LOCAL_GL_PIXEL_PACK_BUFFER, nullptr);
++      result = ReadPixelsImpl(desc, reinterpret_cast<uintptr_t>(pixels.get()), needed);
++    }
++    if (!result.byteStride || result.subrect.IsEmpty()) return;
++    const auto& rect = result.subrect;
++    const size_t rowBytes = size_t(rect.width) * bpp;
++    for (int32_t row = 0; row < rect.height; ++row) {
++      const size_t start = (size_t(desc.packState.skipRows) + rect.y + row) *
++                              result.byteStride +
++                          (size_t(desc.packState.skipPixels) + rect.x) * bpp;
++      MOZ_RELEASE_ASSERT(start <= needed && rowBytes <= needed - start);
++      const uint32_t firstPixel = uint32_t(
++          (uint64_t(rect.y + row) * desc.size.x) + rect.x);
++      CloakfoxImageReadback::ApplyRow(pixels.get() + start, rowBytes,
++          desc.pi.format, desc.pi.type, imageMaskSeed, firstPixel);
++      buffer->BufferSubData(LOCAL_GL_PIXEL_PACK_BUFFER, offset + start,
++                            rowBytes, pixels.get() + start, false);
++    }
++    return;
++  }
+ 
+   // -
+ 
+diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
+--- a/dom/canvas/WebGLContext.h
++++ b/dom/canvas/WebGLContext.h
+@@ -684,7 +684,8 @@
+                               uint64_t dataLen, uint32_t rowStride);
+ 
+  public:
+-  void ReadPixelsPbo(const webgl::ReadPixelsDesc&, uint64_t offset);
++  void ReadPixelsPbo(const webgl::ReadPixelsDesc&, uint64_t offset,
++                     uint32_t imageMaskSeed = 0);
+   webgl::ReadPixelsResult ReadPixelsInto(const webgl::ReadPixelsDesc&,
+                                          const mozilla::Range<uint8_t>& dest);
+ 
+diff --git a/dom/canvas/HostWebGLContext.h b/dom/canvas/HostWebGLContext.h
+--- a/dom/canvas/HostWebGLContext.h
++++ b/dom/canvas/HostWebGLContext.h
+@@ -661,8 +661,8 @@
+ 
+   // ------------------------------ Readback -------------------------------
+   void ReadPixelsPbo(const webgl::ReadPixelsDesc& desc,
+-                     const uint64_t offset) const {
+-    mContext->ReadPixelsPbo(desc, offset);
++                     const uint64_t offset, const uint32_t imageMaskSeed) const {
++    mContext->ReadPixelsPbo(desc, offset, imageMaskSeed);
+   }
+ 
+   webgl::ReadPixelsResult ReadPixelsInto(
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -2456,6 +2456,13 @@
+   value: true
+   mirror: always
+ 
++# Optional normalized GPU image readback compatibility; numerical formats keep
++# the strict policy. Native contexts and workers read the live global choice.
++- name: cloakfox.opt.webgl_image_readback_mask
++  type: RelaxedAtomicBool
++  value: false
++  mirror: always
++
+ # Native renderer routing cannot wait for asynchronous persona publication.
+ # Missing/malformed policy data never selects a host renderer while requested.
+ - name: cloakfox.experimental.canvas_pipeline

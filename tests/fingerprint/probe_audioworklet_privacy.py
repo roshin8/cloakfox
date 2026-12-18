@@ -20,10 +20,12 @@ from selenium.webdriver.support.ui import WebDriverWait
 PROCESSOR = r"""
 class Capture extends AudioWorkletProcessor {
  static get parameterDescriptors() { return [{name:'control', defaultValue:.25},{name:'capture',defaultValue:0},{name:'ramp',defaultValue:-.5}]; }
- constructor(options) { super(); this.kind=options.processorOptions.kind; this.samples=[]; this.constants=[]; this.ramp=[]; }
+ constructor(options) { super(); this.kind=options.processorOptions.kind; this.samples=[]; this.constants=[]; this.ramp=[]; this.allGraphContributionsSuppressed=true; }
  process(inputs, outputs, parameters) {
-  const input=this.kind==='parameter'?[parameters.capture]:inputs[0];
+  const input=this.kind.startsWith('parameter')?[parameters.capture]:inputs[0];
   if (!input.length) return true;
+  const baseline=this.kind==='parameterIntrinsic'?.125:0;
+  this.allGraphContributionsSuppressed&&=input.every(channel=>channel.every(value=>value===baseline));
   // Channel zero in the constant graph is deliberate exact silence.
   // Hash the nonzero .25 channel while retaining every channel for bounds.
   this.samples.push(...input[this.kind==='constant'?1:0]);
@@ -32,7 +34,7 @@ class Capture extends AudioWorkletProcessor {
   for(let c=0;c<input.length;c++) outputs[0][c].set(input[c]);
   if(this.samples.length>=44160) {
    this.port.postMessage({samples:this.samples, constants:this.constants,
-     control:Array.from(parameters.control),ramp:this.ramp});
+     control:Array.from(parameters.control),ramp:this.ramp,allGraphContributionsSuppressed:this.allGraphContributionsSuppressed});
    return false;
   }
   return true;
@@ -47,6 +49,7 @@ async function capture(kind) {
  const node=new AudioWorkletNode(c,'capture',{outputChannelCount:[kind==='constant'?6:1],processorOptions:{kind}});
  node.parameters.get('ramp').setValueAtTime(-.5,0);
  node.parameters.get('ramp').linearRampToValueAtTime(.5,1);
+ if(kind==='parameterIntrinsic')node.parameters.get('capture').value=.125;
  const result=new Promise((resolve,reject)=>{
   node.port.onmessage=e=>resolve(e.data);
   node.onprocessorerror=()=>reject(new Error('processor error'));
@@ -58,7 +61,7 @@ async function capture(kind) {
   });merger.connect(node);
  } else {
   const s=c.createOscillator();s.type='triangle';s.frequency.value=10000;
-  const compressor=c.createDynamicsCompressor();s.connect(compressor);compressor.connect(kind==='parameter'?node.parameters.get('capture'):node);s.start();
+  const compressor=c.createDynamicsCompressor();s.connect(compressor);compressor.connect(kind.startsWith('parameter')?node.parameters.get('capture'):node);s.start();
  }
  node.connect(c.destination);
  const buffer=await c.startRendering();
@@ -69,9 +72,9 @@ async function capture(kind) {
   return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
  }
  return {hash:await hash(raw.samples), bufferHash:await hash(buffer.getChannelData(0)),
-  constants:raw.constants,control:raw.control,rampHash:await hash(raw.ramp), finite:raw.samples.every(Number.isFinite)};
+  constants:raw.constants,control:raw.control,rampHash:await hash(raw.ramp), finite:raw.samples.every(Number.isFinite), allZero:raw.samples.every(v=>v===0), allGraphContributionsSuppressed:raw.allGraphContributionsSuppressed};
 }
-window.run=async()=>({oscillator:await capture('oscillator'),constant:await capture('constant'),parameter:await capture('parameter')});
+window.run=async()=>({oscillator:await capture('oscillator'),constant:await capture('constant'),parameter:await capture('parameter'),parameterIntrinsic:await capture('parameterIntrinsic')});
 </script>"""
 
 class Handler(BaseHTTPRequestHandler):
@@ -93,7 +96,7 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     results={}
     try:
-        for mode in ('protected','off','exception'):
+        for mode in ('protected','off','exception','invalid'):
             with tempfile.TemporaryDirectory(prefix='cfx-worklet-profile-') as temp:
                 opts=Options()
                 opts.binary_location=os.environ['CLOAKFOX_BIN']
@@ -111,6 +114,7 @@ def main():
                        let cfg=JSON.parse(Services.prefs.getStringPref(key,'{}'));
                        Object.assign(cfg,{'audio:seed':1000+ucid,'fingerprint:secret':(ucid===1?'a':'b').repeat(43)+'=',
                          fonts:['Arial'],'fonts:spacing_seed':1000+ucid});
+                       if(mode==='invalid') cfg['fingerprint:secret']='invalid';
                        cfg['privacy:policy']={version:1,preset:'standard',exceptions:mode==='exception'?
                          ['http://127.0.0.1','http://localhost'].map(site=>({site,expiresAt:Date.now()+3600000,vectors:['audio']})):[]};
                        Services.prefs.setStringPref(key,JSON.stringify(cfg));
@@ -151,6 +155,9 @@ def main():
                     check(value['finite'],f'{mode}/{name}: nonfinite samples')
                     check(all(v==.25 for v in value['control']),f'{mode}/{name}: intrinsic constant changed')
                     check(value['rampHash']==results['off']['a']['oscillator']['rampHash'],f'{mode}/{name}: intrinsic automation changed')
+                if mode=='invalid':
+                    check(all(value['allGraphContributionsSuppressed'] for value in record.values()),f'{mode}/{name}: invalid key exposed graph samples or changed intrinsic AudioParams')
+                    continue
                 constants=record['constant']['constants']
                 check(all(v==0 for v in constants[0]),f'{mode}/{name}: silence changed')
                 for index,samples in enumerate(constants[1:],1):
@@ -164,7 +171,7 @@ def main():
                           f'{mode}/{name}: sample bounds changed on channel {index}')
         check(results['protected']['a']['oscillator']['bufferHash']!=results['protected']['b']['oscillator']['bufferHash'],
               'harness: AudioBuffer control does not prove active container policy')
-        for key in ('oscillator','constant','parameter'):
+        for key in ('oscillator','constant','parameter','parameterIntrinsic'):
             p=results['protected']
             check(p['a'][key]['hash']!=p['b'][key]['hash'],f'{key}: cross-container raw hash identical')
             check(p['a'][key]['hash']!=p['site'][key]['hash'],f'{key}: cross-site raw hash identical')

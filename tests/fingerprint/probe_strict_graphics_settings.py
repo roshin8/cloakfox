@@ -49,7 +49,7 @@ def main():
               return cfg;
             })""")
         def load():
-            driver.get('about:cloakfox#sec-hardening')
+            driver.get('about:cloakfox#sec-graphics')
             WebDriverWait(driver,15).until(lambda d:d.find_elements(By.CSS_SELECTOR,f'input[data-pref="{PREF}"]'))
             return driver.find_element(By.CSS_SELECTOR,f'input[data-pref="{PREF}"]')
         def wait_pref(value):

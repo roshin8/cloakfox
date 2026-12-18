@@ -33,7 +33,7 @@ test("picker has responsive, focus, selected, disabled, confidence and preview s
 test("hybrid layout keeps the focused editor and restores an all-controls view", () => {
   assert.match(js, /\[\["console", "Focused categories"\], \["grouped", "All controls"\]\]/);
   assert.match(js, /layout\.value === "grouped" \|\| category\.id === active/);
-  assert.match(js, /label:"Persona & identity"[^\n]+"sec-screen-management"/);
+  assert.match(js, /label:"Display & graphics"[^\n]+"sec-screen-management"/);
   assert.doesNotMatch(js, /sec-screen-management"\)\.hidden = !chromium/);
 });
 
@@ -50,7 +50,7 @@ test("focused identity mode keeps the full browser field editor reachable", () =
   assert.match(js, /id === "sec-identity" \? "Browser fields"/);
   assert.doesNotMatch(css, /body\[data-category="identity"\] \.settings-tabs\s*\{\s*display:none/);
   assert.match(js, /advanced\.open = wasOpen \?\? !Services\.prefs\.getBoolPref\("cloakfox\.ui\.collapse_advanced", false\)/);
-  assert.match(js, /panels:\["cfx-persona-panel","sec-identity","cfx-font-settings","cfx-persona-similarity","sec-appearance","sec-screen-management","cfx-engine-settings","cfx-identity-maintenance","cfx-identity-help"\]/);
+  assert.match(js, /panels:\["cfx-persona-panel","sec-identity","cfx-font-settings","cfx-persona-similarity","sec-appearance","cfx-engine-settings","cfx-identity-maintenance","cfx-identity-help"\]/);
   assert.match(js, /id === "cfx-engine-settings" \? "Engine"/);
   assert.match(js, /id === "cfx-identity-help" \? "Help"/);
   assert.match(js, /id === "cfx-identity-maintenance" \? "Reset & data"/);

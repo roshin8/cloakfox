@@ -263,12 +263,12 @@ def main():
                 for name, key in [('ua','navigator.userAgent'), ('platform','navigator.platform'), ('cores','navigator.hardwareConcurrency')]:
                     check(observed[name] == cfg[key] == observed['worker'][name], f'owner {owner} {name} matches native window and worker')
                 letterboxing = chrome("return Services.prefs.getBoolPref('privacy.resistFingerprinting.letterboxing',false)")
+                check(observed['width'] == cfg['screen.width'] and observed['height'] == cfg['screen.height'],
+                      f'owner {owner} native screen matches saved persona')
                 if letterboxing:
-                    check(observed['width'] == observed['innerWidth'] == observed['availWidth'] and
-                          observed['height'] == observed['innerHeight'] == observed['availHeight'],
-                          f'owner {owner} retains protected letterboxed screen geometry')
-                else:
-                    check(observed['width'] == cfg['screen.width'] and observed['height'] == cfg['screen.height'], f'owner {owner} native screen matches saved persona')
+                    check(observed['innerWidth'] <= observed['availWidth'] <= observed['width'] and
+                          observed['innerHeight'] <= observed['availHeight'] <= observed['height'],
+                          f'owner {owner} letterboxed page fits available display')
                 check(observed['ua'] == headers[f'/owner-{owner}'], f'owner {owner} HTTP User-Agent matches document')
                 check(observed['storage'] is None and 'owner=' not in observed['cookie'], f'owner {owner} has isolated storage')
                 driver.execute_script("localStorage.setItem('owner',arguments[0]);document.cookie='owner='+arguments[0]+';path=/'", str(owner))

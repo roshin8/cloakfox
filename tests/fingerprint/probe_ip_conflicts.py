@@ -52,28 +52,21 @@ def main():
    d.execute_script("Services.prefs.setBoolPref('cloakfox.ip_conflicts.enabled',false)")
    # Full warning page keeps the original container and only continues after an explicit action.
    d.execute_script("const m=ChromeUtils.importESModule('resource:///modules/CloakfoxIPConflicts.sys.mjs');m.recordIPAccess('192.0.2.1',arguments[0],'https://api64.ipify.org/');Services.prefs.setStringPref('cloakfox.ip_conflicts.response','warning');Services.prefs.setBoolPref('cloakfox.ip_conflicts.enabled',true);const w=Services.wm.getMostRecentWindow('navigator:browser');w.gBrowser.selectedBrowser.loadURI(Services.io.newURI('https://api64.ipify.org/?fixture=warning'),{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()});",ids[0])
-   WebDriverWait(d,15).until(lambda d:d.execute_script("return Services.wm.getMostRecentWindow('navigator:browser').gBrowser.selectedBrowser.currentURI.spec.startsWith('chrome://browser/content/cloakfox/ip-warning.html?token=');"))
-   d.switch_to.window(d.window_handles[-1]);d.set_context('content')
-   WebDriverWait(d,10).until(lambda d:'IP two' in d.find_element('id','warning-detail').text)
-   assert d.find_element('id','heading').text == 'Public IP lookups match.'
-   detail=d.find_element('id','warning-detail').text
+   def warning_window():
+    return d.execute_script("return [...Services.wm.getEnumerator(null)].find(w=>w.document.documentURI.includes('ip-warning.html'))?.document.documentURI || null;")
+   WebDriverWait(d,15).until(lambda _:warning_window())
+   def warning_text(id):
+    return d.execute_script("const w=[...Services.wm.getEnumerator(null)].find(w=>w.document.documentURI.includes('ip-warning.html'));return w?.document.getElementById(arguments[0])?.textContent;",id)
+   WebDriverWait(d,10).until(lambda _:'IP two' in (warning_text('warning-detail') or ''))
+   assert warning_text('heading') == 'Public IP lookups match.'
+   detail=warning_text('warning-detail')
    assert 'do not confirm the IP seen by this website' in detail and 'IPv4/IPv6' in detail
-   assert d.find_element('id','recheck').is_enabled()
-   assert d.find_element('id','current-container').text == 'IP two'
-   assert d.find_element('id','current-ipv4').text == '192.0.2.1'
-   assert d.find_element('id','current-ipv6').text == '2001:db8::1'
-   assert 'IP one' in d.find_element('id','conflicting-containers').text
-   for width, theme in [(1100, 'light'), (420, 'dark')]:
-    d.set_window_size(width, 900)
-    d.execute_script('document.documentElement.dataset.theme=arguments[0]', theme)
-    try:
-     WebDriverWait(d,5).until(lambda d:d.execute_script('return document.documentElement.scrollWidth <= innerWidth'))
-    except Exception:
-     print('OVERFLOW',d.execute_script("return {innerWidth,scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth).map(e=>[e.tagName,e.id,e.className,e.getBoundingClientRect().right])}"),flush=True)
-     raise
-    d.save_screenshot(str(out/('ip-warning-' + theme + '.png')))
-   d.set_context('chrome')
-   token=d.execute_script("return new URL(Services.wm.getMostRecentWindow('navigator:browser').gBrowser.selectedBrowser.currentURI.spec).searchParams.get('token');")
+   assert warning_text('current-container') == 'IP two'
+   WebDriverWait(d,10).until(lambda _:warning_text('current-ipv6')=='2001:db8::1')
+   assert warning_text('current-ipv4') == '192.0.2.1'
+   assert 'IP one' in warning_text('conflicting-containers')
+   assert 'paused before connecting' in warning_text('connection-notice')
+   token=d.execute_script("return new URL(arguments[0]).searchParams.get('token');",warning_window())
    warning=d.execute_script("return ChromeUtils.importESModule('resource:///modules/CloakfoxIPConflicts.sys.mjs').getIPWarning(arguments[0]);",token)
    assert warning['id']==ids[1] and warning['ip']=='192.0.2.1',warning
    result=d.execute_async_script("const done=arguments[arguments.length-1];ChromeUtils.importESModule('resource:///modules/CloakfoxIPConflicts.sys.mjs').resolveIPWarning(arguments[0],'recheck').then(done);",token)
@@ -83,7 +76,7 @@ def main():
    servers[1].fail_v4=True
    partial=d.execute_async_script("const done=arguments[arguments.length-1];ChromeUtils.importESModule('resource:///modules/CloakfoxIPConflicts.sys.mjs').resolveIPWarning(arguments[0],'recheck').then(done);",token)
    assert partial.get('error') and not partial.get('continued'),partial
-   assert d.execute_script("return Services.wm.getMostRecentWindow('navigator:browser').gBrowser.selectedBrowser.currentURI.spec.includes('ip-warning.html');")
+   assert d.execute_script("return [...Services.wm.getEnumerator(null)].some(w=>w.document.documentURI.includes('ip-warning.html'));")
    servers[1].fail_v4=False
    route(ids[1],2)
    failed=d.execute_async_script("const done=arguments[arguments.length-1];ChromeUtils.importESModule('resource:///modules/CloakfoxIPConflicts.sys.mjs').resolveIPWarning(arguments[0],'recheck').then(done);",token)

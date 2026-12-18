@@ -22,11 +22,15 @@ class WorkerMathSiteCache(unittest.TestCase):
 #include <string>
 using nsAutoString = std::string;
 using nsString = std::string;
+using nsAutoCString = std::string;
+using nsCString = std::string;
 bool NS_FAILED(int result) { return result != 0; }
 std::string overlay = "one";
 std::string CloakConfigOverlay_Get(uint32_t) { return overlay; }
 struct Settings {
   std::string partition;
+  std::string privateKey;
+  int GetCloakfoxPrivateSessionKey(std::string& out) {out=privateKey;return 0;}
   int GetPartitionKey(std::string& out) { out = partition; return 0; }
 };
 struct Attributes { uint32_t mUserContextId; };
@@ -66,6 +70,13 @@ int main() {
   overlay = "one";
   assert(CloakfoxWorkerSiteMathSeed(&worker) != 0);
   assert(derivations == 6);
+  worker.settings.privateKey = "private-session-one";
+  CloakfoxWorkerSiteMathSeed(&worker);assert(derivations == 7);
+  CloakfoxWorkerSiteMathSeed(&worker);assert(derivations == 7);
+  worker.settings.privateKey = "private-session-two";
+  CloakfoxWorkerSiteMathSeed(&worker);assert(derivations == 8);
+  worker.settings.privateKey.clear();
+  CloakfoxWorkerSiteMathSeed(&worker);assert(derivations == 9);
   assert(CloakfoxWorkerSiteMathSeed(nullptr) == 0);
 }
 '''

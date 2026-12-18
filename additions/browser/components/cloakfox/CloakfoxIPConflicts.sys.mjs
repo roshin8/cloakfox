@@ -19,7 +19,10 @@ export function clearIPCheckCache() {
   ++routeGeneration;
   records.clear();
   pending.clear();
-  warningContexts.clear();
+  for (const context of warningContexts.values()) {
+    context.needsRecheck = true;
+    context.result = uncheckedWarningResult('Route changed. Recheck your public IP before continuing.');
+  }
   for (const cancel of [...activeProbes]) cancel();
   Services.obs.notifyObservers(null, 'cloakfox-ip-conflicts-updated');
 }
@@ -79,15 +82,40 @@ export function allowSharedIP(id, allowed) {
   Services.prefs.setBoolPref(`cloakfox.container.${id}.allow_shared_ip`,allowed);
   Services.prefs.savePrefFile(null);
 }
-export async function checkContainerIP(id, {force=false} = {}) {
+export async function checkContainerIP(id, {force=false,onUpdate} = {}) {
   validateId(id); ipConflictResults();
-  if (pending.has(id)) return pending.get(id);
+  if (pending.has(id)) {
+    if (onUpdate) {
+      pending.get(id).listeners.add(onUpdate);
+      const current = records.get(id);
+      if (current?.ip) {
+        try {Promise.resolve(onUpdate(current)).catch(Cu.reportError);} catch(error) {Cu.reportError(error);}
+      }
+    }
+    return pending.get(id).promise;
+  }
   if (!force && records.has(id)) return records.get(id);
   const route = routeKey(id);
   const generation = routeGeneration;
   const mode = getIPCheckRoute();
-  const task = measure(id, mode, generation).then(result => {
-    const record = {ucid:id,...result,lookupRoute:mode,route,checkedAt:Date.now(),expires:Date.now()+(result.ip?TTL:30000)};
+  const listeners = new Set(onUpdate ? [onUpdate] : []);
+  const record = {ucid:id,ip:null,ipv4:null,ipv6:null,errors:{ipv4:null,ipv6:null},
+    pendingFamilies:['ipv4','ipv6'],lookupRoute:mode,route,generation,checkedAt:Date.now(),expires:Date.now()+TTL};
+  const task = measure(id, mode, generation, (family,value) => {
+    if (generation !== routeGeneration || route !== routeKey(id)) return;
+    record[family] = value.ip;
+    record.errors[family] = value.error;
+    record.ip = record.ipv4 || record.ipv6;
+    record.pendingFamilies = record.pendingFamilies.filter(item=>item!==family);
+    records.set(id,record);
+    // Notify navigation as soon as one family proves a collision. The other
+    // family can still be waiting for its timeout or fallback endpoint.
+    if (record.pendingFamilies.length) for (const listener of listeners) {
+      try { Promise.resolve(listener(record)).catch(Cu.reportError); } catch(error) { Cu.reportError(error); }
+    }
+    Services.obs.notifyObservers(null,'cloakfox-ip-conflicts-updated');
+  }).then(result => {
+    Object.assign(record,result,{pendingFamilies:[],expires:Date.now()+(result.ip?TTL:30000)});
     if (generation !== routeGeneration || route !== routeKey(id)) {
       record.ip=record.ipv4=record.ipv6=null;
       record.error='Route changed during check. Check again.';
@@ -98,13 +126,18 @@ export async function checkContainerIP(id, {force=false} = {}) {
     records.set(id,record);
     Services.obs.notifyObservers(null,'cloakfox-ip-conflicts-updated');
     return record;
-  }).finally(()=>{ if (pending.get(id) === task) pending.delete(id); });
-  pending.set(id,task);return task;
+  }).finally(()=>{ if (pending.get(id)?.promise === task) pending.delete(id); });
+  pending.set(id,{promise:task,listeners});return task;
 }
-async function measure(id, mode, generation) {
+async function measure(id, mode, generation, onFamily) {
+  const family = async (name,endpoints) => {
+    const value = await measureFamily(id,name,endpoints,mode,generation);
+    onFamily(name,value);
+    return value;
+  };
   const families = await Promise.all([
-    measureFamily(id,'ipv4',['https://api.ipify.org?format=json','https://httpbin.org/ip'],mode,generation),
-    measureFamily(id,'ipv6',['https://api6.ipify.org?format=json','https://api64.ipify.org?format=json'],mode,generation),
+    family('ipv4',['https://api.ipify.org?format=json','https://httpbin.org/ip']),
+    family('ipv6',['https://api6.ipify.org?format=json','https://api64.ipify.org?format=json']),
   ]);
   const [v4,v6]=families;
   return {ip:v4.ip || v6.ip,ipv4:v4.ip,ipv6:v6.ip,errors:{ipv4:v4.error,ipv6:v6.error},
@@ -159,24 +192,36 @@ export function initIPConflicts() {
   ipHistory();
   const attach = win => {
     if (!win.gBrowser || win.__cloakfoxIPMonitor) return;
+    const navigations = new WeakMap();
     const listener={onLocationChange(browser,progress,_request,uri){
-      if (browser.__cloakfoxIPProbe || !progress.isTopLevel || !/^https?:$/.test(uri?.scheme+':') ||
+      if (browser.__cloakfoxIPProbe || !progress.isTopLevel) return;
+      const navigation = {warned:false};
+      navigations.set(browser,navigation);
+      if (!/^https?:$/.test(uri?.scheme+':') ||
           !Services.prefs.getBoolPref('cloakfox.ip_conflicts.enabled',false)) return;
       const attrs=browser.contentPrincipal?.originAttributes;
       if (!attrs || attrs.privateBrowsingId) return;
       const id=attrs.userContextId||0;
       const url = uri.spec;
+      const approved=browser.__cloakfoxIPPreflightApproved;
+      if (approved?.id===id && approved.url===url && approved.route===routeKey(id)) return;
       if (!shouldCheckWebsite(id,url) || hasTemporaryIPAllowance(id)) return;
-      checkContainerIP(id).then(async()=>{
-        if (!browser.isConnected || !Services.prefs.getBoolPref('cloakfox.ip_conflicts.enabled',false) ||
+      const recorded = new Set();
+      const recordVisit = result => {
+        for (const ip of Object.values(observedAddresses(result)).filter(Boolean)) {
+          if (!recorded.has(ip)) {recorded.add(ip);recordIPAccess(ip,id,url);}
+        }
+      };
+      const respond = async result => {
+        if (navigation.warned || navigations.get(browser) !== navigation || !browser.isConnected || !Services.prefs.getBoolPref('cloakfox.ip_conflicts.enabled',false) ||
             browser.contentPrincipal?.originAttributes.userContextId!==id) return;
         if (browser.currentURI.spec !== url || !shouldCheckWebsite(id,url) || hasTemporaryIPAllowance(id)) return;
-        const result=ipConflictResults().find(row=>row.ucid===id);
         if (!result?.ip) return;
         const matches=warningMatches(id,result,url);
         if (!matches.length ||
-            Services.prefs.getBoolPref(`cloakfox.container.${id}.allow_shared_ip`,false)) { recordAddresses(result,id,url); return; }
+            Services.prefs.getBoolPref(`cloakfox.container.${id}.allow_shared_ip`,false)) { recordVisit(result); return; }
         if (Services.prefs.getStringPref('cloakfox.ip_conflicts.response','warning') === 'warning') {
+          navigation.warned = true;
           showIPWarning(browser,id,url,result); return;
         }
         const box=win.gBrowser.getNotificationBox(browser);
@@ -186,17 +231,46 @@ export function initIPConflicts() {
           priority:box.PRIORITY_WARNING_MEDIUM,
         },[{label:'Review IP conflicts',callback(){win.openTrustedLinkIn(`about:cloakfox?ucid=${id}#cfx-ip-conflict-panel`,'tab');}},
           {label:'Allow sharing for this container',callback(){allowSharedIP(id,true);}}]);
-        recordAddresses(result,id,url);
-      }).catch(Cu.reportError);
+        recordVisit(result);
+      };
+      checkContainerIP(id,{onUpdate:respond}).then(respond).catch(Cu.reportError);
     }};
     win.__cloakfoxIPMonitor=listener;win.gBrowser.addTabsProgressListener(listener);
     win.addEventListener('unload',()=>win.gBrowser?.removeTabsProgressListener(listener),{once:true});
   };
   for (const win of Services.wm.getEnumerator('navigator:browser')) attach(win);
   Services.obs.addObserver({observe(win){attach(win);}},'browser-delayed-startup-finished');
+  ChromeUtils.importESModule('resource:///modules/CloakfoxIPPreflight.sys.mjs').initIPPreflight({
+    enabled:()=>Services.prefs.getBoolPref('cloakfox.ip_conflicts.enabled',false) &&
+      Services.prefs.getStringPref('cloakfox.ip_conflicts.response','warning') === 'warning',
+    shouldCheck:shouldCheckWebsite,
+    bypass:id=>Services.prefs.getBoolPref(`cloakfox.container.${id}.allow_shared_ip`,false),
+    route:id=>`${routeGeneration}:${routeKey(id)}`,
+    check(id,options = {}) {
+      const scoped=result=>({...result,route:`${result.generation}:${result.route}`});
+      return checkContainerIP(id,{...options,onUpdate:options.onUpdate ? result=>options.onUpdate(scoped(result)) : undefined}).then(scoped);
+    },
+    invalidate:clearIPCheckCache,
+    decision(id,url,result) {
+      if (warningMatches(id,result,url).length) return 'conflict';
+      if (result.pendingFamilies?.length) return 'checking';
+      return result.ipv4 && result.ipv6 && !Object.values(result.errors || {}).some(Boolean) ? 'clear' : 'error';
+    },
+    admit(browser,id,url,result) {
+      browser.__cloakfoxIPPreflightApproved={id,url,route:routeKey(id)};
+      if (result) recordAddresses(result,id,url);
+    },
+    warn:showPreflightWarning,
+    close(hold) {
+      const context=warningContexts.get(hold.warningToken);
+      warningContexts.delete(hold.warningToken);
+      if (context?.warningWindow && !context.warningWindow.closed) context.warningWindow.close();
+    },
+  });
 }
 
 const temporaryAllows = new Map();
+const TEMPORARY_WEBSITES_PREF = 'cloakfox.ip_conflicts.temporary_websites';
 const HISTORY_PREF = 'cloakfox.ip_conflicts.history';
 function readJSON(key, fallback) {
   try { return JSON.parse(Services.prefs.getStringPref(key, JSON.stringify(fallback))); } catch { return fallback; }
@@ -214,7 +288,7 @@ export function normalizeDomain(value) {
   return host;
 }
 export function websiteMatches(url, domains) {
-  try { const u = new URL(url); return /^https?:$/.test(u.protocol) && domains.some(d => u.hostname === d || u.hostname.endsWith('.' + d)); } catch { return false; }
+  try { const u = new URL(url), host=u.hostname.replace(/\.$/, ''); return /^https?:$/.test(u.protocol) && domains.some(d => host === d || host.endsWith('.' + d)); } catch { return false; }
 }
 export function getIPRules(id = null) {
   const fallback = {mode:'all',include:[],exclude:[]};
@@ -228,12 +302,43 @@ export function setIPRules(rules, id = null) {
   writeJSON(id === null ? 'cloakfox.ip_conflicts.rules' : `cloakfox.container.${id}.ip_rules`, {mode:rules.mode,include:normalize(rules.include),exclude:normalize(rules.exclude)});
 }
 export function resetIPRules(id) { validateId(id); Services.prefs.clearUserPref(`cloakfox.container.${id}.ip_rules`); Services.prefs.savePrefFile(null); }
-export function shouldCheckWebsite(id, url) {
+export function shouldCheckWebsite(id, url, now = Date.now()) {
   const rules = getIPRules(id);
-  return /^https?:\/\//i.test(url) && !websiteMatches(url,rules.exclude) && (rules.mode === 'all' || websiteMatches(url,rules.include));
+  return /^https?:\/\//i.test(url) && !hasTemporaryIPWebsiteAllowance(id,url,now) &&
+    !websiteMatches(url,rules.exclude) && (rules.mode === 'all' || websiteMatches(url,rules.include));
 }
 export function allowIPOnce(id, now = Date.now()) { validateId(id); temporaryAllows.set(id, now + 30000); }
 export function hasTemporaryIPAllowance(id, now = Date.now()) { return (temporaryAllows.get(id) || 0) > now; }
+function temporaryIPWebsites(now) {
+  const stored = readJSON(TEMPORARY_WEBSITES_PREF, []);
+  const rows = (Array.isArray(stored) ? stored : []).filter(row => {
+    try {
+      validateId(row.ucid);
+      return typeof row.hostname === 'string' && normalizeDomain(row.hostname) === row.hostname &&
+        Number.isSafeInteger(row.expires) && row.expires > now;
+    } catch { return false; }
+  }).slice(0,200).map(({ucid,hostname,expires})=>({ucid,hostname,expires}));
+  if (JSON.stringify(rows) !== JSON.stringify(stored)) writeJSON(TEMPORARY_WEBSITES_PREF,rows);
+  return rows;
+}
+export function hasTemporaryIPWebsiteAllowance(id, url, now = Date.now()) {
+  return temporaryIPWebsites(now).some(row => row.ucid === id && websiteMatches(url,[row.hostname]));
+}
+export function allowIPWebsiteForHours(id, url, hours, now = Date.now()) {
+  validateId(id);
+  if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < .25 ||
+      hours > 168 || !Number.isInteger(hours * 4)) {
+    throw new Error('Choose 0.25–168 hours in 15-minute increments.');
+  }
+  const uri = new URL(url);
+  if (!/^https?:$/.test(uri.protocol)) throw new Error('Choose an HTTP or HTTPS website.');
+  const hostname = normalizeDomain(uri.hostname);
+  const row = {ucid:id,hostname,expires:now + hours * 3600000};
+  const rows = temporaryIPWebsites(now).filter(item=>item.ucid !== id || item.hostname !== hostname);
+  if (rows.length >= 200) throw new Error('Temporary website allowance limit reached. Wait for an allowance to expire.');
+  writeJSON(TEMPORARY_WEBSITES_PREF,[...rows,row]);
+  return row;
+}
 export function ipExceptions() { return readJSON('cloakfox.ip_conflicts.exceptions', []); }
 export function setIPException(ip, allowed) {
   ip = normalizeObservedIP(ip);
@@ -296,20 +401,120 @@ function warningMatches(id,result,url) {
   });
 }
 const warningContexts = new Map();
-export function getIPWarning(token) {
-  const context = warningContexts.get(token);
-  if (!context || !context.browser.isConnected || Date.now() - context.created > 3600000) return null;
-  const matches = warningMatches(context.id,context.result,context.url);
-  return {id:context.id,url:context.url,ip:context.result.ip,...observedAddresses(context.result),
-    errors:context.result.errors,matches,conflicts:[...new Set(matches.flatMap(match=>match.conflicts))]};
+const WARNING_URL = 'chrome://browser/content/cloakfox/ip-warning.html?token=';
+const WARNING_TAB_KEY = 'cloakfox-ip-warning';
+function uncheckedWarningResult(reason) {
+  return {ip:null,ipv4:null,ipv6:null,errors:{ipv4:reason,ipv6:reason},pendingFamilies:[]};
 }
-export async function resolveIPWarning(token, action) {
+function warningTab(browser) {
+  const win = browser?.documentGlobal || browser?.ownerGlobal;
+  return win?.gBrowser?.getTabForBrowser(browser);
+}
+function warningSessionStore() {
+  return ChromeUtils.importESModule('moz-src:///browser/components/sessionstore/SessionStore.sys.mjs').SessionStore;
+}
+function saveWarningDestination(token, context) {
+  if (context.preflight) return;
+  const tab = warningTab(context.browser);
+  if (!tab) return;
+  // Persist only the tab's navigation target and required address families,
+  // never a public-IP result that could be stale after a browser restart.
+  warningSessionStore().setCustomTabValue(tab,WARNING_TAB_KEY,JSON.stringify({
+    token,id:context.id,url:context.url,requiredFamilies:[...context.requiredFamilies],
+  }));
+}
+function recoverWarningDestination(token, browser) {
+  if (!browser?.isConnected || browser.currentURI.spec !== WARNING_URL+token) return null;
+  const tab = warningTab(browser);
+  if (!tab) return null;
+  const win = browser.documentGlobal || browser.ownerGlobal;
+  const {PrivateBrowsingUtils} = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs');
+  if (PrivateBrowsingUtils.isWindowPrivate(win)) return null;
+  const id = Number(browser.getAttribute('usercontextid') || 0);
+  let saved;
+  try { saved = JSON.parse(warningSessionStore().getCustomTabValue(tab,WARNING_TAB_KEY)); } catch {}
+  if (saved?.token !== token || saved.id !== id || !visitedHostname(saved.url)) {
+    // Older warnings predate the tab value. Recover only an immediately
+    // preceding HTTP(S) entry in this same tab's native session history.
+    let state;
+    try {state=JSON.parse(warningSessionStore().getTabState(tab));} catch {return null;}
+    const index = state.index-1;
+    if (state.entries?.[index]?.url !== WARNING_URL+token || !visitedHostname(state.entries[index-1]?.url)) return null;
+    saved = {id,url:state.entries[index-1].url,requiredFamilies:['ipv4','ipv6']};
+  }
+  const requiredFamilies = new Set((saved.requiredFamilies || ['ipv4','ipv6']).filter(family=>['ipv4','ipv6'].includes(family)));
+  const context = {browser,id,url:saved.url,requiredFamilies,created:Date.now(),needsRecheck:true,
+    result:uncheckedWarningResult('A fresh IP check is required after restoring this warning.')};
+  warningContexts.set(token,context);
+  saveWarningDestination(token,context);
+  return context;
+}
+export function getIPWarning(token, browser = null) {
+  let context = warningContexts.get(token);
+  if (context?.preflight) {
+    if (!context.preflight.isCurrent()) return null;
+    browser=null;
+  }
+  if (context?.browser.isConnected && browser && context.browser !== browser) return null;
+  if (!context || !context.browser.isConnected || (!context.preflight && Date.now() - context.created > 3600000)) {
+    context = recoverWarningDestination(token,browser || context?.browser);
+  }
+  if (!context) return null;
+  const matches = warningMatches(context.id,context.result,context.url);
+  for (const match of matches) if (!context.requiredFamilies.has(match.family)) {
+    context.requiredFamilies.add(match.family);saveWarningDestination(token,context);
+  }
+  return {id:context.id,url:context.url,ip:context.result.ip,...observedAddresses(context.result),
+    errors:context.result.errors,pendingFamilies:context.result.pendingFamilies || [],needsRecheck:!!context.needsRecheck,preflight:!!context.preflight,
+    matches,conflicts:[...new Set(matches.flatMap(match=>match.conflicts))]};
+}
+export async function resolveIPWarning(token, action, options = {}) {
+  if (!getIPWarning(token)) throw new Error('This warning has expired. Return to the website to check again.');
   const context = warningContexts.get(token);
-  if (!getIPWarning(token) || context.browser.currentURI.spec !== 'chrome://browser/content/cloakfox/ip-warning.html?token='+token) throw new Error('This warning has expired. Return to the website to check again.');
+  if (context.preflight) {
+    const hold=context.preflight;
+    if (action === 'stop') {
+      hold.cancel();
+      return {cancelled:true};
+    }
+    if (action === 'recheck') return hold.recheck();
+    if (action === 'temporary') allowIPWebsiteForHours(context.id,context.url,options.hours);
+    else if (action === 'container') allowSharedIP(context.id,true);
+    else if (action === 'website') {
+      const rules=getIPRules(context.id), hostname=normalizeDomain(new URL(context.url).hostname);
+      if (!websiteMatches(context.url,rules.exclude)) {
+        if (rules.exclude.length >= 200) throw new Error('Website exclusion limit reached. Remove an exclusion first.');
+        setIPRules({...rules,exclude:[...rules.exclude,hostname]},context.id);
+      }
+    } else if (action === 'ip') {
+      const matches=warningMatches(context.id,context.result,context.url);
+      if (!matches.length) throw new Error('No matching IP addresses are known. Recheck or choose Continue once.');
+      for (const match of matches) setIPException(match.ip,true);
+    } else if (action !== 'once') throw new Error('Unknown warning action');
+    hold.resume(context.result);
+    return {continued:true};
+  }
+  if (context.browser.currentURI.spec !== WARNING_URL+token) throw new Error('This warning has expired. Return to the website to check again.');
+  if (action === 'stop') {
+    // In-tab warnings replaced a site that may have already connected.
+    // Leave locally, without going back to the site or granting an exception.
+    warningContexts.delete(token);
+    const tab = warningTab(context.browser);
+    if (tab) warningSessionStore().deleteCustomTabValue(tab,WARNING_TAB_KEY);
+    context.browser.loadURI(Services.io.newURI('about:blank'), {
+      triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal(),
+      loadFlags:Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
+    });
+    return {cancelled:true};
+  }
   if (action === 'recheck') {
     const result = await checkContainerIP(context.id,{force:true});
+    // Stop may have invalidated this warning before the local navigation commits.
+    if (warningContexts.get(token) !== context) return {cancelled:true};
     if (context.browser.currentURI.spec !== 'chrome://browser/content/cloakfox/ip-warning.html?token='+token) throw new Error('The tab has navigated away.');
     context.result = result;
+    context.needsRecheck = false;
+    context.created = Date.now();
     const warning = getIPWarning(token);
     for (const match of warning.matches) context.requiredFamilies.add(match.family);
     // A successful other-family lookup cannot establish that the original conflict disappeared.
@@ -317,7 +522,8 @@ export async function resolveIPWarning(token, action) {
       return {...warning,error:result.error || 'A previously conflicting IP family could not be checked. Result unknown.'};
     }
     if (warning.matches.length) return {...warning,conflict:true};
-  } else if (action === 'once') allowIPOnce(context.id);
+  } else if (action === 'temporary') allowIPWebsiteForHours(context.id,context.url,options.hours);
+  else if (action === 'once') allowIPOnce(context.id);
   else if (action === 'container') allowSharedIP(context.id,true);
   else if (action === 'website') {
     const rules = getIPRules(context.id);
@@ -335,6 +541,8 @@ export async function resolveIPWarning(token, action) {
   recordAddresses(context.result,context.id,context.url);
   const uri = Services.io.newURI(context.url);
   warningContexts.delete(token);
+  const tab = warningTab(context.browser);
+  if (tab) warningSessionStore().deleteCustomTabValue(tab,WARNING_TAB_KEY);
   context.browser.loadURI(uri,{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()});
   return {continued:true};
 }
@@ -342,7 +550,33 @@ function showIPWarning(browser,id,url,result) {
   for (const [token,c] of warningContexts) if (!c.browser.isConnected || c.browser === browser || Date.now()-c.created>3600000) warningContexts.delete(token);
   const token=Services.uuid.generateUUID().toString().replace(/[{}]/g,'');
   warningContexts.set(token,{browser,id,url,result,requiredFamilies:new Set(warningMatches(id,result,url).map(match=>match.family)),created:Date.now()});
+  saveWarningDestination(token,warningContexts.get(token));
   browser.loadURI(Services.io.newURI('chrome://browser/content/cloakfox/ip-warning.html?token='+token),{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()});
+}
+
+function showPreflightWarning(hold,result,state) {
+  let context=warningContexts.get(hold.warningToken);
+  if (context) {
+    context.result=result;context.needsRecheck=false;
+    Services.obs.notifyObservers(null,'cloakfox-ip-conflicts-updated');
+    return;
+  }
+  const token=Services.uuid.generateUUID().toString().replace(/[{}]/g,'');
+  hold.warningToken=token;
+  context={browser:hold.browser,id:hold.id,url:hold.url,result,preflight:hold,
+    requiredFamilies:new Set(warningMatches(hold.id,result,hold.url).map(match=>match.family)),created:Date.now()};
+  warningContexts.set(token,context);
+  try {
+    context.warningWindow=hold.browser.documentGlobal.openDialog(WARNING_URL+token,'',
+      'chrome,dialog=no,resizable,centerscreen,width=820,height=850');
+    const dialog=context.warningWindow;
+    const closed=subject=>{
+      if (subject !== dialog) return;
+      Services.obs.removeObserver(closed,'domwindowclosed');
+      if (!hold.settled) hold.cancel();
+    };
+    Services.obs.addObserver(closed,'domwindowclosed');
+  } catch(error) {Cu.reportError(error);hold.cancel();throw error;}
 }
 
 let ipProbeActorRegistered = false;

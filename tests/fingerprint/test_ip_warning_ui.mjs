@@ -13,18 +13,21 @@ function renderWarning(initial, recheck) {
     append(...children) { this.children.push(...children); },
     addEventListener(type, handler) { this.listeners[type] = handler; },
     setAttribute() {}, removeAttribute() {},
+    checkValidity() {return true;}, reportValidity() {},
   });
   const get = id => {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   };
-  const buttons = ['recheck', 'once', 'allow-website', 'container', 'ip'].map(id => Object.assign(get(id), {id}));
+  const buttons = ['recheck', 'once', 'stop', 'temporary', 'allow-website', 'container', 'ip'].map(id => Object.assign(get(id), {id}));
+  get('allow-hours').value='1';
   const actions = [];
   let warning = {id: 1, url: 'https://example.com/private', ip: '192.0.2.10', conflicts: [2], ...initial};
   const monitor = {
     getIPWarning: () => warning,
-    async resolveIPWarning(token, action) {
-      actions.push([token, action]);
+    async resolveIPWarning(token, action, options) {
+      actions.push(options === undefined ? [token,action] : [token,action,JSON.parse(JSON.stringify(options))]);
+      if (action === 'stop') return {cancelled:true};
       warning = {...warning, ...(recheck?.warning || {ip: '2001:db8::1', conflicts: [2, 3]})};
       if (recheck?.result) return recheck.result;
       return {conflict: true, ip: warning.ip};
@@ -42,12 +45,37 @@ function renderWarning(initial, recheck) {
   return get;
 }
 
+test('a restored warning asks for a fresh check and leaves its controls usable',()=>{
+ const get=renderWarning({ip:null,ipv4:null,ipv6:null,matches:[],conflicts:[],needsRecheck:true,errors:{ipv4:'Recheck required',ipv6:'Recheck required'}});
+ assert.match(get('heading').textContent,/fresh IP check required/i);
+ assert.match(get('warning-detail').textContent,/recheck/i);
+ assert.equal(typeof get('recheck').listeners.click,'function');
+});
+test('an unfinished address family is shown as checking while a confirmed match is visible',()=>{
+ const get=renderWarning({ip:'192.0.2.10',ipv4:'192.0.2.10',ipv6:null,pendingFamilies:['ipv6'],matches:[{ip:'192.0.2.10',family:'ipv4',conflicts:[2]}],conflicts:[2]});
+ assert.equal(get('current-ipv6').textContent,'Checking…');
+ assert.equal(get('heading').textContent,'Public IP lookups match.');
+});
+
 test('website button resolves a hostname exception without overwriting the destination label', async () => {
   const get = renderWarning({}, {result: {continued: true}});
   await get('allow-website').listeners.click();
   assert.deepEqual(get.actions, [['test', 'website']]);
   assert.equal(get('website').textContent, 'example.com');
   assert.equal(get('warning-status').textContent, 'Returning to the website…');
+});
+test('temporary allow submits the selected number of hours',async()=>{
+ const get=renderWarning({}, {result:{continued:true}});
+ get('allow-hours').value='2.5';
+ await get('temporary').listeners.click();
+ assert.deepEqual(get.actions,[['test','temporary',{hours:2.5}]]);
+});
+test('invalid temporary duration leaves the warning blocked',async()=>{
+ const get=renderWarning();
+ get('allow-hours').checkValidity=()=>false;
+ await get('temporary').listeners.click();
+ assert.deepEqual(get.actions,[]);
+ assert.match(get('warning-status').textContent,/hours/i);
 });
 
 function assertLookupExplanation(get, previousContainers) {
@@ -142,3 +170,25 @@ for (const [failedFamily, measuredFamily, measuredIP, failure] of [
     assert.match(get('current-'+failedFamily).textContent, new RegExp('Unavailable.*'+failure));
   });
 }
+
+test('preconnection errors explain the held request without inventing a previous conflict',()=>{
+ const get=renderWarning({preflight:true,ip:null,ipv4:null,ipv6:null,matches:[],conflicts:[],errors:{ipv4:'Lookup failed',ipv6:'Lookup failed'}});
+ assert.match(get('warning-detail').textContent,/request remains paused/i);
+ assert.doesNotMatch(get('warning-detail').textContent,/previous recorded match/i);
+ assert.match(get('connection-notice').textContent,/Continue once releases only this pending request/);
+});
+
+test('Stop stays available during recheck and ignores a late completion', async () => {
+  let finish;
+  const get = renderWarning({preflight:true}, {result:new Promise(resolve => {finish = resolve;})});
+  const checking = get('recheck').listeners.click();
+  assert.equal(get('once').disabled,true);
+  assert.equal(get('stop').disabled,false);
+  await get('stop').listeners.click();
+  assert.deepEqual(get.actions, [['test','recheck'],['test','stop']]);
+  finish({cancelled:true});
+  await checking;
+  assert.equal(get('warning-status').textContent,'Request stopped.');
+  assert.equal(get('once').disabled,true);
+  assert.equal(get('stop').disabled,true);
+});

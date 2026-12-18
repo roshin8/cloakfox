@@ -23,14 +23,17 @@ function sha256(bytes) {
 // RFC 2104 HMAC using NSS's SHA-256 through the synchronous chrome hash API.
 // The key is the ASCII base64 encoding of the complete 32-byte master secret.
 // The protocol and byte order match CloakfoxSiteSeedCore.hpp / NSS HMAC.
-export function siteSeedBytes(secret, partitionKey, vector, baseSeed) {
+export function siteSeedBytes(secret, partitionKey, vector, baseSeed, privateKey = "") {
   const site = canonicalSiteKey(partitionKey);
   if (!site || !/^[A-Za-z0-9+/]{43}=$/.test(secret || "") ||
       !Number.isInteger(baseSeed) || baseSeed <= 0 || baseSeed > 0xffffffff ||
       !/^[a-zA-Z0-9:_-]+$/.test(vector)) return null;
+  if (typeof privateKey !== "string" || (privateKey &&
+      !/^\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}$/i.test(privateKey))) return null;
   const encoder = new TextEncoder();
   const key = encoder.encode(secret);
-  const input = encoder.encode(`cloakfox-site-v1\n${vector}\n${baseSeed}\n${site}`);
+  const input = encoder.encode(`cloakfox-site-v1\n${vector}\n${baseSeed}\n${site}` +
+    (privateKey ? `\nprivate-v1\n${privateKey}` : ""));
   const inner = new Uint8Array(64 + input.length);
   const outer = new Uint8Array(96);
   for (let i = 0; i < 64; i++) {
@@ -42,8 +45,8 @@ export function siteSeedBytes(secret, partitionKey, vector, baseSeed) {
   return sha256(outer);
 }
 
-export function deriveSiteSeed(secret, partitionKey, vector, baseSeed) {
-  const bytes = siteSeedBytes(secret, partitionKey, vector, baseSeed);
+export function deriveSiteSeed(secret, partitionKey, vector, baseSeed, privateKey = "") {
+  const bytes = siteSeedBytes(secret, partitionKey, vector, baseSeed, privateKey);
   if (!bytes) return 0;
   return ((bytes[0] * 0x1000000 + (bytes[1] << 16) +
     (bytes[2] << 8) + bytes[3]) >>> 0) || 1;
@@ -54,7 +57,8 @@ export function siteSeedForWindow(win, snapshot, vector) {
     const ucid = win.docShell.browsingContext.originAttributes.userContextId;
     const cfg = JSON.parse(snapshot[`cloakfox.s.cloak_cfg_${ucid}`] || "null");
     return deriveSiteSeed(cfg?.["fingerprint:secret"],
-      win.document.cookieJarSettings.partitionKey, vector, cfg?.[vector]);
+      win.document.cookieJarSettings.partitionKey, vector, cfg?.[vector],
+      win.document.cookieJarSettings.cloakfoxPrivateSessionKey || "");
   } catch (_e) { return 0; }
 }
 
@@ -62,7 +66,7 @@ export function siteSeedForWindow(win, snapshot, vector) {
 export function actorSiteSeed(win, snapshot, vector, seedB64) {
   try {
     const bytes = siteSeedBytes(seedB64, win.document.cookieJarSettings.partitionKey,
-      vector, 1);
+      vector, 1, win.document.cookieJarSettings.cloakfoxPrivateSessionKey || "");
     return bytes ? btoa(String.fromCharCode(...bytes)) : "";
   } catch (_e) { return ""; }
 }

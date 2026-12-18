@@ -3,39 +3,143 @@ import assert from 'node:assert/strict';
 let serial = 0;
 async function harness() {
  const prefs = new Map([['cloakfox.ip_conflicts.enabled',true]]), calls=[];
- const replies = new Map(), windows=[];
+ const replies = new Map(), windows=[], held = new Map(), delayed = new Set();
+ const tabValues = new WeakMap();
+ const sessionStore = {
+  getCustomTabValue:(tab,key)=>tabValues.get(tab)?.[key] || '',
+  setCustomTabValue(tab,key,value){tabValues.set(tab,{...tabValues.get(tab),[key]:value});},
+  deleteCustomTabValue(tab,key){if(tabValues.has(tab))delete tabValues.get(tab)[key];},
+  getTabState:tab=>JSON.stringify(tab.state || {entries:[],index:0}),
+ };
  globalThis.Services = {
   prefs:{getStringPref:(k,d)=>prefs.get(k)??d,getBoolPref:(k,d)=>prefs.get(k)??d,getIntPref:(k,d)=>prefs.get(k)??d,getChildList:p=>[...prefs.keys()].filter(k=>k.startsWith(p)),getPrefType:k=>typeof prefs.get(k)==='boolean'?128:typeof prefs.get(k)==='number'?64:32,setStringPref:(k,v)=>prefs.set(k,v),setBoolPref:(k,v)=>prefs.set(k,v),savePrefFile(){}},
   obs:{notifyObservers(){},addObserver(){}},wm:{getEnumerator:()=>windows},
   io:{newURI:spec=>({spec})},uuid:{generateUUID:()=>({toString:()=>`token-${serial}`})},
   scriptSecurityManager:{createContentPrincipal:(uri,attrs)=>({uri,attrs}),getSystemPrincipal:()=>({system:true})}
  };
- globalThis.Ci={nsILoadInfo:{SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL:1},nsIContentPolicy:{TYPE_OTHER:2},nsIRequest:{LOAD_ANONYMOUS:1,LOAD_BYPASS_CACHE:2,INHIBIT_CACHING:4},nsIHttpChannel:{}};
+ globalThis.Ci={nsIWebNavigation:{LOAD_FLAGS_REPLACE_HISTORY:128},nsILoadInfo:{SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL:1},nsIContentPolicy:{TYPE_OTHER:2},nsIRequest:{LOAD_ANONYMOUS:1,LOAD_BYPASS_CACHE:2,INHIBIT_CACHING:4},nsIHttpChannel:{}};
  globalThis.Cr={NS_ERROR_NET_TIMEOUT:1,NS_ERROR_FILE_TOO_BIG:2};
  globalThis.Components={isSuccessCode:s=>s===0}; globalThis.Cu={reportError:e=>{throw e;}};
  globalThis.ChromeUtils={importESModule(path){
+  if(path.includes('IPPreflight'))return {initIPPreflight(){}};
+  if(path.includes('SessionStore'))return {SessionStore:sessionStore};
   if(path.includes('PrivateBrowsingUtils'))return {PrivateBrowsingUtils:{isWindowPrivate:w=>!!w.isPrivate}};
   if(path.includes('NetworkPolicy'))return {getContainerNetwork:()=>({mode:0})};
   if(path.includes('Timer'))return {setTimeout:()=>1,clearTimeout(){}};
   return {NetUtil:{readInputStreamToString:s=>s,newChannel(options){
    const channel={loadFlags:0,responseStatus:200,QueryInterface(){return this;},cancel(){},asyncOpen(listener){
     calls.push({options,channel}); const answer=replies.get(options.uri.spec);
-    queueMicrotask(()=>{if(answer instanceof Error||answer===undefined)listener.onStopRequest(channel,1);else {const body=JSON.stringify({ip:answer});listener.onDataAvailable(channel,body,0,body.length);listener.onStopRequest(channel,0);}});
+    const reply=()=>{if(answer instanceof Error||answer===undefined)listener.onStopRequest(channel,1);else {const body=JSON.stringify({ip:answer});listener.onDataAvailable(channel,body,0,body.length);listener.onStopRequest(channel,0);}};
+    if(delayed.has(options.uri.spec))held.set(options.uri.spec,reply);else queueMicrotask(reply);
    }};return channel;
   }}};
  }};
  const m=await import(`../../additions/browser/components/cloakfox/CloakfoxIPConflicts.sys.mjs?dual=${++serial}`);
  function addresses(v4='192.0.2.1',v6='2001:db8::1') {replies.clear();if(v4)replies.set('https://api.ipify.org?format=json',v4);if(v6)replies.set('https://api6.ipify.org?format=json',v6);}
- async function visit(id,url='https://example.com/path?secret=1',{privateBrowsingId=0}={}) {
-  const browser={isConnected:true,contentPrincipal:{originAttributes:{userContextId:id,privateBrowsingId}},currentURI:{spec:url},loadURI(uri){this.currentURI=uri;}};
-  const win={gBrowser:{addTabsProgressListener(l){this.listener=l;},getNotificationBox(){throw Error('unexpected notice');}},addEventListener(){}};
-  windows.push(win);m.initIPConflicts();
+ async function visit(id,url='https://example.com/path?secret=1',{privateBrowsingId=0,deferWarningNavigation=false}={}) {
+  const browser={isConnected:true,contentPrincipal:{originAttributes:{userContextId:id,privateBrowsingId}},currentURI:{spec:url},loads:[],loadURI(uri){this.loads.push(uri);if(!deferWarningNavigation)this.currentURI=uri;},getAttribute:key=>key==='usercontextid'?String(id):null};
+  const win=windows[0] || {gBrowser:{addTabsProgressListener(l){this.listener=l;},getNotificationBox(){throw Error('unexpected notice');},getTabForBrowser:b=>b.tab},addEventListener(){}};
+  browser.ownerGlobal=win;browser.tab={linkedBrowser:browser};
+  if(!windows.length)windows.push(win);m.initIPConflicts();
   // Each harness attaches its single test window on the first visit.
   win.gBrowser.listener.onLocationChange(browser,{isTopLevel:true},null,{scheme:'https',spec:url});
   await new Promise(r=>setImmediate(r));return browser;
  }
- return {m,prefs,calls,replies,addresses,visit,windows};
+ return {m,prefs,calls,replies,addresses,visit,windows,held,delayed,sessionStore};
 }
+test('a known IPv4 collision warns before a slow IPv6 lookup completes',async()=>{
+ const {m,addresses,visit,held,delayed}=await harness();addresses();
+ delayed.add('https://api6.ipify.org?format=json');
+ m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2);
+ assert.ok(browser.currentURI.spec.includes('ip-warning.html'),'IPv6 must not delay a confirmed IPv4 warning');
+ const token=browser.currentURI.spec.split('token=')[1];
+ assert.equal(m.getIPWarning(token).ipv4,'192.0.2.1');
+ assert.deepEqual(m.getIPWarning(token).pendingFamilies,['ipv6']);
+ held.get('https://api6.ipify.org?format=json')();await new Promise(r=>setImmediate(r));
+ assert.equal(m.getIPWarning(token).ipv6,'2001:db8::1');
+});
+test('two family completions cannot replace the token of a warning still opening',async()=>{
+ const {m,addresses,visit}=await harness();addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2,undefined,{deferWarningNavigation:true});
+ assert.equal(browser.loads.length,1,'only one warning navigation may be queued');
+ assert.ok(m.getIPWarning(browser.loads[0].spec.split('token=')[1]));
+});
+test('route cache refresh retains a warning destination and allows rechecking',async()=>{
+ const {m,addresses,visit}=await harness();addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2);const token=browser.currentURI.spec.split('token=')[1];
+ m.clearIPCheckCache();
+ assert.ok(m.getIPWarning(token),'changing proxy settings must not orphan the warning');
+ assert.equal(m.getIPWarning(token).needsRecheck,true);
+ assert.equal(m.getIPWarning(token).ipv4,null);
+ assert.equal((await m.resolveIPWarning(token,'recheck')).conflict,true);
+});
+test('another navigation joining a pending lookup immediately uses its measured family',async()=>{
+ const {m,addresses,visit,held,delayed}=await harness();addresses();
+ delayed.add('https://api6.ipify.org?format=json');m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ await visit(2);
+ const next=await visit(2,'https://example.com/next');
+ assert.ok(next.currentURI.spec.includes('ip-warning.html'));
+ held.get('https://api6.ipify.org?format=json')();await new Promise(r=>setImmediate(r));
+});
+test('a warning left open past its lifetime can still be rechecked in its original tab',async()=>{
+ const {m,addresses,visit}=await harness();addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2);const token=browser.currentURI.spec.split('token=')[1];
+ const now=Date.now;
+ try {Date.now=()=>now()+3600001;assert.equal(m.getIPWarning(token).needsRecheck,true);}
+ finally {Date.now=now;}
+ assert.equal((await m.resolveIPWarning(token,'recheck')).conflict,true);
+});
+test('a restored warning recovers its destination from its own tab and requires a new check',async()=>{
+ const {m,addresses,visit,sessionStore}=await harness();addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2);const token=browser.currentURI.spec.split('token=')[1];
+ // Simulate a restored warning whose old token is not in this process's map.
+ const saved=JSON.parse(sessionStore.getCustomTabValue(browser.tab,'cloakfox-ip-warning'));
+ assert.equal(saved.url,'https://example.com/path?secret=1');
+ saved.token='restored-token';
+ sessionStore.setCustomTabValue(browser.tab,'cloakfox-ip-warning',JSON.stringify(saved));
+ browser.currentURI.spec='chrome://browser/content/cloakfox/ip-warning.html?token=restored-token';
+ assert.equal(m.getIPWarning('restored-token'),null);
+ const restored=m.getIPWarning('restored-token',browser);
+ assert.equal(restored.id,2);assert.equal(restored.url,saved.url);assert.equal(restored.needsRecheck,true);assert.equal(restored.ip,null);
+ assert.equal((await m.resolveIPWarning('restored-token','recheck')).conflict,true);
+});
+test('old warning tabs recover only their immediately preceding website entry',async()=>{
+ const {m,addresses,visit}=await harness();addresses();
+ const browser=await visit(2);const token='old-warning';
+ const warningURL='chrome://browser/content/cloakfox/ip-warning.html?token='+token;
+ browser.currentURI.spec=warningURL;
+ browser.tab.state={index:2,entries:[{url:'https://example.com/original'},{url:warningURL}]};
+ const restored=m.getIPWarning(token,browser);
+ assert.equal(restored.url,'https://example.com/original');assert.equal(restored.needsRecheck,true);
+ assert.equal(restored.ip,null);
+ browser.currentURI.spec='chrome://browser/content/cloakfox/ip-warning.html?token=other';
+ assert.equal(m.getIPWarning('different',browser),null);
+});
+test('a warning token cannot recover onto another container or a private tab',async()=>{
+ const {m,addresses,visit,sessionStore}=await harness();addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2);const token=browser.currentURI.spec.split('token=')[1];
+ const foreign=await visit(3,'https://elsewhere.test/');
+ foreign.currentURI.spec=browser.currentURI.spec;
+ assert.equal(m.getIPWarning(token,foreign),null);
+ sessionStore.setCustomTabValue(foreign.tab,'cloakfox-ip-warning',JSON.stringify({token:'unknown',id:2,url:'https://example.com/'}));
+ foreign.currentURI.spec='chrome://browser/content/cloakfox/ip-warning.html?token=unknown';
+ assert.equal(m.getIPWarning('unknown',foreign),null);
+ foreign.ownerGlobal.isPrivate=true;
+ sessionStore.setCustomTabValue(foreign.tab,'cloakfox-ip-warning',JSON.stringify({token:'unknown',id:3,url:'https://example.com/'}));
+ assert.equal(m.getIPWarning('unknown',foreign),null);
+});
+test('undoing a closed warning tab recovers its saved destination in the same process',async()=>{
+ const {m,addresses,visit,sessionStore}=await harness();addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const original=await visit(2);const token=original.currentURI.spec.split('token=')[1];
+ const saved=sessionStore.getCustomTabValue(original.tab,'cloakfox-ip-warning');
+ original.isConnected=false;
+ const restored=await visit(2,'https://elsewhere.test/');
+ restored.currentURI.spec=original.currentURI.spec;
+ sessionStore.setCustomTabValue(restored.tab,'cloakfox-ip-warning',saved);
+ assert.equal(m.getIPWarning(token,restored).needsRecheck,true);
+ assert.equal(m.getIPWarning(token).url,'https://example.com/path?secret=1');
+});
 test('dual measurements preserve routing/privacy, cache and each address family',async()=>{
  const {m,calls,addresses}=await harness();addresses();
  const r=await m.checkContainerIP(2);assert.equal(r.ipv4,'192.0.2.1');assert.equal(r.ipv6,'2001:db8::1');assert.equal(r.ip,r.ipv4);assert.deepEqual(r.errors,{ipv4:null,ipv6:null});
@@ -60,7 +164,8 @@ test('IPv6-only hostname warning retains unknown family on recheck and records b
  let warning=m.getIPWarning(token);assert.equal(warning.ipv4,'192.0.2.1');assert.equal(warning.ipv6,'2001:db8::1');assert.deepEqual(warning.matches,[{ip:'2001:db8::1',family:'ipv6',conflicts:[9]}]);
  addresses('192.0.2.7',null);const unknown=await m.resolveIPWarning(token,'recheck');assert.ok(unknown.error);assert.equal(unknown.continued,undefined);warning=m.getIPWarning(token);assert.equal(warning.ipv4,'192.0.2.7');assert.equal(warning.ipv6,null);
  addresses('192.0.2.7','2001:db8::7');assert.deepEqual(await m.resolveIPWarning(token,'recheck'),{continued:true});
- assert.equal(browser.currentURI.spec,'https://example.com/path?secret=1');assert.deepEqual(m.ipHistory().filter(r=>r.ucid===2).map(r=>r.ip).sort(),['192.0.2.7','2001:db8::7']);assert.ok(m.ipHistory().every(r=>r.urls.every(u=>!u.includes('?'))));
+ // The non-conflicting IPv4 visit was observed before IPv6 proved a collision.
+ assert.equal(browser.currentURI.spec,'https://example.com/path?secret=1');assert.deepEqual(m.ipHistory().filter(r=>r.ucid===2).map(r=>r.ip).sort(),['192.0.2.1','192.0.2.7','2001:db8::7']);assert.ok(m.ipHistory().every(r=>r.urls.every(u=>!u.includes('?'))));
 });
 test('IP action exempts only matching addresses, and cross-host observations never warn',async()=>{
  const {m,addresses,visit}=await harness();addresses();m.recordIPAccess('2001:db8::1',9,'https://example.com/');
@@ -126,9 +231,10 @@ test('pending requests coalesce and completed cache is discarded on route change
 test('allow matching IPs rejects unknown results without silently continuing',async()=>{
  const {m,addresses,visit}=await harness();addresses();m.recordIPAccess('2001:db8::1',9,'https://example.com/');
  const browser=await visit(2);const token=browser.currentURI.spec.split('token=')[1];addresses('192.0.2.9',null);
+ const before=m.ipHistory().filter(r=>r.ucid===2);
  assert.ok((await m.resolveIPWarning(token,'recheck')).error);
  await assert.rejects(m.resolveIPWarning(token,'ip'),/Recheck|Continue once/);
- assert.ok(browser.currentURI.spec.includes('ip-warning.html'));assert.deepEqual(m.ipExceptions(),[]);assert.equal(m.ipHistory().filter(r=>r.ucid===2).length,0);
+ assert.ok(browser.currentURI.spec.includes('ip-warning.html'));assert.deepEqual(m.ipExceptions(),[]);assert.deepEqual(m.ipHistory().filter(r=>r.ucid===2),before);
 });
 test('explicit unknown family fields cannot resurrect a stale legacy alias',async()=>{
  const {m}=await harness();const others=[{ucid:2,ip:'2001:db8::1',expires:200}];
@@ -202,4 +308,18 @@ test('saved history is retained but never compared across lookup modes',async()=
  m.setIPCheckRoute('background');
  assert.deepEqual(m.conflictForIP(3,'192.0.2.1','https://example.com/'),[2]);
  assert.equal(m.ipHistory().length,2);
+});
+
+test('Stop on an in-tab warning clears the destination without a retry or exception',async()=>{
+ const {m,addresses,visit,sessionStore}=await harness();
+ addresses();m.recordIPAccess('192.0.2.1',9,'https://example.com/');
+ const browser=await visit(2),token=browser.currentURI.spec.split('token=')[1];
+ const before=m.ipHistory();
+ assert.deepEqual(await m.resolveIPWarning(token,'stop'),{cancelled:true});
+ assert.equal(browser.currentURI.spec,'about:blank');
+ assert.equal(sessionStore.getCustomTabValue(browser.tab,'cloakfox-ip-warning'),'');
+ assert.equal(m.getIPWarning(token),null);
+ assert.deepEqual(m.ipHistory(),before);
+ assert.equal(m.hasTemporaryIPAllowance(2),false);
+ await assert.rejects(m.resolveIPWarning(token,'once'),/expired/);
 });

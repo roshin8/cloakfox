@@ -1,0 +1,426 @@
+diff --git a/dom/base/CloakfoxScreenPresentation.cpp b/dom/base/CloakfoxScreenPresentation.cpp
+--- a/dom/base/CloakfoxScreenPresentation.cpp
++++ b/dom/base/CloakfoxScreenPresentation.cpp
+@@ -4,12 +4,13 @@
+ #include "CloakfoxScreenPresentation.h"
+ 
+ #include <cmath>
+ #include <limits>
+ 
+ #include "MaskConfig.hpp"
++#include "CloakfoxSiteSeed.hpp"
+ #include "NavigatorManager.h"
+ #include "mozilla/BasePrincipal.h"
+ #include "mozilla/Preferences.h"
+ #include "mozilla/StaticPrefs_cloakfox.h"
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/Document.h"
+@@ -128,12 +129,31 @@
+   return Some(static_cast<int32_t>(value));
+ }
+ static int32_t Positive(const Json& aCfg, const char* aKey, int32_t aDefault) {
+   auto value = Integer(aCfg, aKey);
+   return value && *value > 0 ? *value : aDefault;
+ }
++CSSIntSize CloakfoxScreenPresentation::LetterboxedSize(
++    BrowsingContext* aContext, bool aAvailable) {
++  // Use the owning context even for subframes and owner 0. Layout need not
++  // have a JS caller. Keep invalid or missing profiles on the protected size.
++  const auto snapshot = CloakfoxSiteSeed::ExactSnapshot(
++      aContext->OriginAttributesRef().mUserContextId);
++  const auto& cfg = snapshot->Config();
++  int32_t width = Positive(cfg, "screen.width", 0);
++  int32_t height = Positive(cfg, "screen.height", 0);
++  if (!width || !height || width > 32768 || height > 32768) {
++    return aContext->TopInnerSizeSpoofedForRFP();
++  }
++  if (aAvailable) {
++    width = std::min(width, Positive(cfg, "screen.availWidth", width));
++    height = std::min(height, Positive(cfg, "screen.availHeight", height));
++  }
++  return {width, height};
++}
++
+ Maybe<CloakfoxScreenPresentation> CloakfoxScreenPresentation::Read(
+     nsPIDOMWindowInner* aWindow, uint32_t aScreenIndex) {
+   if (!aWindow || !aWindow->IsFullyActive() ||
+       !CloakfoxScreenAccess::IsEligible(aWindow))
+     return Nothing();
+   auto* win = nsGlobalWindowInner::Cast(aWindow);
+@@ -142,17 +162,17 @@
+   result.mScreenIndex = aScreenIndex;
+   if (aScreenIndex >= result.mScreenCount) return Nothing();
+   const auto cfg = Overlay(aWindow);
+   result.mDepth = Positive(cfg, "screen.colorDepth",
+                            Positive(cfg, "screen.pixelDepth", 24));
+   if (nsGlobalWindowInner::UseCloakfoxLetterboxing(aWindow->GetExtantDoc())) {
+-    CSSIntSize size =
+-        aWindow->GetBrowsingContext()->TopInnerSizeSpoofedForRFP();
+-    if (size.width > 0 && size.height > 0)
+-      result.mRect = {0, 0, size.width, size.height};
+-    result.mAvailRect = result.mRect;
++    auto* context = aWindow->GetBrowsingContext();
++    const auto size = LetterboxedSize(context);
++    const auto available = LetterboxedSize(context, true);
++    result.mRect = {0, 0, size.width, size.height};
++    result.mAvailRect = {0, 0, available.width, available.height};
+     if (auto* pc = aWindow->GetExtantDoc()->GetPresContext())
+       result.mDevicePixelRatio =
+           nsRFPService::GetDevicePixelRatioAtZoom(pc->GetFullZoom());
+     result.mOrientation = nsRFPService::ViewportSizeToOrientationType(
+         result.mRect.Width(), result.mRect.Height());
+     result.mAngle = nsRFPService::ViewportSizeToAngle(
+diff --git a/dom/base/CloakfoxScreenPresentation.h b/dom/base/CloakfoxScreenPresentation.h
+--- a/dom/base/CloakfoxScreenPresentation.h
++++ b/dom/base/CloakfoxScreenPresentation.h
+@@ -6,13 +6,18 @@
+ #include "Units.h"
+ #include "mozilla/Maybe.h"
+ #include "mozilla/dom/ScreenOrientationBinding.h"
+ #include "nsString.h"
+ class nsPIDOMWindowInner;
+ namespace mozilla::dom {
++class BrowsingContext;
+ struct CloakfoxScreenPresentation {
++  // The simulated monitor belongs to the container. Only the content area
++  // changes when the browser window is resized.
++  static CSSIntSize LetterboxedSize(BrowsingContext* aContext,
++                                    bool aAvailable = false);
+   CSSIntRect mRect{0, 0, 1920, 1080};
+   CSSIntRect mAvailRect{0, 0, 1920, 1080};
+   int32_t mDepth = 24;
+   double mDevicePixelRatio = 1.0;
+   OrientationType mOrientation = OrientationType::Landscape_primary;
+   uint16_t mAngle = 0;
+diff --git a/dom/base/ScreenOrientation.cpp b/dom/base/ScreenOrientation.cpp
+--- a/dom/base/ScreenOrientation.cpp
++++ b/dom/base/ScreenOrientation.cpp
+@@ -738,13 +738,15 @@
+     Document* doc = GetResponsibleDocument();
+     BrowsingContext* bc = doc ? doc->GetBrowsingContext() : nullptr;
+     if (!bc) {
+       return nsRFPService::GetDefaultOrientationType();
+     }
+     if (bc->GetOrientationLock() == hal::ScreenOrientation::None) {
+-      CSSIntSize size = bc->TopInnerSizeSpoofedForRFP();
++      const auto size = nsGlobalWindowInner::UseCloakfoxLetterboxing(doc)
++                            ? CloakfoxScreenPresentation::LetterboxedSize(bc)
++                            : bc->TopInnerSizeSpoofedForRFP();
+       return nsRFPService::ViewportSizeToOrientationType(size.width,
+                                                          size.height);
+     }
+   }
+   return mType;
+ }
+@@ -760,13 +762,15 @@
+     Document* doc = GetResponsibleDocument();
+     BrowsingContext* bc = doc ? doc->GetBrowsingContext() : nullptr;
+     if (!bc) {
+       return 0;
+     }
+     if (bc->GetOrientationLock() == hal::ScreenOrientation::None) {
+-      CSSIntSize size = bc->TopInnerSizeSpoofedForRFP();
++      const auto size = nsGlobalWindowInner::UseCloakfoxLetterboxing(doc)
++                            ? CloakfoxScreenPresentation::LetterboxedSize(bc)
++                            : bc->TopInnerSizeSpoofedForRFP();
+       return nsRFPService::ViewportSizeToAngle(size.width, size.height);
+     }
+   }
+   return mAngle;
+ }
+ 
+diff --git a/dom/base/nsScreen.cpp b/dom/base/nsScreen.cpp
+--- a/dom/base/nsScreen.cpp
++++ b/dom/base/nsScreen.cpp
+@@ -116,13 +116,15 @@
+   if (GetOuter() && nsGlobalWindowOuter::Cast(GetOuter())->IsChromeWindow()) {
+     nsDeviceContext* context = GetDeviceContext();
+     return context ? CSSIntRect::FromAppUnitsRounded(context->GetRect())
+                    : CSSIntRect{};
+   }
+   if (nsGlobalWindowInner::UseCloakfoxLetterboxing(GetDocumentIfCurrent())) {
+-    return GetTopWindowInnerRectForRFP();
++    const auto size = CloakfoxScreenPresentation::LetterboxedSize(
++        GetDocumentIfCurrent()->GetBrowsingContext());
++    return {0, 0, size.width, size.height};
+   }
+   // Check for per-context screen dimensions first
+   if (nsPIDOMWindowOuter* outer = GetOuter()) {
+     if (nsPIDOMWindowInner* inner = outer->GetCurrentInnerWindow()) {
+       nsGlobalWindowInner* win = nsGlobalWindowInner::Cast(inner);
+       if (win) {
+@@ -177,13 +179,15 @@
+   if (GetOuter() && nsGlobalWindowOuter::Cast(GetOuter())->IsChromeWindow()) {
+     nsDeviceContext* context = GetDeviceContext();
+     return context ? CSSIntRect::FromAppUnitsRounded(context->GetClientRect())
+                    : CSSIntRect{};
+   }
+   if (nsGlobalWindowInner::UseCloakfoxLetterboxing(GetDocumentIfCurrent())) {
+-    return GetTopWindowInnerRectForRFP();
++    const auto size = CloakfoxScreenPresentation::LetterboxedSize(
++        GetDocumentIfCurrent()->GetBrowsingContext(), true);
++    return {0, 0, size.width, size.height};
+   }
+   // Check for per-context screen avail dimensions first
+   if (nsPIDOMWindowOuter* outer = GetOuter()) {
+     if (nsPIDOMWindowInner* inner = outer->GetCurrentInnerWindow()) {
+       nsGlobalWindowInner* win = nsGlobalWindowInner::Cast(inner);
+       if (win) {
+diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
+--- a/layout/base/nsPresContext.cpp
++++ b/layout/base/nsPresContext.cpp
+@@ -700,14 +700,23 @@
+         prefName.EqualsLiteral("cloakfox.experimental.canvas_pipeline")) {
+       FlushFontCache();
+       // Existing text runs already contain shaped advances. A rare identity
+       // change must discard those too, not merely change future word-cache keys.
+       RebuildAllStyleData(nsChangeHint_ReconstructFrame, RestyleHint::RecascadeSubtree());
+     }
+-    if (prefName.EqualsLiteral("cloakfox.font_identity_epoch") ||
+-        prefName.EqualsLiteral("cloakfox.experimental.canvas_pipeline"))
++    if (prefName.EqualsLiteral("cloakfox.font_identity_epoch")) {
++      // An updated container display can change device-width/height even
++      // when the page still fits the same letterbox and no resize fires.
++      if (nsGlobalWindowInner::UseCloakfoxLetterboxing(mDocument)) {
++        MediaFeatureValuesChanged(
++            {MediaFeatureChangeReason::SystemMetricsChange},
++            MediaFeatureChangePropagation::JustThisDocument);
++      }
++      return;
++    }
++    if (prefName.EqualsLiteral("cloakfox.experimental.canvas_pipeline"))
+       return;
+   }
+   if (prefName.EqualsLiteral("cloakfox.enabled") ||
+       prefName.EqualsLiteral("privacy.resistFingerprinting.letterboxing")) {
+     // Refresh protected geometry and cached iframe CSS even when the viewport
+     // already fits a bucket and toggling protection causes no resize.
+diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
+--- a/layout/style/nsMediaFeatures.cpp
++++ b/layout/style/nsMediaFeatures.cpp
+@@ -18,12 +18,13 @@
+ #include "mozilla/StyleSheet.h"
+ #include "mozilla/StyleSheetInlines.h"
+ #include "mozilla/dom/BrowsingContextBinding.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/DocumentInlines.h"
+ #include "mozilla/dom/ScreenBinding.h"
++#include "mozilla/dom/CloakfoxScreenPresentation.h"
+ #include "mozilla/gfx/gfxVars.h"
+ #include "nsCSSProps.h"
+ #include "nsCSSValue.h"
+ #include "nsContentUtils.h"
+ #include "nsDeviceContext.h"
+ #include "nsGlobalWindowOuter.h"
+@@ -96,14 +97,14 @@
+ static nsSize GetDeviceSize(const Document& aDocument) {
+   if (aDocument.IsInChromeDocShell()) {
+     nsPresContext* pc = aDocument.GetPresContext();
+     return pc ? pc->DeviceContext()->GetRect().Size() : nsSize{};
+   }
+   if (nsGlobalWindowInner::UseCloakfoxLetterboxing(&aDocument)) {
+-    return CSSPixel::ToAppUnits(
+-        aDocument.GetBrowsingContext()->TopInnerSizeSpoofedForRFP());
++    return CSSPixel::ToAppUnits(dom::CloakfoxScreenPresentation::LetterboxedSize(
++        aDocument.GetBrowsingContext()));
+   }
+   if (aDocument.ShouldResistFingerprinting(RFPTarget::CSSDeviceSize)) {
+     return GetSize(aDocument);
+   }
+ 
+   if (auto cfg = CloakfoxMediaConfig(&aDocument)) {
+diff --git a/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs b/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
+--- a/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
++++ b/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
+@@ -8,12 +8,15 @@
+ const kPrefResistFingerprinting = "privacy.resistFingerprinting";
+ const kPrefSpoofEnglish = "privacy.spoof_english";
+ const kTopicHttpOnModifyRequest = "http-on-modify-request";
+ 
+ const kPrefLetterboxing = "privacy.resistFingerprinting.letterboxing";
+ const kPrefCloakfoxEnabled = "cloakfox.enabled";
++// Preference observers match complete dot-separated branches.
++const kConfigBranch = "cloakfox.s.";
++const kDisplayConfigPrefix = kConfigBranch + "cloak_cfg_";
+ const kPrefLetterboxingDimensions =
+   "privacy.resistFingerprinting.letterboxing.dimensions";
+ const kPrefLetterboxingTesting =
+   "privacy.resistFingerprinting.letterboxing.testing";
+ 
+ const kTopicDOMWindowOpened = "domwindowopened";
+@@ -80,12 +83,17 @@
+   uninit() {
+     if (!this._initialized) {
+       return;
+     }
+     this._initialized = false;
+ 
++    if (this._letterboxingPrefObserversAdded) {
++      Services.prefs.removeObserver(kConfigBranch, this);
++      Services.ww.unregisterNotification(this);
++      this._letterboxingPrefObserversAdded = false;
++    }
+     // Remove unconditional observers
+     Services.prefs.removeObserver(kPrefResistFingerprinting, this);
+     Services.prefs.removeObserver(kPrefLetterboxing, this);
+     Services.prefs.removeObserver(kPrefCloakfoxEnabled, this);
+     // Remove the RFP observers, swallowing exceptions if they weren't present
+     this._removeLanguagePrefObservers();
+@@ -125,12 +133,27 @@
+       default:
+         break;
+     }
+   }
+ 
+   _handlePrefChanged(data) {
++    if (data.startsWith(kDisplayConfigPrefix)) {
++      const id = data.slice(kDisplayConfigPrefix.length);
++      for (const win of Services.wm.getEnumerator("navigator:browser")) {
++        for (const tab of win.gBrowser?.tabs ?? []) {
++          const browser = tab.linkedBrowser;
++          if (
++            browser?.isConnected &&
++            (browser.getAttribute("usercontextid") || "0") === id
++          ) {
++            this._roundOrResetContentSize(browser);
++          }
++        }
++      }
++      return;
++    }
+     switch (data) {
+       case kPrefResistFingerprinting:
+         this._handleResistFingerprintingChanged();
+         break;
+       case kPrefSpoofEnglish:
+         this._handleSpoofEnglishChanged();
+@@ -299,19 +322,21 @@
+     if (
+       Services.prefs.getBoolPref(kPrefLetterboxing, false) &&
+       Services.prefs.getBoolPref(kPrefCloakfoxEnabled, true)
+     ) {
+       if (!this._letterboxingPrefObserversAdded) {
+         Services.ww.registerNotification(this);
++        Services.prefs.addObserver(kConfigBranch, this);
+         this._letterboxingPrefObserversAdded = true;
+       }
+       this._attachAllWindows();
+     } else {
+       this._detachAllWindows();
+       if (this._letterboxingPrefObserversAdded) {
+         Services.ww.unregisterNotification(this);
++        Services.prefs.removeObserver(kConfigBranch, this);
+         this._letterboxingPrefObserversAdded = false;
+       }
+     }
+   }
+ 
+   // The function to parse the dimension set from the pref value. The pref value
+@@ -405,12 +430,37 @@
+       stepping = aIsWidth ? 200 : 100;
+     } else {
+       stepping = 200;
+     }
+ 
+     return aDimension - (aDimension % stepping);
++  }
++
++  // The screen is a monitor, not the content rectangle. A smaller saved
++  // window or available work area also limits the space a page can occupy.
++  _displayBounds(browser) {
++    const id = browser.getAttribute("usercontextid") || "0";
++    let config;
++    try {
++      config = JSON.parse(
++        Services.prefs.getStringPref(kDisplayConfigPrefix + id, "null")
++      );
++    } catch {
++      return null;
++    }
++    const valid = n => Number.isInteger(n) && n > 0 && n <= 32768;
++    if (!valid(config?.["screen.width"]) || !valid(config["screen.height"])) {
++      return null;
++    }
++    const limit = axis => Math.min(...[
++      config["screen." + axis.toLowerCase()],
++      config["screen.avail" + axis],
++      config["window.outer" + axis],
++      config["window.inner" + axis],
++    ].filter(valid));
++    return { width: limit("Width"), height: limit("Height") };
+   }
+ 
+   /**
+    * The function will round the given browser size
+    */
+   async _roundContentSize(aBrowser, isNewTab = false) {
+@@ -444,13 +494,13 @@
+       // race condition: tab already be closed, bail out
+       return;
+     }
+ 
+     let lastRoundedSize;
+ 
+-    const roundDimensions = (aWidth, aHeight) => {
++    const roundDimensions = (aWidth, aHeight, bounds = null) => {
+       const r = (width, height) => {
+         lastRoundedSize = { width, height };
+         log(
+           `${logPrefix} roundDimensions(${aWidth}, ${aHeight}) = ${width} x ${height}`
+         );
+         return {
+@@ -461,13 +511,20 @@
+ 
+       log(`${logPrefix} roundDimensions(${aWidth}, ${aHeight})`);
+ 
+       // If the set is empty, we will round the content with the default
+       // stepping size.
+       if (!this._letterboxingDimensions.length) {
+-        return r(this.steppedSize(aWidth, true), this.steppedSize(aHeight));
++        return r(
++          bounds && bounds.width <= aWidth ? bounds.width : this.steppedSize(aWidth, true),
++          bounds && bounds.height <= aHeight ? bounds.height : this.steppedSize(aHeight)
++        );
++      }
++      if (bounds) {
++        aWidth = Math.min(aWidth, bounds.width);
++        aHeight = Math.min(aHeight, bounds.height);
+       }
+ 
+       let matchingArea = aWidth * aHeight;
+       let minWaste = Number.MAX_SAFE_INTEGER;
+       let targetDimensions;
+ 
+@@ -531,22 +588,23 @@
+ 
+     styleChanges.queueIfNeeded(
+       this.getLetterboxingDefaultRule(aBrowser.ownerDocument),
+       roundedDefault
+     );
+ 
++    // Keep the shared document rule independent of the selected container.
++    // Each tab gets its own bounds, including any find bar or docked tools.
++    const bounds = this._displayBounds(aBrowser);
++    const width =
++      !isNewTab && parentWidth ? Math.min(containerWidth, parentWidth) : containerWidth;
++    const height =
++      !isNewTab && parentHeight ? Math.min(containerHeight, parentHeight) : containerHeight;
+     const roundedInline =
+-      !isNewTab && // new tabs cannot have extra UI components
+-      (containerHeight > parentHeight || containerWidth > parentWidth)
+-        ? // optional UI components such as the notification box, the find bar
+-          // or devtools are constraining this browser's size: recompute custom
+-          roundDimensions(parentWidth, parentHeight)
+-        : {
+-            "--letterboxing-width": "",
+-            "--letterboxing-height": "",
+-          }; // otherwise we can keep the default (rounded) size
++      bounds || width < containerWidth || height < containerHeight
++        ? roundDimensions(width, height, bounds)
++        : { "--letterboxing-width": "", "--letterboxing-height": "" };
+     styleChanges.queueIfNeeded(browserParent, roundedInline);
+ 
+     if (lastRoundedSize) {
+       // Check whether the letterboxing margin is less than the border radius,
+       // and if so flatten the borders.
+       let borderRadius = parseInt(

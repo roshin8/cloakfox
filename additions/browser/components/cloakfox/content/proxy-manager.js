@@ -22,6 +22,9 @@
   username.placeholder='Optional username';
   username.autocomplete='off';password.autocomplete='new-password';
   const clear=field('Remove saved credentials','input','checkbox');
+  for (const [key, control] of Object.entries({saved, name, url, username, password, clear})) {
+    control.id='cfx-saved-proxy-'+key;
+  }
   const actions=element('div');actions.className='button-row';root.append(actions);
   function button(label,handler) {const b=element('button',label);b.type='button';b.addEventListener('click',handler);actions.append(b);return b;}
   const status=element('p');status.setAttribute('role','status');root.append(status);

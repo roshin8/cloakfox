@@ -275,6 +275,8 @@ function ensureContainerSeeds(ucid) {
         if (!("mediaDevices:enabled" in parsed)) {
           parsed["mediaDevices:enabled"] = true;
         }
+        // Refresh the old automatic default before applyOverrides restores explicit choices.
+        parsed["document:lastModified:hidden"] = false;
         writeHttpProfilePrefs(ucid, parsed["navigator.userAgent"] || "");
         const migrated = JSON.stringify(withSessionTiming(applyOverrides(ucid, migratePersonaVersion(parsed)), ucid));
         if (migrated !== current) {

@@ -190,6 +190,7 @@ jobs:
           python3 -m unittest discover -s tests/release -p 'test_*.py'
           test -f firefox-src/netwerk/protocol/http/nsHttpConnectionInfo.cpp
           python3 -m unittest discover -s tests/network -p 'test_native_network_snapshot.py'
+          python3 -m unittest discover -s tests/fingerprint -p 'test_audio_partial_reads.py' -v
 
       - name: Build
         env:

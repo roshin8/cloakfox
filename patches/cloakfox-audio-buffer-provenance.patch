@@ -1,0 +1,82 @@
+--- a/dom/media/webaudio/AudioBuffer.h
++++ b/dom/media/webaudio/AudioBuffer.h
+@@ -108,7 +108,8 @@
+   ~AudioBuffer();
+ 
+   void SetSharedChannels(
+-      already_AddRefed<ThreadSharedFloatArrayBufferList> aBuffer);
++      already_AddRefed<ThreadSharedFloatArrayBufferList> aBuffer,
++      bool aAlreadyExposed = false);
+ 
+   bool RestoreJSChannelData(JSContext* aJSContext);
+ 
+@@ -124,6 +125,9 @@
+   // member keeps the buffer length regardless of whether the buffer is
+   // provided by mJSChannels or mSharedChannels.
+   AudioChunk mSharedChannels;
++  // Acquisition can move the already-protected, script-visible view back into
++  // shared storage. Preserve that view rather than transforming it again.
++  bool mSharedChannelsAlreadyExposed = false;
+ 
+   nsWeakPtr mOwnerWindow;
+   float mSampleRate;
+--- a/dom/media/webaudio/AudioBuffer.cpp
++++ b/dom/media/webaudio/AudioBuffer.cpp
+@@ -206,7 +206,8 @@
+ void AudioBuffer::ClearJSChannels() { mJSChannels.Clear(); }
+ 
+ void AudioBuffer::SetSharedChannels(
+-    already_AddRefed<ThreadSharedFloatArrayBufferList> aBuffer) {
++    already_AddRefed<ThreadSharedFloatArrayBufferList> aBuffer,
++    bool aAlreadyExposed) {
+   RefPtr<ThreadSharedFloatArrayBufferList> buffer = aBuffer;
+   uint32_t channelCount = buffer->GetChannels();
+   mSharedChannels.mChannelData.SetLength(channelCount);
+@@ -215,6 +216,7 @@
+   }
+   mSharedChannels.mBuffer = std::move(buffer);
+   mSharedChannels.mBufferFormat = AUDIO_FORMAT_FLOAT32;
++  mSharedChannelsAlreadyExposed = aAlreadyExposed;
+ }
+ 
+ /* static */
+@@ -306,8 +308,9 @@
+       CopyChannelDataToFloat(mSharedChannels, i, 0, jsData, Length());
+     }
+ 
+-    // Apply audio fingerprint transformation if a seed is set for this context
+-    {
++    // Fresh engine samples need protection; acquired JS samples already expose
++    // the protected view (including subsequent script edits).
++    if (!mSharedChannelsAlreadyExposed) {
+       uint32_t userContextId = 0;
+       nsPIDOMWindowInner* global = GetParentObject();
+       if (global) {
+@@ -331,6 +334,7 @@
+   }
+ 
+   mSharedChannels.SetNull(Length());
++  mSharedChannelsAlreadyExposed = false;
+ 
+   return true;
+ }
+@@ -380,8 +384,8 @@
+                              aData.Elements(), calculateCount(aData.Length()));
+       // Apply audio fingerprint transformation to raw copied data.
+       // Path 1 (mJSChannels) already has transformed data from
+-      // RestoreJSChannelData, so only transform here in Path 2.
+-      {
++      // RestoreJSChannelData. Acquired shared storage also contains that view.
++      if (!mSharedChannelsAlreadyExposed) {
+         uint32_t userContextId = 0;
+         nsPIDOMWindowInner* global = GetParentObject();
+         if (global) {
+@@ -525,7 +529,7 @@
+         StealJSArrayDataIntoSharedChannels(aJSContext);
+ 
+     if (buffer) {
+-      SetSharedChannels(buffer.forget());
++      SetSharedChannels(buffer.forget(), true);
+     }
+   }
+ 

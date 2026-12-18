@@ -1,4 +1,5 @@
 """Exercise restored native preset controls using a disposable browser profile."""
+from selenium.common.exceptions import NoAlertPresentException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import Select, WebDriverWait
 from screen_management_fixture import ScreenManagementFixture
@@ -13,6 +14,15 @@ def main():
         def reveal(section):
             d.execute_script('location.hash=arguments[0]',section)
             WebDriverWait(d,5).until(lambda d:d.find_element(By.ID,section).is_displayed())
+        def allow_test_conflict():
+            # Mixing the test's Windows browser and Apple GPU can trigger the
+            # consistency warning depending on the initial generated identity.
+            try:
+                alert = d.switch_to.alert
+            except NoAlertPresentException:
+                return
+            assert alert.text.startswith("This change introduces persona conflicts:")
+            alert.accept()
         def choose(control, value, section='sec-identity'):
             reveal(section)
             el=d.find_element(By.ID,control)
@@ -21,6 +31,7 @@ def main():
                 Select(el).select_by_visible_text(value)
             else:
                 Select(el).select_by_value(value)
+            allow_test_conflict()
         def cfg():
             return f.chrome('return JSON.parse(Services.prefs.getStringPref("cloakfox.s.cloak_cfg_0"))')
         load()
@@ -35,7 +46,7 @@ def main():
         choose('cfx-browser-preset','win10-chrome-122')
         family('chrome');reveal('sec-screen-management')
         assert d.find_element(By.ID,'sec-screen-management').is_displayed()
-        assert d.execute_script("return document.querySelector('.settings-sidebar nav [data-category=identity]').getAttribute('aria-current')")=='page'
+        assert d.execute_script("return document.querySelector('.settings-sidebar nav [data-category=display]').getAttribute('aria-current')")=='page'
         count=d.find_element(By.ID,'cfx-screen-count')
         Select(count).select_by_value('2')
         choose('cfx-browser-preset','win10-firefox-123')
@@ -58,6 +69,7 @@ def main():
         choose('cfx-screen-preset','desktop-1920x1080','sec-display')
         state=cfg()
         assert state['screen.width']==1920 and state['screen.height']==1080
+        assert d.find_element(By.CSS_SELECTOR,'select[data-key="screen.width"] option[value="auto"]').get_property('text')=='Default (from identity)'
         assert state['window.innerWidth']<=state['window.outerWidth']<=state['screen.availWidth']
         choose('cfx-gpu-preset','apple-m2','sec-graphics')
         state=cfg();assert state['webGl:vendor']=='Apple Inc.' and state['webGl:renderer']=='Apple M2'
@@ -77,6 +89,7 @@ def main():
         Select(platform).select_by_value('custom')
         field=d.find_element(By.CSS_SELECTOR,'#grp-navigator .row-input')
         d.execute_script('arguments[0].select()',field);field.send_keys('CustomPlatform\ue004')
+        allow_test_conflict()
         assert cfg()['navigator.platform']=='CustomPlatform'
         assert Select(d.find_element(By.ID,'cfx-browser-preset')).first_selected_option.get_attribute('value')=='custom'
         choose('cfx-browser-preset','auto')
@@ -86,6 +99,7 @@ def main():
         choose('cfx-persona-filter','Windows','cfx-persona-panel')
         d.execute_script('document.getElementById("cfx-generate-new").scrollIntoView({block:"center"})')
         d.find_element(By.ID,'cfx-generate-new').click()
+        allow_test_conflict()
         assert 'Windows' in cfg()['navigator.userAgent']
         assert cfg()['navigator.hardwareConcurrency']==16
         d=f.restart();load()

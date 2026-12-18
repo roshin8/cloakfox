@@ -14,11 +14,48 @@ const PROFILE_BINDING = "cloakfox-profile.ini";
 const ADDON_ID = "cloakfox-shield@cloakfox";
 const ADDON_PATH = "/builtin-addons/cloakfox-shield/";
 const FIREFOX_ADDON_PATH = "/builtin-addons/firefox-panel/";
-// Keep the filesystem name distinct even when Finder displays “Firefox”.
-// Dragging a revealed appearance copy into Applications must not collide with
-// Mozilla's Firefox.app.
-const APPEARANCE_APP = "Stealthfox.app";
-let preparing;
+// App copies always remain in the owning profile's private cache.
+let preparing, preparingName;
+
+export function resolveAppearanceName({mode, customName, profileName}) {
+  const name = (mode === "firefox" ? "Firefox" : mode === "custom" ? customName : profileName).trim().normalize("NFC");
+  if (!name || Array.from(name).length > 64 || new TextEncoder().encode(name).length > 251 ||
+      name.startsWith(".") || /[\x00-\x1f\x7f/\\:]/.test(name)) {
+    throw new Error("Use a shorter desktop name (up to 64 characters) without /, \\, : or control characters.");
+  }
+  return name;
+}
+
+export async function getAppearanceNaming() {
+  let profileName;
+  try {
+    const { SelectableProfileService } = ChromeUtils.importESModule(
+      "resource:///modules/profiles/SelectableProfileService.sys.mjs");
+    await SelectableProfileService.init();
+    profileName = SelectableProfileService.currentProfile?.name;
+  } catch (_) { /* Legacy or unnamed profile; resolve by its actual directory. */ }
+  if (!profileName) {
+    try {
+      profileName = Cc["@mozilla.org/toolkit/profile-service;1"]
+        .getService(Ci.nsIToolkitProfileService)
+        .getProfileByDir(file(PathUtils.profileDir)).name;
+    } catch (_) { profileName = PathUtils.filename(PathUtils.profileDir); }
+  }
+  const characters = Array.from(profileName.replace(/[\x00-\x1f\x7f/\\:]/g, " ").trim()
+    .replace(/^\.+/, "").normalize("NFC")).slice(0, 64);
+  while (new TextEncoder().encode(characters.join("")).length > 251) characters.pop();
+  profileName = characters.join("").trim() || "Profile";
+  const selected = Services.prefs.getStringPref("cloakfox.appearance.name_mode", "profile");
+  return {
+    mode: ["profile", "firefox", "custom"].includes(selected) ? selected : "profile",
+    customName: Services.prefs.getStringPref("cloakfox.appearance.custom_name", ""),
+    profileName,
+  };
+}
+
+export async function getAppearanceName() {
+  return resolveAppearanceName(await getAppearanceNaming());
+}
 
 function assertPrivateAppearancePath(path) {
   if (!PathUtils.isAbsolute(path) || path.split("/").some(part =>
@@ -79,7 +116,8 @@ export async function getAppearance() {
   if (metadata && (![1, SCHEMA].includes(metadata.schema) || !PathUtils.isAbsolute(metadata.sourceApp))) {
     throw new Error("This appearance copy has invalid source information.");
   }
-  return {supported: true, active: !!metadata, app, sourceApp: metadata?.sourceApp || app};
+  return {supported: true, active: !!metadata, app, sourceApp: metadata?.sourceApp || app,
+    name: metadata ? PathUtils.filename(app).slice(0, -4).normalize("NFC") : "Cloakfox"};
 }
 
 export async function revealAppearance() {
@@ -234,7 +272,7 @@ async function brandLooseDirectory(path, assets) {
   }
 }
 
-async function buildFirefoxCopy(status) {
+async function buildFirefoxCopy(status, desktopName) {
   const source = status.sourceApp;
   const infoPath = PathUtils.join(source, "Contents", "Info.plist");
   const info = await readPlist(infoPath);
@@ -251,7 +289,7 @@ async function buildFirefoxCopy(status) {
   const cache = PathUtils.join(PathUtils.localProfileDir, "cloakfox-appearance");
   const root = cache;
   if (root.startsWith(source + "/")) throw new Error("The profile must be outside the application bundle.");
-  const app = PathUtils.join(root, APPEARANCE_APP);
+  const app = PathUtils.join(root, `${desktopName}.app`);
   assertPrivateAppearancePath(app);
   const executable = PathUtils.join(app, "Contents", "MacOS", "firefox");
   const marker = PathUtils.join(app, "Contents", "Resources", MARKER);
@@ -267,6 +305,7 @@ async function buildFirefoxCopy(status) {
     try {
       const saved = await IOUtils.readJSON(marker);
       if (saved.schema === SCHEMA && saved.sourceApp === source &&
+          saved.desktopName === desktopName &&
           saved.sourceFingerprint === fingerprint && saved.profileRoot === profileRoot &&
           saved.profileLocal === profileLocal &&
           await IOUtils.readUTF8(PathUtils.join(app, "Contents", "Resources", PROFILE_BINDING)) === binding) {
@@ -276,7 +315,9 @@ async function buildFirefoxCopy(status) {
     } catch (_error) { /* Rebuild incomplete or invalid cached copies. */ }
   }
   // Never change the signature/resources of the executable currently running.
-  if (status.app === app) throw new Error("Restart in Cloakfox appearance before updating the Firefox copy.");
+  if (status.app.normalize("NFD").toLowerCase() === app.normalize("NFD").toLowerCase()) {
+    throw new Error("Restart in Cloakfox appearance before updating this app or changing only its name's capitalization.");
+  }
   await IOUtils.makeDirectory(root, {ignoreExisting: true});
   const stage = PathUtils.join(root, `${Services.uuid.generateUUID()}.app`);
   const scratch = PathUtils.join(root, `${Services.uuid.generateUUID()}.scratch`);
@@ -288,6 +329,9 @@ async function buildFirefoxCopy(status) {
     // This is a newly created local app, not the downloaded source: do not
     // inherit its quarantine/provenance metadata or resource forks.
     await run("/bin/cp", ["-R", "-L", "-X", source, stage]);
+    // Bundled notices can be read-only. The private copy must permit branding,
+    // signing and quarantine cleanup without changing the source permissions.
+    await run("/bin/chmod", ["-R", "u+w", stage]);
     const resources = PathUtils.join(stage, "Contents", "Resources");
     const assets = PathUtils.join(resources, "browser", "appearance");
     await IOUtils.copy(PathUtils.join(assets, "firefox.icns"), PathUtils.join(resources, "firefox.icns"));
@@ -296,17 +340,17 @@ async function buildFirefoxCopy(status) {
         const strings = PathUtils.join(child, "InfoPlist.strings");
         if (await IOUtils.exists(strings)) {
           const localized = await readPlist(strings);
-          localized.CFBundleName = localized.CFBundleDisplayName = "Firefox";
+          localized.CFBundleName = localized.CFBundleDisplayName = desktopName;
           await writePlist(strings, localized);
         }
       }
     }
     await IOUtils.move(PathUtils.join(stage, "Contents", "MacOS", info.CFBundleExecutable),
                        PathUtils.join(stage, "Contents", "MacOS", "firefox"));
-    info.CFBundleName = info.CFBundleDisplayName = "Firefox";
+    info.CFBundleName = info.CFBundleDisplayName = desktopName;
     info.CFBundleExecutable = "firefox";
     info.CFBundleIdentifier += ".appearance.firefox";
-    info.CFBundleGetInfoString = `Firefox ${Services.appinfo.version}`;
+    info.CFBundleGetInfoString = `${desktopName} ${Services.appinfo.version}`;
     info.CFBundleIconFile = "firefox.icns";
     delete info.CFBundleIconName; // The original asset catalog must not win.
     await writePlist(PathUtils.join(stage, "Contents", "Info.plist"), info);
@@ -323,7 +367,7 @@ async function buildFirefoxCopy(status) {
     }
     await IOUtils.writeUTF8(PathUtils.join(resources, PROFILE_BINDING), binding);
     await IOUtils.writeJSON(PathUtils.join(resources, MARKER), {
-      schema: SCHEMA, sourceApp: source, sourceFingerprint: fingerprint, profileRoot, profileLocal,
+      schema: SCHEMA, sourceApp: source, sourceFingerprint: fingerprint, profileRoot, profileLocal, desktopName,
     });
     // A changed Info.plist invalidates the copied signature. Sign this local
     // variant, retaining executable entitlements; never alter the source app.
@@ -359,7 +403,12 @@ export async function prepareAppearance(enabled) {
     if (!(await IOUtils.exists(executable))) throw new Error("The original Cloakfox app is unavailable.");
     return {app: status.sourceApp, executable};
   }
-  if (!preparing) preparing = buildFirefoxCopy(status).finally(() => { preparing = null; });
+  const desktopName = await getAppearanceName();
+  if (preparing && preparingName !== desktopName) await preparing;
+  if (!preparing) {
+    preparingName = desktopName;
+    preparing = buildFirefoxCopy(status, desktopName).finally(() => { preparing = null; });
+  }
   return preparing;
 }
 
@@ -368,8 +417,10 @@ export async function restartAppearance() {
   Services.obs.notifyObservers(cancel, "quit-application-requested", "restart");
   if (cancel.data) return {cancelled: true};
   const enabled = Services.prefs.getBoolPref(PREF, false);
+  const desktopName = enabled ? await getAppearanceName() : "Cloakfox";
   const target = await prepareAppearance(enabled);
-  if (enabled !== Services.prefs.getBoolPref(PREF, false)) {
+  if (enabled !== Services.prefs.getBoolPref(PREF, false) ||
+      (enabled && desktopName !== await getAppearanceName())) {
     throw new Error("The appearance setting changed while preparing. Try restarting again.");
   }
   Services.prefs.savePrefFile(null);
@@ -390,10 +441,13 @@ export function initCloakfoxAppearance() {
   if (AppConstants.platform !== "macosx") return;
   const restored = () => {
     Services.obs.removeObserver(restored, "sessionstore-windows-restored");
-    getAppearance().then(status => {
+    getAppearance().then(async status => {
       // Starting the original app again honors the saved appearance. Wait for
       // session restoration before requesting another restart so tabs survive.
-      if (status.active !== Services.prefs.getBoolPref(PREF, false)) return restartAppearance();
+      const enabled = Services.prefs.getBoolPref(PREF, false);
+      if (status.active !== enabled || (enabled && status.name !== await getAppearanceName())) {
+        return restartAppearance();
+      }
       return null;
     }).catch(error => Cu.reportError(`Cloakfox appearance: ${error.message}`));
   };

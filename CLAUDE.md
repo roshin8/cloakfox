@@ -111,12 +111,17 @@ IDs and Symbol names; unknown versions are untouched. To opt out, set
 ## Critical Constraints
 
 - `/Applications/Firefox.app` and Mozilla's `org.mozilla.firefox` bundle are reserved for genuine Mozilla Firefox. Never install, copy, rename, or synchronize Cloakfox over them. Install only a verified `org.mozilla.cloakfox` / `cloakfox` executable bundle as `Cloakfox.app`.
-- Firefox appearance is a private, profile-owned cache copy named `Stealthfox.app`, with a distinct bundle ID. Never distribute or install an appearance copy into Applications. Preserve personal profiles independently of application replacement.
+- Firefox appearance is a private, profile-owned cache copy whose filename follows the configured desktop name (profile name, Firefox, or a custom name), with a distinct bundle ID. Never distribute or install an appearance copy into Applications. Preserve personal profiles independently of application replacement.
 
 - C++ patches MUST be applied before `./mach build` — they modify Gecko source directly
 - `privacy.resistFingerprinting` MUST be false — RFP conflicts with C++ patches (makes everyone identical; we want per-container uniqueness)
 - `privacy.userContext.enabled` MUST be true — containers are the foundation
 - Same container + same domain MUST produce identical fingerprints across reloads
+- Private browsing adds a parent-owned in-memory session key to seeded identity
+  derivation, separately per actual container and site. It rotates after the
+  last private context exits. Keep normal persona settings/seed bytes unchanged;
+  never persist private roots or substitute synthetic container IDs. Workers
+  inherit the prepared CookieJarSettings; they must not request keys via IPC.
 - Don't add console.log to any code that runs in page scope (detectable by fingerprinting sites)
 
 ## Code Style
@@ -162,8 +167,11 @@ language lists and frozen caches follow own-container updates, while system
 windows/ChromeWorkers retain native values. Opaque content keeps masked languages.
 
 Canvas noise covers nonzero RGB even when alpha is zero; alpha and all-zero clears
-remain exact. Precise/PBO WebGL readback is restricted by default, with an explicit
-compatibility opt-out. Existing158 site seeds, asynchronous snapshot ownership and
+remain exact. Precise/PBO WebGL readback is restricted by default. The optional
+`cloakfox.opt.webgl_image_readback_mask` permits supported normalized byte/packed
+image reads, including PBO reads, with masking before buffer upload. It does not
+relax float/integer computation policy; the separate precise-readback opt-out
+restores exact compute values. Existing158 site seeds, asynchronous snapshot ownership and
 mutable WebGL state are preserved. FontFace URL/buffer loading remains native;
 existing158 masked local-font policy remains in force, and global whitelist
 retirement is parent-only.
@@ -173,3 +181,17 @@ lookup remains separately opt-in (`cloakfox.webrtc.ip_lookup.enabled`). Required
 proxy checks cover resolver, actual connection, failover and replacement routes.
 TURN-less or unsupported proxy combinations can fail. Existing calls need ICE
 restart/recreation after routing changes; this is not an OS VPN kill switch.
+
+### AudioWorklet protection
+
+Worklet JS input copies and connected graph AudioParam contributions use an
+immutable 128-bit own-document/container/site/private key resolved at node
+construction (`CloakfoxAudioWorkletKey.hpp`). `CloakfoxAudioWorkletMask.hpp` binds
+all original block samples and separate frame/port/channel fields into SipHash,
+then uses a separate keyed PRF per sample. Keep the existing <=1ppm fidelity
+bound; intrinsic defaults/automation and system/off/policy-exempt audio remain
+native. Unavailable required keys suppress graph contributions, never select
+native raw data. The mask itself must not allocate, use NSS/config, or request
+IPC on the graph thread. Recreate nodes after policy/persona changes. Tiny noise
+does not establish concealment of all coarse statistics; see
+`docs/firefox-159/audioworklet-hardening.md` for evidence and timing limits.

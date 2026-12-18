@@ -1,0 +1,387 @@
+diff --git a/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs b/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
+--- a/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
++++ b/toolkit/components/resistfingerprinting/RFPHelper.sys.mjs
+@@ -8,14 +8,28 @@
+ const kPrefResistFingerprinting = "privacy.resistFingerprinting";
+ const kPrefSpoofEnglish = "privacy.spoof_english";
+ const kTopicHttpOnModifyRequest = "http-on-modify-request";
+ 
+ const kPrefLetterboxing = "privacy.resistFingerprinting.letterboxing";
+ const kPrefCloakfoxEnabled = "cloakfox.enabled";
+-// Keep the container display APIs active while allowing full-width layout.
++export const WINDOW_MODE_PREF = "cloakfox.display.window_mode";
++// Older profiles stored only a Fill window checkbox.
+ const kPrefFillWindow = "cloakfox.display.fill_window";
++
++export function getWindowMode() {
++  const prefs = Services.prefs;
++  if (!prefs.prefHasUserValue(WINDOW_MODE_PREF)) {
++    if (prefs.prefHasUserValue(kPrefFillWindow)) {
++      return prefs.getBoolPref(kPrefFillWindow, false) ? "fill" : "strict";
++    }
++    return "balanced";
++  }
++  const mode = prefs.getStringPref(WINDOW_MODE_PREF, "");
++  return ["strict", "balanced", "fill"].includes(mode) ? mode : "strict";
++}
++
+ // Preference observers match complete dot-separated branches.
+ const kConfigBranch = "cloakfox.s.";
+ const kDisplayConfigPrefix = kConfigBranch + "cloak_cfg_";
+ const kPrefLetterboxingDimensions =
+   "privacy.resistFingerprinting.letterboxing.dimensions";
+ const kPrefLetterboxingTesting =
+@@ -36,12 +50,13 @@
+ function log(...args) {
+   lazy.logConsole.log(...args);
+ }
+ 
+ class _RFPHelper {
+   _resizeObservers = new WeakMap();
++  _windowFits = new WeakMap();
+ 
+   // Track the observer status. It looks like pref changes can be notified
+   // also if the pref is actually unchanged. This might be a tests-only issue
+   // where we repeatedly push the prefs. See bug 1992137.
+   _letterboxingPrefObserversAdded = false;
+ 
+@@ -60,12 +75,13 @@
+ 
+     // Add unconditional observers
+     Services.prefs.addObserver(kPrefResistFingerprinting, this);
+     Services.prefs.addObserver(kPrefLetterboxing, this);
+     Services.prefs.addObserver(kPrefCloakfoxEnabled, this);
+     Services.prefs.addObserver(kPrefFillWindow, this);
++    Services.prefs.addObserver(WINDOW_MODE_PREF, this);
+     XPCOMUtils.defineLazyPreferenceGetter(
+       this,
+       "_letterboxingDimensions",
+       kPrefLetterboxingDimensions,
+       "",
+       null,
+@@ -96,12 +112,13 @@
+     }
+     // Remove unconditional observers
+     Services.prefs.removeObserver(kPrefResistFingerprinting, this);
+     Services.prefs.removeObserver(kPrefLetterboxing, this);
+     Services.prefs.removeObserver(kPrefCloakfoxEnabled, this);
+     Services.prefs.removeObserver(kPrefFillWindow, this);
++    Services.prefs.removeObserver(WINDOW_MODE_PREF, this);
+     // Remove the RFP observers, swallowing exceptions if they weren't present
+     this._removeLanguagePrefObservers();
+   }
+ 
+   observe(subject, topic, data) {
+     switch (topic) {
+@@ -124,12 +141,18 @@
+         break;
+     }
+   }
+ 
+   handleEvent(aMessage) {
+     switch (aMessage.type) {
++      case "TabSelect":
++      case "sizemodechange": {
++        const win = aMessage.currentTarget;
++        this._roundOrResetContentSize(win.gBrowser?.selectedBrowser);
++        break;
++      }
+       case "TabOpen": {
+         let browser = aMessage.target.linkedBrowser;
+         this._roundOrResetContentSize(browser, /* isNewTab = */ true);
+         let resizeObserver = this._resizeObservers.get(browser.documentGlobal);
+         resizeObserver.observe(browser.parentElement);
+         break;
+@@ -162,12 +185,13 @@
+       case kPrefSpoofEnglish:
+         this._handleSpoofEnglishChanged();
+         break;
+       case kPrefLetterboxing:
+       case kPrefCloakfoxEnabled:
+       case kPrefFillWindow:
++      case WINDOW_MODE_PREF:
+         this._handleLetterboxingPrefChanged();
+         break;
+       default:
+         break;
+     }
+   }
+@@ -324,19 +348,25 @@
+   }
+ 
+   _handleLetterboxingPrefChanged() {
+     if (
+       Services.prefs.getBoolPref(kPrefLetterboxing, false) &&
+       Services.prefs.getBoolPref(kPrefCloakfoxEnabled, true) &&
+-      !Services.prefs.getBoolPref(kPrefFillWindow, false)
++      getWindowMode() !== "fill"
+     ) {
+       if (!this._letterboxingPrefObserversAdded) {
+         Services.ww.registerNotification(this);
+         Services.prefs.addObserver(kConfigBranch, this);
+         this._letterboxingPrefObserversAdded = true;
+         this._attachAllWindows();
++      } else {
++        // Strict and Balanced share observers. Re-evaluate the selected tab.
++        for (const win of Services.wm.getEnumerator("navigator:browser")) {
++          this._cancelFit(win);
++          this._roundOrResetContentSize(win.gBrowser?.selectedBrowser);
++        }
+       }
+     } else if (this._letterboxingPrefObserversAdded) {
+       this._detachAllWindows();
+       Services.ww.unregisterNotification(this);
+       Services.prefs.removeObserver(kConfigBranch, this);
+       this._letterboxingPrefObserversAdded = false;
+@@ -459,12 +489,117 @@
+       config["screen." + axis.toLowerCase()],
+       config["screen.avail" + axis],
+       config["window.outer" + axis],
+       config["window.inner" + axis],
+     ].filter(valid));
+     return { width: limit("Width"), height: limit("Height") };
++  }
++
++  _targetSize(width, height, bounds) {
++    // Cap before rounding so a saved window like 1120 x 630 does not become
++    // a unique letterbox size. A custom dimensions list takes precedence.
++    if (bounds) {
++      width = Math.min(width, bounds.width);
++      height = Math.min(height, bounds.height);
++    }
++    let best;
++    for (const size of this._letterboxingDimensions) {
++      if (
++        size.width <= width && size.height <= height &&
++        (!best || size.width * size.height > best.width * best.height)
++      ) {
++        best = size;
++      }
++    }
++    return best ?? {
++      width: this.steppedSize(width, true),
++      height: this.steppedSize(height),
++    };
++  }
++
++  _cancelFit(win) {
++    const state = this._windowFits.get(win);
++    if (state) {
++      win.clearTimeout(state.timer);
++      this._windowFits.delete(win);
++    }
++  }
++
++  _canFit(win, browser) {
++    return (
++      this._letterboxingPrefObserversAdded &&
++      getWindowMode() === "balanced" &&
++      !win.closed && browser.isConnected &&
++      win.gBrowser?.selectedBrowser === browser &&
++      win.windowState === win.STATE_NORMAL && !win.fullScreen &&
++      !win.document.fullscreenElement && win.toolbar.visible &&
++      !win.gBrowser.selectedTab?.splitview &&
++      !browser.closest(".responsive-mode") &&
++      !this._noLetterBoxingFor(browser)
++    );
++  }
++
++  _scheduleFit(win, browser) {
++    if (win.gBrowser?.selectedBrowser !== browser) {
++      return;
++    }
++    if (!this._canFit(win, browser)) {
++      this._cancelFit(win);
++      return;
++    }
++    const state = this._windowFits.get(win) ?? {};
++    this._windowFits.set(win, state);
++    win.clearTimeout(state.timer);
++    // Let manual resizing and browser UI transitions settle. Only the active
++    // tab may request a fit. Keep letterboxing if the OS limits the resize.
++    state.timer = win.setTimeout(() => {
++      if (!this._canFit(win, browser)) {
++        return;
++      }
++      const stack = browser.parentElement;
++      const width = stack.clientWidth;
++      const height = stack.clientHeight;
++      if (!width || !height) {
++        return;
++      }
++      const { outerWidth, outerHeight } = win;
++      // Remember the user's normal window size across container switches.
++      // Otherwise each narrower tab could permanently shrink the next one.
++      if (outerWidth !== state.appliedWidth || outerHeight !== state.appliedHeight) {
++        state.baseWidth = outerWidth;
++        state.baseHeight = outerHeight;
++      }
++      const frameWidth = outerWidth - width;
++      const frameHeight = outerHeight - height;
++      const size = this._targetSize(
++        state.baseWidth - frameWidth,
++        state.baseHeight - frameHeight,
++        this._displayBounds(browser)
++      );
++      const dx = size.width - width;
++      const dy = size.height - height;
++      if ((!dx && !dy) || size.width <= 0 || size.height <= 0) {
++        state.pending = false;
++        return;
++      }
++      // A minimum-size constraint can prevent a fit. Avoid retrying the
++      // same rejected resize, but allow later drags into the same bucket.
++      const targetWidth = outerWidth + dx;
++      const targetHeight = outerHeight + dy;
++      if (
++        state.pending &&
++        state.appliedWidth === targetWidth &&
++        state.appliedHeight === targetHeight
++      ) {
++        return;
++      }
++      state.pending = true;
++      state.appliedWidth = targetWidth;
++      state.appliedHeight = targetHeight;
++      win.resizeBy(dx, dy);
++    }, 350);
+   }
+ 
+   /**
+    * The function will round the given browser size
+    */
+   async _roundContentSize(aBrowser, isNewTab = false) {
+@@ -491,72 +626,29 @@
+     log(
+       `${logPrefix} contentWidth=${contentWidth} contentHeight=${contentHeight} parentWidth=${parentWidth} parentHeight=${parentHeight} containerWidth=${containerWidth} containerHeight=${containerHeight}${
+         isNewTab ? " (new tab)." : "."
+       }`
+     );
+ 
+-    if (containerWidth == 0) {
+-      // race condition: tab already be closed, bail out
++    // The tab may have closed or changed modes during the layout flush.
++    if (!this._resizeObservers.has(win) || !aBrowser.isConnected || !containerWidth) {
+       return;
+     }
+ 
+     let lastRoundedSize;
+ 
+     const roundDimensions = (aWidth, aHeight, bounds = null) => {
+-      const r = (width, height) => {
+-        lastRoundedSize = { width, height };
+-        log(
+-          `${logPrefix} roundDimensions(${aWidth}, ${aHeight}) = ${width} x ${height}`
+-        );
+-        return {
+-          "--letterboxing-width": `var(--rdm-width, ${width}px)`,
+-          "--letterboxing-height": `var(--rdm-height, ${height}px)`,
+-        };
++      lastRoundedSize = this._targetSize(aWidth, aHeight, bounds);
++      const { width, height } = lastRoundedSize;
++      log(
++        `${logPrefix} roundDimensions(${aWidth}, ${aHeight}) = ${width} x ${height}`
++      );
++      return {
++        "--letterboxing-width": `var(--rdm-width, ${width}px)`,
++        "--letterboxing-height": `var(--rdm-height, ${height}px)`,
+       };
+-
+-      log(`${logPrefix} roundDimensions(${aWidth}, ${aHeight})`);
+-
+-      // If the set is empty, we will round the content with the default
+-      // stepping size.
+-      if (!this._letterboxingDimensions.length) {
+-        return r(
+-          bounds && bounds.width <= aWidth ? bounds.width : this.steppedSize(aWidth, true),
+-          bounds && bounds.height <= aHeight ? bounds.height : this.steppedSize(aHeight)
+-        );
+-      }
+-      if (bounds) {
+-        aWidth = Math.min(aWidth, bounds.width);
+-        aHeight = Math.min(aHeight, bounds.height);
+-      }
+-
+-      let matchingArea = aWidth * aHeight;
+-      let minWaste = Number.MAX_SAFE_INTEGER;
+-      let targetDimensions;
+-
+-      // Find the desired dimensions which waste the least content area.
+-      for (let dim of this._letterboxingDimensions) {
+-        // We don't need to consider the dimensions which cannot fit into the
+-        // real content size.
+-        if (dim.width > aWidth || dim.height > aHeight) {
+-          continue;
+-        }
+-
+-        let waste = matchingArea - dim.width * dim.height;
+-
+-        if (waste >= 0 && waste < minWaste) {
+-          targetDimensions = dim;
+-          minWaste = waste;
+-        }
+-      }
+-
+-      // If we cannot find any dimensions match to the real content window, this
+-      // means the content area is smaller the smallest size in the set. In this
+-      // case, we won't round the size and default to the max.
+-      return targetDimensions
+-        ? r(targetDimensions.width, targetDimensions.height)
+-        : r(aWidth, aHeight);
+     };
+ 
+     const isTesting = this._isLetterboxingTesting;
+     const styleChanges = Object.assign([], {
+       queueIfNeeded({ style }, props) {
+         for (let [name, value] of Object.entries(props)) {
+@@ -604,12 +696,15 @@
+       !isNewTab && parentHeight ? Math.min(containerHeight, parentHeight) : containerHeight;
+     const roundedInline =
+       bounds || width < containerWidth || height < containerHeight
+         ? roundDimensions(width, height, bounds)
+         : { "--letterboxing-width": "", "--letterboxing-height": "" };
+     styleChanges.queueIfNeeded(browserParent, roundedInline);
++    if (!isNewTab) {
++      this._scheduleFit(win, aBrowser);
++    }
+ 
+     if (lastRoundedSize) {
+       // Check whether the letterboxing margin is less than the border radius,
+       // and if so flatten the borders.
+       let borderRadius = parseInt(
+         win
+@@ -678,13 +773,18 @@
+     aWindow.setTimeout(() => {
+       tabBrowser.tabpanels?.classList.add("letterboxing-ready");
+     });
+   }
+ 
+   _attachWindow(aWindow) {
++    if (this._resizeObservers.has(aWindow)) {
++      return;
++    }
+     aWindow.gBrowser.addTabsProgressListener(this);
++    aWindow.addEventListener("TabSelect", this);
++    aWindow.addEventListener("sizemodechange", this);
+     aWindow.addEventListener("TabOpen", this);
+     let resizeObserver = new aWindow.ResizeObserver(entries => {
+       for (let { target } of entries) {
+         this._roundOrResetContentSize(target.querySelector("browser"));
+       }
+     });
+@@ -710,12 +810,15 @@
+ 
+       this._attachWindow(win);
+     }
+   }
+ 
+   _detachWindow(aWindow) {
++    this._cancelFit(aWindow);
++    aWindow.removeEventListener("TabSelect", this);
++    aWindow.removeEventListener("sizemodechange", this);
+     let resizeObserver = this._resizeObservers.get(aWindow);
+     if (resizeObserver) {
+       resizeObserver.disconnect();
+       this._resizeObservers.delete(aWindow);
+     }
+ 

@@ -6,6 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import vm from "node:vm";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const runNative = promisify(execFile);
 
 // Execute the shipping module against real temporary files. Only platform
 // helpers (plist/signing/Finder) are replaced; cache and replacement logic run.
@@ -22,6 +26,8 @@ async function harness(t) {
   await put("Contents/MacOS/cloakfox", "binary");
   await put("Contents/Resources/browser/appearance/firefox.icns", "icon");
   await put("Contents/Resources/payload", "original");
+  const prefs = new Map([["cloakfox.appearance.name_mode", "firefox"]]);
+  let profileName = "Interview";
   let active = source, copies = 0, failSign = false, failInstall = false, revealed;
   const digest = async name => crypto.createHash("sha256").update(await fs.readFile(name)).digest("hex");
   const sealPath = app => path.join(app, "Contents/_CodeSignature/CodeResources");
@@ -54,7 +60,7 @@ async function harness(t) {
     copy: (a, b) => fs.copyFile(a, b),
     remove: (p, options = {}) => fs.rm(p, { recursive: !!options.recursive, force: !!options.ignoreAbsent }),
     move: async (a, b, options = {}) => {
-      if (failInstall && a.endsWith(".app") && b.endsWith("/Stealthfox.app")) {
+      if (failInstall && a.endsWith(".app") && b.endsWith("/Firefox.app")) {
         failInstall = false; throw new Error("installation failed");
       }
       if (options.noOverwrite && await IOUtils.exists(b)) throw new Error("destination exists");
@@ -68,7 +74,11 @@ async function harness(t) {
     Services: {
       dirsvc: { get: () => ({ parent: { parent: { parent: { path: active } } } }) },
       uuid: { generateUUID: () => crypto.randomUUID() }, appinfo: { version: "146.0.1" },
+      prefs: { getStringPref: (name, fallback) => prefs.get(name) ?? fallback },
     },
+    ChromeUtils: { importESModule: () => ({ SelectableProfileService: {
+      init: async () => {}, get currentProfile() { return { name: profileName }; },
+    } }) },
     Ci: { nsIFile: {}, nsICryptoHash: {} },
     Cc: {
       "@mozilla.org/file/local;1": { createInstance: () => ({ initWithPath(p) { this.path = p; }, exists() { return fsSync.existsSync(this.path); }, isSymlink() { return fsSync.lstatSync(this.path).isSymbolicLink(); }, reveal() { revealed = this.path; } }) },
@@ -89,7 +99,12 @@ async function harness(t) {
           if (failSign) throw new Error("signing failed");
           await sign(app);
         } else if (await fs.readFile(sealPath(app), "utf8") !== await manifest(app)) throw new Error("invalid signature");
-      } else assert.equal(command, "/usr/bin/xattr");
+      } else if (command === "/bin/chmod") {
+        await runNative(command, args);
+      } else {
+        assert.equal(command, "/usr/bin/xattr");
+        if (process.platform === "darwin") await runNative(command, args);
+      }
       return "";
     },
   });
@@ -97,6 +112,7 @@ async function harness(t) {
   vm.runInContext(code.replace(/^import .*;\n/gm, "").replace(/^export /gm, "") +
     "\nrun = platformRun; globalThis.api = {prepareAppearance, getAppearance, revealAppearance, brandText};", context);
   return { api: context.api, source, profile, local, put, signSource: () => sign(source),
+    prefs, setProfileName(value) { profileName = value; },
     setActive(value) { active = value; }, setLocal(value) { context.PathUtils.localProfileDir = value; }, setFailSign(value) { failSign = value; },
     failInstall() { failInstall = true; }, get copies() { return copies; }, get revealed() { return revealed; } };
 }
@@ -109,10 +125,71 @@ test("unchanged source reuses one signed app and its owning profile", async t =>
   const before = await fs.stat(seal);
   assert.deepEqual(await h.api.prepareAppearance(true), a);
   assert.equal((await fs.stat(seal)).mtimeMs, before.mtimeMs); assert.equal(h.copies, 1);
-  assert.equal(a.app, path.join(h.local, "cloakfox-appearance/Stealthfox.app"));
+  assert.equal(a.app, path.join(h.local, "cloakfox-appearance/Firefox.app"));
   assert.equal(await fs.readFile(path.join(a.app, "Contents/Resources/cloakfox-profile.ini"), "utf8"),
     `[CloakfoxProfile]\nRoot=${h.profile}\nLocal=${h.local}\n`);
   h.setActive(a.app); await h.api.revealAppearance(); assert.equal(h.revealed, a.app);
+});
+
+test("read-only bundled notices do not block appearance cleanup or alter the source", async t => {
+  const h = await harness(t);
+  const notice = "Contents/Resources/canonical-gpu/notices/buildtools/reclient/LICENSE";
+  await h.put(notice, "bundled license");
+  await fs.chmod(path.join(h.source, notice), 0o444);
+  await h.signSource();
+  const target = await h.api.prepareAppearance(true);
+  assert.equal(await fs.readFile(path.join(target.app, notice), "utf8"), "bundled license");
+  assert.ok((await fs.stat(path.join(target.app, notice))).mode & 0o200);
+  assert.equal((await fs.stat(path.join(h.source, notice))).mode & 0o777, 0o444);
+});
+
+test("profile naming uses the current profile and the actual app filename", async t => {
+  const h = await harness(t);
+  h.prefs.delete("cloakfox.appearance.name_mode");
+  h.setProfileName("Work & Research");
+  const target = await h.api.prepareAppearance(true);
+  assert.equal(path.basename(target.app), "Work & Research.app");
+  const info = JSON.parse(await fs.readFile(path.join(target.app, "Contents/Info.plist"), "utf8"));
+  assert.equal(info.CFBundleName, "Work & Research");
+  assert.equal(info.CFBundleDisplayName, "Work & Research");
+  h.setActive(target.app);
+  assert.equal((await h.api.getAppearance()).name, "Work & Research");
+});
+
+test("a custom desktop name builds a new copy without rewriting the running app", async t => {
+  const h = await harness(t);
+  const original = await h.api.prepareAppearance(true);
+  const seal = await fs.readFile(path.join(original.app, "Contents/_CodeSignature/CodeResources"), "utf8");
+  h.setActive(original.app);
+  h.prefs.set("cloakfox.appearance.name_mode", "custom");
+  h.prefs.set("cloakfox.appearance.custom_name", "My Browser");
+  const target = await h.api.prepareAppearance(true);
+  assert.equal(path.basename(target.app), "My Browser.app");
+  assert.equal(await fs.readFile(path.join(original.app, "Contents/_CodeSignature/CodeResources"), "utf8"), seal);
+  assert.equal(JSON.parse(await fs.readFile(path.join(target.app, "Contents/Info.plist"), "utf8")).CFBundleDisplayName, "My Browser");
+});
+
+test("invalid custom desktop names cannot escape the private cache", async t => {
+  const h = await harness(t);
+  h.prefs.set("cloakfox.appearance.name_mode", "custom");
+  for (const value of ["", "   ", "../Firefox", "A/B", "A:B", "A\\B", "A\nB", ".", "..", "a".repeat(65), "😀".repeat(64)]) {
+    h.prefs.set("cloakfox.appearance.custom_name", value);
+    await assert.rejects(h.api.prepareAppearance(true), /name/i);
+  }
+  assert.equal(h.copies, 0);
+});
+
+test("case-only name changes cannot replace the running app on macOS", async t => {
+  const h = await harness(t);
+  const target = await h.api.prepareAppearance(true);
+  const plist = path.join(target.app, "Contents/Info.plist");
+  const before = await fs.readFile(plist, "utf8");
+  h.setActive(target.app);
+  h.prefs.set("cloakfox.appearance.name_mode", "custom");
+  h.prefs.set("cloakfox.appearance.custom_name", "firefox");
+  await assert.rejects(h.api.prepareAppearance(true), /Restart in Cloakfox/);
+  assert.equal(await fs.readFile(plist, "utf8"), before);
+  assert.equal(h.copies, 1);
 });
 
 test("sealed and loose payload updates rebuild at the same path", async t => {
@@ -133,7 +210,7 @@ test("failed signing and failed installation retain the working copy", async t =
   h.setFailSign(true); await assert.rejects(h.api.prepareAppearance(true), /signing failed/);
   h.setFailSign(false); h.failInstall(); await assert.rejects(h.api.prepareAppearance(true), /installation failed/);
   assert.equal(await fs.readFile(marker, "utf8"), before);
-  assert.deepEqual(await fs.readdir(path.dirname(a.app)), ["Stealthfox.app"]);
+  assert.deepEqual(await fs.readdir(path.dirname(a.app)), ["Firefox.app"]);
   await h.api.prepareAppearance(true);
   assert.equal(await fs.readFile(path.join(a.app, "Contents/Resources/payload"), "utf8"), "update");
 });
@@ -174,7 +251,7 @@ test("appearance refuses a cache directory redirected to installed applications"
 
 test("appearance refuses an existing app without its ownership receipt", async t => {
   const h = await harness(t);
-  const target = path.join(h.local, "cloakfox-appearance", "Stealthfox.app");
+  const target = path.join(h.local, "cloakfox-appearance", "Firefox.app");
   await fs.mkdir(target, {recursive:true});
   await fs.writeFile(path.join(target, "foreign"), "keep me");
   await assert.rejects(h.api.prepareAppearance(true), /unowned appearance/);

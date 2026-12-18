@@ -7,6 +7,7 @@ paired BrowserForge reference labels validated by createReferenceGPUProfile.
 Requires CLOAKFOX_BIN, geckodriver and Selenium; reports no identity secrets.
 """
 from __future__ import annotations
+import gzip
 import hashlib
 import io
 import json
@@ -86,7 +87,7 @@ def main():
             driver.get('about:blank')
             WebDriverWait(driver, 20).until(lambda d: d.execute_script(
                 "return location.href==='about:blank' && document.readyState==='complete'"))
-            target = f'about:cloakfox?ucid={owner}#sec-hardening'
+            target = f'about:cloakfox?ucid={owner}#sec-graphics'
             driver.get(target)
             WebDriverWait(driver, 20).until(lambda d: d.execute_script(
                 "return location.href===arguments[0] && document.readyState==='complete'", target))
@@ -97,6 +98,8 @@ def main():
         def reveal(control):
             # The fixed settings header can cover WebDriver's default nearest
             # scroll position. Center the real control before native clicks.
+            WebDriverWait(driver,10).until(lambda d:d.execute_script(
+                "return arguments[0].getClientRects().length > 0", control))
             driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});", control)
             WebDriverWait(driver,10).until(lambda d:d.execute_script("""
               const c=arguments[0],r=c.getBoundingClientRect();
@@ -108,13 +111,11 @@ def main():
         def mode(key):
             driver.execute_script("location.hash='sec-graphics'")
             control=driver.find_element(By.CSS_SELECTOR, f'input[data-container-rendering="{key}"]')
-            WebDriverWait(driver,10).until(lambda _:control.is_displayed())
             return reveal(control)
 
         def backing(pref):
-            driver.execute_script("location.hash='sec-hardening'")
+            driver.execute_script("location.hash='sec-graphics'")
             control=driver.find_element(By.CSS_SELECTOR, f'input[data-pref="{pref}"]')
-            WebDriverWait(driver,10).until(lambda _:control.is_displayed())
             return reveal(control)
 
         def status():
@@ -186,7 +187,7 @@ def main():
                 check(state['line']=='underline' and state['skipInk']=='auto' and painted,
                     'actual Identity panel and canonical skip-ink text paint an underline without a parent-process hang')
             finally:
-                driver.execute_script("document.getElementById('cfx-owned-decoration-fixture')?.remove();location.hash='sec-hardening';")
+                driver.execute_script("document.getElementById('cfx-owned-decoration-fixture')?.remove();location.hash='sec-graphics';")
 
         def click_mode(owner, key, value):
             control = mode(key)
@@ -300,10 +301,41 @@ def main():
             load(selected)
             windows_before = snapshot(owners)
             check(mode(OBSERVED).is_selected() and OBSERVED not in windows_before[0]['overrides'], 'compatible reference persona defaults observed on without a saved override')
-            check('On by default' in driver.find_element(By.CSS_SELECTOR, 'input[data-container-rendering="rendering:gpu_observed"]').find_element(By.XPATH, '..').text, 'observed UI explains default activation')
+            info = reveal(driver.find_element(By.CSS_SELECTOR,
+                f'.flag-help:has([data-container-rendering="{OBSERVED}"]) .field-info'))
+            ActionChains(driver).move_to_element(info).perform()
+            tip = driver.find_element(By.ID, info.get_attribute("aria-describedby"))
+            WebDriverWait(driver, 10).until(lambda _: tip.is_displayed())
+            check('On by default' in tip.text and 'Current value On' in tip.text,
+                  'observed tooltip explains default activation and shows the active state')
+            ActionChains(driver).move_to_element(mode(OBSERVED)).perform()
+            WebDriverWait(driver, 10).until(lambda _: not tip.is_displayed())
             catalog=driver.find_element(By.ID,'cfx-observed-gpu-catalog')
             driver.execute_script('arguments[0].open=true;',catalog)
-            check(all(text in catalog.text for text in ['106 records','Intel HD Graphics 400','AMD Radeon R9 200 Series','NVIDIA GeForce GTX 980','not a complete database']), 'UI exposes supported list and source coverage limitations')
+            source_root=Path(__file__).resolve().parents[2]/'additions/cloakcfg'
+            executable=json.loads((source_root/'gpu-reference-executable.json').read_text())
+            with gzip.open(source_root/'gpu-full-reference-records.json.gz','rt') as source:
+                full_catalog=json.load(source)
+            observed_profiles=executable['observedProfiles']
+            words=['zero','one','two','three','four','five','six','seven','eight','nine','ten',
+                   'eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty']
+            count=len(observed_profiles)
+            count_text=words[count] if count<len(words) else str(count)
+            text=catalog.text
+            check(all(profile['os']=='win' for profile in observed_profiles) and
+                  f'{count_text} Windows GPU identities' in text and
+                  all({'intel':'Intel','amd':'AMD','nvidia':'NVIDIA'}[family] in text
+                      for family in {profile['family'] for profile in observed_profiles}),
+                  'UI observed identity count, OS and families match the bundled executable catalog')
+            check(f'all {len(full_catalog["records"])} browser, platform, GPU and WebGL conditional paths' in text and
+                  all(term in text for term in ['Source membership alone does not enable a profile',
+                    'incomplete records','inconsistent pairs','unmatched records need further validation',
+                    'Native checks also reject profiles the software renderer cannot execute',
+                    'Apple personas retain the protected reference mode']),
+                  'UI full source-path coverage and runtime admission exclusions match bundled corpus')
+            check(all(term in text for term in ['fpgen or BrowserForge supplies the surrounding persona',
+                  'bundled locally','does not contact the source website or upload your hardware details']),
+                  'UI explains persona sources and local catalog privacy')
             check(catalog.find_element(By.TAG_NAME,'a').get_attribute('href') == 'https://github.com/scrapfly/fingerprint-generator/releases/tag/model-2/2026', 'UI links the pinned source release')
             chrome('Services.prefs.savePrefFile(null);')
             driver.quit()

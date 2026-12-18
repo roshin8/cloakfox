@@ -1,5 +1,40 @@
 /* MPL-2.0. Native privileged UI enhancement; no changes to the signed add-on. */
 export class CloakfoxContainerProxyEditorChild extends JSWindowActorChild {
+  async receiveMessage(message) {
+    const doc = this.document;
+    if (message.name !== 'OpenContainerEditor' || doc.nodePrincipal.addonId !== '@testpilot-containers' ||
+        new URL(doc.documentURI).pathname !== '/popup.html') return;
+    const id = message.data.cookieStoreId;
+    if (id !== null && !/^firefox-container-[1-9]\d*$/.test(id)) return;
+    // Follow the signed add-on's existing controls, including its save/back logic.
+    // Readiness also covers a popup that was preloaded before the menu click.
+    const waitFor = predicate => new Promise((resolve, reject) => {
+      const check = () => {
+        const value = predicate();
+        if (value) {cleanup();resolve(value);}
+      };
+      const observer = new doc.defaultView.MutationObserver(check);
+      const cleanup = () => {observer.disconnect();doc.defaultView.clearTimeout(timer);};
+      const timer = doc.defaultView.setTimeout(() => {
+        cleanup();reject(new Error('Container editor controls did not become ready.'));
+      }, 5000);
+      observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+      check();
+    });
+    const visible = element => element && !element.closest('.hide');
+    const manage = await waitFor(() => {
+      const link = doc.getElementById('manage-containers-link');
+      return visible(link) && link;
+    });
+    manage.click();
+    await waitFor(() => visible(doc.getElementById('container-picker-panel')));
+    if (!id) return;
+    const row = doc.querySelector(`#picker-identities-list tr[data-cookie-store-id="${id}"]`);
+    // A container removed while the popup loaded leaves the management list open.
+    if (!row) return;
+    row.click();
+    await waitFor(() => visible(doc.getElementById('edit-container-panel')));
+  }
   handleEvent() {
     const doc=this.document;
     if (doc.nodePrincipal.addonId!=='@testpilot-containers' ||

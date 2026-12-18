@@ -641,7 +641,7 @@ function bfToCloakKeys(fp, prng, version = FIREFOX_VERSION, browser = "firefox")
   keys["voices:fakeCompletion:charsPerSecond"]  = 12;
   keys["permissions:spoof"]            = true;
   keys["indexedDB:databases:hidden"]   = true;
-  keys["document:lastModified:hidden"] = true;
+  keys["document:lastModified:hidden"] = false; // Preserve Firefox’s fallback timestamp.
   keys["navigator:vibrate:disabled"]   = true;
   keys["navigator:webgpu:disabled"]    = true;
 
