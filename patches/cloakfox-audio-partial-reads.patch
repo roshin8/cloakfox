@@ -1,0 +1,60 @@
+--- a/dom/base/AudioFingerprintManager.cpp
++++ b/dom/base/AudioFingerprintManager.cpp
+@@ -37,15 +37,32 @@
+   return 0;
+ }
+ 
++// Advance the existing LCG without visiting preceding samples. All arithmetic
++// deliberately wraps modulo 2^32, matching the original full-buffer sequence.
++static uint32_t AdvanceAudioState(uint32_t state, uint32_t offset) {
++  uint32_t multiplier = 1664525u, increment = 1013904223u;
++  uint32_t accumulatedMultiplier = 1u, accumulatedIncrement = 0u;
++  while (offset) {
++    if (offset & 1u) {
++      accumulatedMultiplier *= multiplier;
++      accumulatedIncrement = accumulatedIncrement * multiplier + increment;
++    }
++    increment *= multiplier + 1u;
++    multiplier *= multiplier;
++    offset >>= 1;
++  }
++  return accumulatedMultiplier * state + accumulatedIncrement;
++}
++
+ /* static */ void
+-AudioFingerprintManager::ApplyTransformation(float* data, uint32_t length, uint32_t seed) {
++AudioFingerprintManager::ApplyTransformation(float* data, uint32_t length, uint32_t seed, uint32_t offset) {
+   if (seed == 0 || length == 0 || !data) {
+     return;
+   }
+   // LCG for deterministic transformation - same seed always produces same result
+   // Uses 0.8% variance (range [0.996, 1.004]) with non-linear polynomial component
+   // This is more robust than Brave's 0.1-0.2% variance which was bypassed
+-  uint32_t state = seed;
++  uint32_t state = AdvanceAudioState(seed, offset);
+   for (uint32_t i = 0; i < length; ++i) {
+     state = (state * 1664525u + 1013904223u);
+     float normalized = static_cast<float>(state) / 4294967295.0f;
+--- a/dom/base/AudioFingerprintManager.h
++++ b/dom/base/AudioFingerprintManager.h
+@@ -15,7 +15,8 @@
+   static void SetSeed(uint32_t aUserContextId, uint32_t aSeed);
+   static uint32_t GetSeed(uint32_t aUserContextId);
+ 
+-  static void ApplyTransformation(float* data, uint32_t length, uint32_t seed);
++  static void ApplyTransformation(float* data, uint32_t length, uint32_t seed,
++                                  uint32_t offset = 0);
+   static void ApplyTransformationToBytes(uint8_t* data, uint32_t length, uint32_t seed);
+ 
+   static void DisableFunction(uint32_t userContextId);
+--- a/dom/media/webaudio/AudioBuffer.cpp
++++ b/dom/media/webaudio/AudioBuffer.cpp
+@@ -394,7 +394,7 @@
+           global ? global->GetExtantDoc() : nullptr);
+         if (seed != 0) {
+           AudioFingerprintManager::ApplyTransformation(
+-              aData.Elements(), calculateCount(aData.Length()), seed);
++              aData.Elements(), calculateCount(aData.Length()), seed, aBufferOffset);
+         }
+       }
+     });
