@@ -66,11 +66,17 @@ jobs:
             --build --jobs 2 --ci-live-logs --stage "$RUNNER_TEMP/canonical-gpu"
           python3 scripts/ci/sign_canonical_gpu.py bundle --path "$RUNNER_TEMP/canonical-gpu" --commit "$GITHUB_SHA"
           tar -czf "$RUNNER_TEMP/canonical-gpu.tar.gz" -C "$RUNNER_TEMP" canonical-gpu
+      - name: Generate the Mac icon with Xcode
+        run: |
+          bash scripts/generate-assets-car.sh
+          cp additions/browser/branding/cloakfox/Assets.car "$RUNNER_TEMP/Assets.car"
       - name: Upload same-run renderer
         uses: actions/upload-artifact@v4
         with:
           name: canonical-gpu-macos
-          path: ${{ runner.temp }}/canonical-gpu.tar.gz
+          path: |
+            ${{ runner.temp }}/canonical-gpu.tar.gz
+            ${{ runner.temp }}/Assets.car
           if-no-files-found: error
           retention-days: 2
       - name: Preserve renderer build evidence
@@ -85,52 +91,49 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  native-build:
+  cross-build:
     needs: [resolve, canonical-gpu-macos]
     if: needs.resolve.outputs.found != 'true'
+    runs-on: ubuntu-24.04
     outputs:
-      artifact-id: ${{ steps.native.outputs.artifact-id }}
-    runs-on: macos-26
+      artifact-id: ${{ steps.cross.outputs.artifact-id }}
     env:
-      SCCACHE_GHA_ENABLED: "true"
       BUILD_TARGET: macos,arm64
-
+      CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Make room for the Firefox tree on the disposable Ubuntu runner
+        uses: AdityaGarg8/remove-unwanted-software@8831c82abf29b34eb2caac48d5f999ecfc0d8eef # v4.1
         with:
-          python-version: "3.11"
-
-      - name: Install Rust
-        run: |
-          curl https://sh.rustup.rs -sSf | bash -s -- -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
-
-      - name: Install dependencies
-        run: |
-          brew install aria2 nasm lld create-dmg
-          cargo install cbindgen --version 0.29.4 --locked
-          echo "$(brew --prefix lld)/bin" >> $GITHUB_PATH
-
-      - name: Set up sccache
-        uses: Mozilla-Actions/sccache-action@v0.0.9
-
-      - name: Prioritize action's sccache
-        run: echo "$(dirname $SCCACHE_PATH)" >> $GITHUB_PATH
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+          remove-dotnet: "true"
+          remove-android: "true"
+          remove-haskell: "true"
+          remove-codeql: "true"
+          remove-docker-images: "true"
+          remove-cached-tools: "true"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
         with:
           node-version: "20"
-
+      - name: Install cross-build dependencies and reserve linker swap
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends aria2 nasm ccache zstd python3-dev \
+            libxml2-dev libssl-dev p7zip-full fontconfig
+          rustup target add aarch64-apple-darwin
+          echo "MOZBUILD_STATE_PATH=$RUNNER_TEMP/gecko-mozbuild" >> "$GITHUB_ENV"
+          swap="$RUNNER_TEMP/gecko.swap"
+          sudo fallocate -l 12G "$swap"
+          sudo chmod 600 "$swap"
+          sudo mkswap "$swap"
+          sudo swapon "$swap"
+          free -h
+          df -h .
       - name: Build extension
         run: make extension
-
-      - name: Generate Assets.car
-        run: bash scripts/generate-assets-car.sh
-
       - name: Download same-run CPU renderer
         uses: actions/download-artifact@v4
         with:
@@ -140,37 +143,27 @@ jobs:
       - name: Verify renderer before source staging
         run: |
           set -euo pipefail
+          cp "$RUNNER_TEMP/canonical-gpu-artifact/Assets.car" additions/browser/branding/cloakfox/
           mkdir -p bundle
           tar -xzf "$RUNNER_TEMP/canonical-gpu-artifact/canonical-gpu.tar.gz" -C bundle
           python3 scripts/ci/sign_canonical_gpu.py verify --path bundle/canonical-gpu --commit "$GITHUB_SHA"
 
-      - name: Fetch and setup
-        run: |
-          make fetch
-          make setup-minimal
-
-      - name: Patch and configure
-        run: |
-          make dir
-          python3 scripts/fix-mach-logging.py firefox-src
-          echo "ac_add_options --with-ccache=$SCCACHE_PATH" >> firefox-src/mozconfig
-
-      - name: Install version-matched Mozilla compiler
+      - name: Fetch and verify the pinned Firefox source
         run: |
           set -euo pipefail
-          mkdir -p firefox-src/.tools-gecko
-          cd firefox-src/.tools-gecko
-          MOZBUILD_STATE_PATH="$RUNNER_TEMP/gecko-mozbuild" python3 ../mach artifact toolchain \
-            --from-build macosx64-aarch64-clang \
-            --cache-dir "$RUNNER_TEMP/gecko-toolchain-cache" \
-            --artifact-manifest gecko-clang-artifact.json
-          ./clang/bin/clang --version
-          echo "CC=$PWD/clang/bin/clang" >> "$GITHUB_ENV"
-          echo "CXX=$PWD/clang/bin/clang++" >> "$GITHUB_ENV"
-          echo "LIBCLANG_PATH=$PWD/clang/lib" >> "$GITHUB_ENV"
-          echo "MOZBUILD_STATE_PATH=$RUNNER_TEMP/gecko-mozbuild" >> "$GITHUB_ENV"
-          echo "ac_add_options --enable-linker=ld64" >> ../mozconfig
-
+          make fetch
+          source upstream.sh
+          archive="firefox-$version.source.tar.xz"
+          curl -fsSL --retry 3 "https://archive.mozilla.org/pub/firefox/releases/$version/SHA512SUMS" -o "$RUNNER_TEMP/SHA512SUMS"
+          awk -v name="source/$archive" '$2 == name {print $1}' "$RUNNER_TEMP/SHA512SUMS" > "$RUNNER_TEMP/source.sha512"
+          test "$(wc -l < "$RUNNER_TEMP/source.sha512")" -eq 1
+          echo "$(cat "$RUNNER_TEMP/source.sha512")  $archive" | sha512sum --check -
+          make setup-minimal
+          df -h .
+      - name: Apply the full Gecko patch series
+        run: make dir
+      - name: Install source-matched cross compiler and Apple SDK
+        run: bash scripts/ci/gecko_cross.sh
       - name: Preserve compiler provenance
         if: always()
         uses: actions/upload-artifact@v4
@@ -192,64 +185,84 @@ jobs:
           python3 -m unittest discover -s tests/network -p 'test_native_network_snapshot.py'
           python3 -m unittest discover -s tests/fingerprint -p 'test_audio_partial_reads.py' -v
 
-      - name: Build
-        env:
-          # Route rustc through sccache (mk_add_options in mozconfig
-          # didn't propagate). Step-level env reaches mach/cargo/rustc.
-          RUSTC_WRAPPER: ${{ env.SCCACHE_PATH }}
-          SCCACHE_GHA_ENABLED: "true"
-          # Prevent the sccache daemon from idling out on macOS. On
-          # recent runs the daemon shut down mid-build with
-          # 'server looks like it shut down unexpectedly, compiling
-          # locally instead' — after which every compile bypasses
-          # the cache. SCCACHE_IDLE_TIMEOUT=0 disables the 600s-default
-          # idle timer. Also enable error logging so the next crash
-          # (if any) is diagnosable.
-          SCCACHE_IDLE_TIMEOUT: "0"
-          SCCACHE_ERROR_LOG: /tmp/sccache.log
-          SCCACHE_LOG: warn
+      - name: Build Apple Silicon Gecko
         run: make build
-
-      - name: Dump sccache error log
+      - name: Show compilation cache statistics
         if: always()
-        run: cat /tmp/sccache.log || true
-
-      - name: Show sccache stats
-        if: always()
-        run: sccache --show-stats || true
-
-      - name: Verify
-        run: |
-          ls -la firefox-src/obj-*/dist/bin/cloakfox* || true
-          grep "setCanvasSeed" firefox-src/dom/webidl/Window.webidl && echo "C++ API: FOUND" || echo "C++ API: NOT FOUND"
-
-      - name: Package same-build native runtime inputs
+        run: ccache --show-stats
+      - name: Stage the packaged app and its exact runtime inputs
         run: |
           set -euo pipefail
-          BIN=$(find firefox-src/obj-* -path '*/dist/bin/xpcshell' -type f -print -quit)
-          test -n "$BIN"
-          python3 scripts/ci/gecko_native_inputs.py pack --source firefox-src --binary "$(dirname "$BIN")" \
-            --inputs "$RUNNER_TEMP/gecko-native-inputs" --commit "$GITHUB_SHA"
+          obj=firefox-src/obj-aarch64-apple-darwin
+          out="$RUNNER_TEMP/gecko-cross"
+          mkdir "$out"
+          python3 scripts/ci/gecko_native_inputs.py pack --source firefox-src --binary "$obj/dist/bin" \
+            --inputs "$out/native-inputs" --commit "$GITHUB_SHA"
+          # Use the Firefox installer manifest, never the loose developer bundle.
+          make -C "$obj" stage-package
+          app="$obj/dist/cloakfox/Cloakfox.app"
+          test -x "$app/Contents/MacOS/cloakfox"
+          test -s "$app/Contents/Resources/omni.ja"
+          python3 scripts/ci/sign_canonical_gpu.py verify --path "$app/Contents/Resources/canonical-gpu" --commit "$GITHUB_SHA"
+          tar -C "$obj/dist/cloakfox" -czf "$out/Cloakfox.app.tar.gz" Cloakfox.app
+          cp firefox-src/.tools-gecko/{toolchain.txt,gecko-clang-artifact.json} "$out/"
+          cp "$RUNNER_TEMP/source.sha512" firefox-src/mozconfig "$out/"
+          python3 scripts/ci/engine_artifact.py seal --kind gecko --directory "$out"
+      - name: Preserve sealed cross-build for packaging retries
+        id: cross
+        uses: actions/upload-artifact@v4
+        with:
+          name: gecko-cross-arm64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gecko-cross/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
-      - name: Package
+  native-build:
+    needs: [resolve, cross-build]
+    if: needs.resolve.outputs.found != 'true'
+    outputs:
+      artifact-id: ${{ steps.native.outputs.artifact-id }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.cross-build.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/gecko-cross
+      - name: Verify same-run cross-build, architecture and identity
         run: |
           set -euo pipefail
-          cd firefox-src && ./mach package
-          # Extract app from mach package DMG
-          DMG_PATH=$(find obj-*/dist -name "*.dmg" -maxdepth 1 | head -1)
-          hdiutil attach "$DMG_PATH" -mountpoint /tmp/mach-dmg -nobrowse
-          # Copy app, strip extended attributes, and ad-hoc codesign
-          mkdir -p /tmp/dmg-staging
-          cp -R /tmp/mach-dmg/Cloakfox.app /tmp/dmg-staging/
-          xattr -cr /tmp/dmg-staging/Cloakfox.app
-          python3 ../scripts/ci/sign_canonical_gpu.py app --path /tmp/dmg-staging/Cloakfox.app --commit "$GITHUB_SHA"
-          hdiutil detach /tmp/mach-dmg
-          # Create branded DMG with background, icon positioning, and Applications shortcut
-          mkdir -p ../dist
+          python3 scripts/ci/engine_artifact.py verify --kind gecko --directory "$RUNNER_TEMP/gecko-cross"
+          cd "$RUNNER_TEMP"
+          python3 - <<'PYTHON'
+          import tarfile
+          with tarfile.open('gecko-cross/Cloakfox.app.tar.gz') as archive:
+              archive.extractall('dmg-staging', filter='data')
+          PYTHON
+          app=dmg-staging/Cloakfox.app
+          for file in cloakfox XUL; do
+            test "$(lipo -archs "$app/Contents/MacOS/$file")" = arm64
+          done
+          test -x "$app/Contents/MacOS/cloakfox"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = org.mozilla.cloakfox
+          test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = cloakfox
+      - name: Sign and package Cloakfox on macOS
+        run: |
+          set -euo pipefail
+          brew install create-dmg
+          app="$RUNNER_TEMP/dmg-staging/Cloakfox.app"
+          xattr -cr "$app"
+          python3 scripts/ci/sign_canonical_gpu.py app --path "$app" --commit "$GITHUB_SHA"
+          mkdir -p dist
           create-dmg \
             --volname "Cloakfox" \
-            --volicon "../additions/browser/branding/cloakfox/firefox.icns" \
-            --background "../additions/browser/branding/cloakfox/background.png" \
+            --volicon "additions/browser/branding/cloakfox/firefox.icns" \
+            --background "additions/browser/branding/cloakfox/background.png" \
             --window-pos 200 120 \
             --window-size 660 400 \
             --icon-size 128 \
@@ -259,16 +272,30 @@ jobs:
             --hide-extension "Cloakfox.app" \
             --no-internet-enable \
             --format UDZO \
-            ../dist/Cloakfox-macos-arm64.dmg \
-            /tmp/dmg-staging
+            dist/Cloakfox-macos-arm64.dmg \
+            "$RUNNER_TEMP/dmg-staging"
 
+      - name: Verify the finished DMG and signed app
+        run: |
+          set -euo pipefail
+          dmg=dist/Cloakfox-macos-arm64.dmg
+          mount="$RUNNER_TEMP/gecko-dmg"
+          hdiutil verify "$dmg"
+          hdiutil attach "$dmg" -mountpoint "$mount" -nobrowse -readonly
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --deep --strict "$mount/Cloakfox.app"
+          cmp "$mount/Cloakfox.app/Contents/MacOS/cloakfox" "$RUNNER_TEMP/dmg-staging/Cloakfox.app/Contents/MacOS/cloakfox"
+          python3 scripts/ci/sign_canonical_gpu.py verify --path "$mount/Cloakfox.app/Contents/Resources/canonical-gpu" --commit "$GITHUB_SHA"
       - name: Seal package and its exact native runtime inputs
         run: |
-          mkdir -p "$RUNNER_TEMP/gecko-package/native-inputs"
-          cp dist/Cloakfox-macos-arm64.dmg "$RUNNER_TEMP/gecko-package/"
-          cp "$RUNNER_TEMP/gecko-native-inputs/"* "$RUNNER_TEMP/gecko-package/native-inputs/"
-          { xcodebuild -version; xcrun --show-sdk-version; rustc --version; cbindgen --version; } > "$RUNNER_TEMP/gecko-package/toolchain.txt"
-          python3 scripts/ci/engine_artifact.py seal --kind gecko --directory "$RUNNER_TEMP/gecko-package"
+          set -euo pipefail
+          out="$RUNNER_TEMP/gecko-package"
+          mkdir "$out"
+          cp dist/Cloakfox-macos-arm64.dmg "$out/"
+          cp -R "$RUNNER_TEMP/gecko-cross/"{native-inputs,toolchain.txt,gecko-clang-artifact.json,mozconfig,source.sha512} "$out/"
+          cp "$RUNNER_TEMP/gecko-cross/engine-artifact.json" "$out/cross-build.json"
+          { xcodebuild -version; xcrun --show-sdk-version; } >> "$out/toolchain.txt"
+          python3 scripts/ci/engine_artifact.py seal --kind gecko --directory "$out"
       - name: Publish immutable Gecko native package
         id: native
         uses: actions/upload-artifact@v4
