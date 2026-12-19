@@ -1,0 +1,23 @@
+diff --git a/dom/canvas/OffscreenCanvas.cpp b/dom/canvas/OffscreenCanvas.cpp
+--- a/dom/canvas/OffscreenCanvas.cpp
++++ b/dom/canvas/OffscreenCanvas.cpp
+@@ -17,6 +17,7 @@
+ #include "mozilla/CheckedInt.h"
+ #include "mozilla/Logging.h"
+ #include "mozilla/StaticPrefs_cloakfox.h"
++#include "mozilla/StaticPrefs_webgl.h"
+ #include "mozilla/dom/BlobImpl.h"
+ #include "mozilla/dom/DocumentInlines.h"
+ #include "mozilla/dom/OffscreenCanvasBinding.h"
+@@ -228,6 +229,11 @@
+       contextType = CanvasContextType::WebGL1;
+       break;
+     case OffscreenRenderingContextId::Webgl2:
++      // Match HTMLCanvasElement on both the main thread and workers.
++      if (!StaticPrefs::webgl_enable_webgl2()) {
++        aResult.SetNull();
++        return;
++      }
+       contextType = CanvasContextType::WebGL2;
+       break;
+     case OffscreenRenderingContextId::Webgpu:
