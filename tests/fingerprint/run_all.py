@@ -88,6 +88,26 @@ def probe_environment(path: Path, environment):
     return environment
 
 
+def _signal_probe_group(pgid: int, sig: int) -> None:
+    try:
+        os.killpg(pgid, sig)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        # Darwin can report EPERM while the last group member is exiting.
+        # Signal 0 checks existence without sending another destructive signal.
+        # Only ESRCH proves the entire group is gone, even if its leader exited.
+        for _ in range(20):
+            time.sleep(.025)
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                continue
+        raise
+
+
 def run_probe(path: Path, timeout: float):
     # File-backed capture cannot hang waiting for inherited browser pipe handles.
     with tempfile.TemporaryFile() as log:
@@ -101,10 +121,7 @@ def run_probe(path: Path, timeout: float):
             # Each POSIX attempt owns a new session. Clean its browser/server
             # descendants even when the probe itself exited before quitting them.
             if os.name == 'posix':
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+                _signal_probe_group(process.pid, signal.SIGTERM)
             elif process.poll() is None:
                 process.terminate()
             try:
@@ -113,10 +130,7 @@ def run_probe(path: Path, timeout: float):
                 process.kill()
                 process.wait(timeout=5)
             if os.name == 'posix':
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                _signal_probe_group(process.pid, signal.SIGKILL)
         log.seek(0)
         output = log.read().decode('utf-8', errors='replace')
         if code == 3:

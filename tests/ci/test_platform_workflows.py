@@ -15,6 +15,19 @@ def jobs(name):
 
 
 class PlatformWorkflows(unittest.TestCase):
+    def test_gecko_only_is_opt_in_for_manual_branch_runs(self):
+        text = (WORKFLOWS / 'build-macos.yml').read_text()
+        inputs = text.split('  workflow_dispatch:', 1)[1].split('  push:', 1)[0]
+        self.assertIn('gecko_only:', inputs)
+        self.assertIn('type: boolean', inputs)
+        self.assertIn('default: false', inputs)
+        graph = jobs('build-macos.yml')
+        self.assertIn("if: github.event_name != 'workflow_dispatch' || github.ref_type != 'branch' || !inputs.gecko_only",
+                      graph['chromium'])
+        self.assertIn('needs: [build-macos, chromium]', graph['dual-engine-tests'])
+        for name in ('unit-tests', 'build-macos', 'fingerprint-tests', 'release'):
+            self.assertNotIn('gecko_only', graph[name])
+
     def test_macos_tag_release_requires_only_macos_and_shared_checks(self):
         graph = jobs('build-macos.yml')
         release = graph['release']

@@ -66,6 +66,42 @@ class ProbeOutcomePolicy(unittest.TestCase):
                 self.assertEqual(result['exitCode'], 2)
                 self.assertTrue(result['allowance']['reason'])
 
+    def test_cleanup_accepts_permission_race_only_after_group_disappears(self):
+        import signal
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            probe = Path(folder) / 'probe_exit.py'
+            probe.write_text('raise SystemExit(7)')
+            for denied in (signal.SIGTERM, signal.SIGKILL):
+                with self.subTest(denied=denied):
+                    # Darwin can return EPERM during exit, then ESRCH after reaping.
+                    effects = [PermissionError(), PermissionError(), ProcessLookupError()]
+                    if denied == signal.SIGKILL:
+                        effects.insert(0, None)
+                    else:
+                        effects.append(ProcessLookupError())
+                    with patch.object(runner.os, 'killpg', side_effect=effects) as send:
+                        code, _ = runner.run_probe(probe, timeout=2)
+                    self.assertEqual(code, 7)
+                    self.assertEqual([call.args[1] for call in send.call_args_list],
+                                     [signal.SIGTERM, 0, 0, signal.SIGKILL] if denied == signal.SIGTERM
+                                     else [signal.SIGTERM, signal.SIGKILL, 0, 0])
+
+    def test_cleanup_does_not_hide_denied_signal_to_live_group(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            probe = Path(folder) / 'probe_exit.py'
+            probe.write_text('raise SystemExit(0)')
+            for check in (None, PermissionError()):
+                def send(pgid, sig):
+                    if sig or isinstance(check, PermissionError):
+                        raise PermissionError('cleanup denied')
+                with self.subTest(check=check), patch.object(runner.os, 'killpg', side_effect=send):
+                    with self.assertRaisesRegex(PermissionError, 'cleanup denied'):
+                        runner.run_probe(probe, timeout=2)
+
     def test_probe_attempt_cleans_descendants_on_success_and_timeout(self):
         import os
         import signal
@@ -77,15 +113,18 @@ class ProbeOutcomePolicy(unittest.TestCase):
             with self.subTest(finish=finish), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 pidfile = root / 'descendant.pid'
-                descendant = 'import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(30)'
+                # Wait for the handler so the success case actually requires SIGKILL.
+                descendant = ('import os,signal,time;from pathlib import Path;'
+                              'signal.signal(signal.SIGTERM,signal.SIG_IGN);'
+                              f'Path({str(pidfile)!r}).write_text(str(os.getpid()));time.sleep(30)')
                 probe = root / 'probe_child.py'
                 probe.write_text('import subprocess,sys,time\nfrom pathlib import Path\n'
                     f'child=subprocess.Popen([sys.executable,"-c",{descendant!r}])\n'
-                    f'Path({str(pidfile)!r}).write_text(str(child.pid))\n'
+                    f'while not Path({str(pidfile)!r}).exists(): time.sleep(.01)\n'
                     'print("partial probe output",flush=True)\n' +
                     ('raise SystemExit(0)\n' if finish else 'time.sleep(30)\n'))
                 try:
-                    code, output = runner.run_probe(probe, timeout=.3)
+                    code, output = runner.run_probe(probe, timeout=1)
                     self.assertEqual(code, 0 if finish else 3)
                     self.assertIn('partial probe output', output)
                     pid = int(pidfile.read_text())
@@ -97,6 +136,7 @@ class ProbeOutcomePolicy(unittest.TestCase):
                             break
                         time.sleep(.01)
                     self.assertTrue(not state or state.startswith('Z'), state)
+                    pidfile.unlink()
                 finally:
                     if pidfile.exists():
                         try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
