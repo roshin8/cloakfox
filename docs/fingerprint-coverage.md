@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Historical inventory.** This page describes an earlier extension architecture. Its signal counts and coverage claims are outdated. See [Fingerprint spoofing in the current browser](../README.md#fingerprint-spoofing) for current defaults, options, and limits.
+
 # 🛡️ Cloakfox fingerprint coverage
 
 > **At a glance:** Cloakfox intercepts **84 fingerprinting signals** across the browser. Most are spoofed at the **C++ engine level** (undetectable to JavaScript), driven by a WebExtension that generates **per-container, per-domain unique values**. Another 15 signals are out of scope (wrong layer) or genuinely not portable.
