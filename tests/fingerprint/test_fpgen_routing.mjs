@@ -32,8 +32,9 @@ test('missing-source BrowserForge identities preserve full mapped output and PRN
   const r=runtime();for(const [key,value] of Object.entries(settings))r.prefs.set('cloakfox.container.7.'+key,value);
   const cfg=r.fill(seed,7);
   assert.equal(cfg['document:lastModified:hidden'],false);
-  // Compare with the historical snapshot using its old timestamp default.
-  assert.equal(hash({...cfg, 'document:lastModified:hidden':true}),expected);
+  assert.equal(cfg['voices:blockIfNotDefined'],false);
+  // Restore only the two historical defaults for the original mapper digest.
+  assert.equal(hash({...cfg, 'document:lastModified:hidden':true, 'voices:blockIfNotDefined':true}),expected);
   r.prefs.set('cloakfox.container.7.persona_source','browserforge');
   assert.deepEqual(r.fill(seed,7),cfg);
  }
