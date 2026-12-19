@@ -1,0 +1,166 @@
+diff --git a/dom/base/TimezoneManager.h b/dom/base/TimezoneManager.h
+--- a/dom/base/TimezoneManager.h
++++ b/dom/base/TimezoneManager.h
+@@ -2,6 +2,7 @@
+ #define mozilla_dom_TimezoneManager_h
+
+ #include "nsString.h"
++#include "prtime.h"
+ #include "RoverfoxStorageManager.h"
+
+ struct JSContext;
+@@ -10,8 +11,13 @@
+ namespace mozilla {
+ namespace dom {
+
++class Document;
++
+ class TimezoneManager {
+  public:
++  static void ExplodeTime(const Document& aDocument, PRTime aTime,
++                          PRExplodedTime& aOut);
++
+   // Store WITHOUT disabling the context's own setter. Used for the ucid-0
+   // fallback write below: calling the disabling form there permanently
+   // disabled the DEFAULT container's setter as a side effect of another
+diff --git a/dom/base/TimezoneManager.cpp b/dom/base/TimezoneManager.cpp
+--- a/dom/base/TimezoneManager.cpp
++++ b/dom/base/TimezoneManager.cpp
+@@ -7,9 +7,58 @@
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/Document.h"
+ #include "nsDocShell.h"
++#include "mozilla/CheckedInt.h"
++#include "mozilla/StaticPrefs_cloakfox.h"
++#include "mozilla/intl/TimeZone.h"
++#include "nsIPrincipal.h"
++#include "nsRFPService.h"
+
+ namespace mozilla {
+ namespace dom {
++
++// The protected default is UTC, including unavailable zone data. Resolve
++// DST at the requested instant without changing the process timezone.
++static int32_t DocumentOffsetMs(uint32_t aUserContextId, PRTime aTime) {
++  nsAutoString id;
++  if (!TimezoneManager::GetTimezone(aUserContextId, id) ||
++      id.IsEmpty() || id.EqualsLiteral("UTC")) {
++    return 0;
++  }
++  NS_ConvertUTF16toUTF8 utf8(id);
++  auto zone = intl::TimeZone::TryCreate(
++      Some(Span<const char>(utf8.get(), utf8.Length())));
++  if (zone.isErr()) {
++    return 0;
++  }
++  auto result = zone.unwrap()->GetOffsetMs(aTime / PR_USEC_PER_MSEC);
++  return result.isOk() ? result.unwrap() : 0;
++}
++
++/* static */ void TimezoneManager::ExplodeTime(const Document& aDocument,
++                                               PRTime aTime,
++                                               PRExplodedTime& aOut) {
++  if (aDocument.ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC)) {
++    PR_ExplodeTime(aTime, PR_GMTParameters, &aOut);
++    return;
++  }
++
++  nsIPrincipal* principal = aDocument.NodePrincipal();
++  if (!StaticPrefs::cloakfox_enabled() || principal->IsSystemPrincipal()) {
++    PR_ExplodeTime(aTime, PR_LocalTimeParameters, &aOut);
++    return;
++  }
++
++  // Detached XML documents retain the principal of their creator.
++  int32_t offset = DocumentOffsetMs(
++      principal->OriginAttributesRef().mUserContextId, aTime);
++  auto local = CheckedInt<int64_t>(aTime) + int64_t(offset) * PR_USEC_PER_MSEC;
++  if (!local.isValid()) {
++    PR_ExplodeTime(aTime, PR_GMTParameters, &aOut);
++    return;
++  }
++  PR_ExplodeTime(local.value(), PR_GMTParameters, &aOut);
++  aOut.tm_params.tp_gmt_offset = offset / PR_MSEC_PER_SEC;
++}
+
+ /* static */ bool TimezoneManager::GetTimezone(uint32_t userContextId, nsAString& outTimezone) {
+     // The container overlay is authoritative even after the one-shot setter
+diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -7,6 +7,7 @@
+  */
+
+ #include "mozilla/dom/Document.h"
++#include "mozilla/dom/TimezoneManager.h"
+ #include "mozilla/StaticPrefs_cloakfox.h"
+ #include "MaskConfig.hpp"
+
+@@ -4640,11 +4641,10 @@
+   }
+ }
+
+-static void GetFormattedTimeString(PRTime aTime, bool aUniversal,
++static void GetFormattedTimeString(PRTime aTime, const Document& aDocument,
+                                    nsAString& aFormattedTimeString) {
+   PRExplodedTime prtime;
+-  PR_ExplodeTime(aTime, aUniversal ? PR_GMTParameters : PR_LocalTimeParameters,
+-                 &prtime);
++  TimezoneManager::ExplodeTime(aDocument, aTime, prtime);
+   // "MM/DD/YYYY hh:mm:ss"
+   char formatedTime[24];
+   if (SprintfLiteral(formatedTime, "%02d/%02d/%04d %02d:%02d:%02d",
+@@ -4669,9 +4669,7 @@
+   if (!mLastModified.IsEmpty()) {
+     aLastModified.Assign(mLastModified);
+   } else {
+-    GetFormattedTimeString(PR_Now(),
+-                           ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
+-                           aLastModified);
++    GetFormattedTimeString(PR_Now(), *this, aLastModified);
+   }
+ }
+
+@@ -12374,9 +12372,7 @@
+
+   mLastModified.Truncate();
+   if (modDate != 0) {
+-    GetFormattedTimeString(modDate,
+-                           ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
+-                           mLastModified);
++    GetFormattedTimeString(modDate, *this, mLastModified);
+   }
+ }
+
+diff --git a/dom/xslt/xslt/txEXSLTFunctions.cpp b/dom/xslt/xslt/txEXSLTFunctions.cpp
+--- a/dom/xslt/xslt/txEXSLTFunctions.cpp
++++ b/dom/xslt/xslt/txEXSLTFunctions.cpp
+@@ -8,6 +8,7 @@
+ #include "mozilla/MacroArgs.h"
+ #include "mozilla/MacroForEach.h"
+ #include "mozilla/dom/DocumentFragmentBinding.h"
++#include "mozilla/dom/TimezoneManager.h"
+ #include "nsAtom.h"
+ #include "nsComponentManagerUtils.h"
+ #include "nsContentCreatorFunctions.h"
+@@ -584,11 +585,6 @@
+       Document* sourceDoc = getSourceDocument(aContext);
+       NS_ENSURE_STATE(sourceDoc);
+
+-      PRTimeParamFn timezone =
+-          sourceDoc->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC)
+-              ? PR_GMTParameters
+-              : PR_LocalTimeParameters;
+-
+       PRTime time =
+           sourceDoc->ShouldResistFingerprinting(RFPTarget::ReduceTimerPrecision)
+               ? (PRTime)nsRFPService::ReduceTimePrecisionAsSecs(
+@@ -596,7 +592,7 @@
+                     RTPCallerType::ResistFingerprinting) *
+                     PR_USEC_PER_SEC
+               : PR_Now();
+-      PR_ExplodeTime(time, timezone, &prtime);
++      mozilla::dom::TimezoneManager::ExplodeTime(*sourceDoc, time, prtime);
+
+       int32_t offset =
+           (prtime.tm_params.tp_gmt_offset + prtime.tm_params.tp_dst_offset) /
