@@ -3,7 +3,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
 +++ b/dom/media/webspeech/synth/SpeechSynthesis.cpp
 @@ -5,7 +5,10 @@
  #include "SpeechSynthesis.h"
-
+ 
  #include "AutoplayPolicy.h"
 +#include "MaskConfig.hpp"
  #include "mozilla/Logging.h"
@@ -15,7 +15,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
 @@ -116,8 +119,30 @@
    return voiceCount != 0;
  }
-
+ 
 +static bool ProtectSystemVoices(Document* aDoc) {
 +  // An explicit registry list is already isolated from system voices.
 +  return StaticPrefs::cloakfox_enabled() &&
@@ -42,7 +42,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
 +    aUtterance.DispatchSpeechSynthesisEvent(u"error"_ns, 0, nullptr, 0, u""_ns);
      return;
    }
-
+ 
 @@ -238,17 +263,6 @@
  void SpeechSynthesis::GetVoices(
      nsTArray<RefPtr<SpeechSynthesisVoice> >& aResult) {
@@ -63,7 +63,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
    nsCOMPtr<nsIDocShell> docShell = window ? window->GetDocShell() : nullptr;
 @@ -264,6 +278,57 @@
    }
-
+ 
    nsISupports* voiceParent = NS_ISUPPORTS_CAST(nsIObserver*, this);
 +  Document* doc = window ? window->GetExtantDoc() : nullptr;
 +  uint32_t speechVoiceCtxId =
@@ -116,12 +116,12 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
 +    }
 +    aResult.AppendElement(std::move(voice));
 +  };
-
+ 
    for (uint32_t i = 0; i < voiceCount; i++) {
      nsAutoString uri;
 @@ -275,7 +340,7 @@
      }
-
+ 
      // Per-context voice filtering: skip voices not in allowed list
 -    if (mozilla::dom::SpeechVoicesManager::HasVoices(speechVoiceCtxId)) {
 +    if (filter) {
@@ -131,7 +131,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
 @@ -284,13 +349,35 @@
        }
      }
-
+ 
 -    SpeechSynthesisVoice* voice = mVoiceCache.GetWeak(uri);
 -
 -    if (!voice) {
@@ -169,15 +169,15 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech
 +      appendVoice(localUris[j], &aliases[j]);
 +    }
    }
-
+ 
    mVoiceCache.Clear();
 diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.h b/dom/media/webspeech/synth/SpeechSynthesisVoice.h
 --- a/dom/media/webspeech/synth/SpeechSynthesisVoice.h
 +++ b/dom/media/webspeech/synth/SpeechSynthesisVoice.h
 @@ -45,7 +45,16 @@
-
+ 
    nsCOMPtr<nsISupports> mParent;
-
+ 
 +  // Keep the registry key private. Aliases have static lifetime and never
 +  // replace the URI used to route an utterance to a local speech service.
    nsString mUri;
@@ -189,14 +189,14 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.h b/dom/media/webspe
 +  const Alias* mAlias = nullptr;
 +  bool mAliasDefault = false;
  };
-
+ 
  }  // namespace mozilla::dom
 diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
 --- a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
 +++ b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
 @@ -30,10 +30,18 @@
  nsISupports* SpeechSynthesisVoice::GetParentObject() const { return mParent; }
-
+ 
  void SpeechSynthesisVoice::GetVoiceURI(nsString& aRetval) const {
 +  if (mAlias) {
 +    aRetval.Assign(mAlias->uri);
@@ -204,7 +204,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webs
 +  }
    aRetval = mUri;
  }
-
+ 
  void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
 +  if (mAlias) {
 +    aRetval.Assign(mAlias->name);
@@ -215,7 +215,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webs
    NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
 @@ -41,6 +49,10 @@
  }
-
+ 
  void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
 +  if (mAlias) {
 +    aRetval.Assign(mAlias->lang);
@@ -226,7 +226,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webs
    NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
 @@ -48,6 +60,9 @@
  }
-
+ 
  bool SpeechSynthesisVoice::LocalService() const {
 +  if (mAlias) {
 +    return true;
@@ -236,7 +236,7 @@ diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webs
        nsSynthVoiceRegistry::GetInstance()->IsLocalVoice(mUri, &isLocal);
 @@ -58,6 +73,9 @@
  }
-
+ 
  bool SpeechSynthesisVoice::Default() const {
 +  if (mAlias) {
 +    return mAliasDefault;
@@ -250,7 +250,7 @@ diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webs
 @@ -323,6 +323,11 @@
    if (MaskConfig::GetBool("voices:blockIfNotDefined").value_or(false) ||
        MaskConfig::GetJson().contains("voices")) return NS_OK;
-
+ 
 +  // Default or language-only utterances must also stay on local services.
 +  if (StaticPrefs::cloakfox_enabled() && !aLocalService) {
 +    return NS_OK;
@@ -261,10 +261,10 @@ diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webs
  }
 @@ -657,7 +662,7 @@
    nsAutoString uri;
-
+ 
    if (aUtterance.mVoice) {
 -    aUtterance.mVoice->GetVoiceURI(uri);
 +    uri = aUtterance.mVoice->mUri;
    }
-
+ 
    // Get current audio volume to apply speech call
