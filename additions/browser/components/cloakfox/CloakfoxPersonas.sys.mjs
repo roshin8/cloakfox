@@ -636,7 +636,8 @@ function bfToCloakKeys(fp, prng, version = FIREFOX_VERSION, browser = "firefox")
   // tamper signature. Emit the dpr itself.
   const dpr = keys["window.devicePixelRatio"] || 1;
   keys["mediaFeature:resolution"]   = dpr;
-  keys["voices:blockIfNotDefined"]              = true;
+  // The native voice list only exposes local, language-matched aliases.
+  keys["voices:blockIfNotDefined"]              = false;
   keys["voices:fakeCompletion"]                 = true;
   keys["voices:fakeCompletion:charsPerSecond"]  = 12;
   keys["permissions:spoof"]            = true;

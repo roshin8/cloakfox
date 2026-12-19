@@ -1,7 +1,7 @@
 diff --git a/toolkit/modules/ActorManagerParent.sys.mjs b/toolkit/modules/ActorManagerParent.sys.mjs
 --- a/toolkit/modules/ActorManagerParent.sys.mjs
 +++ b/toolkit/modules/ActorManagerParent.sys.mjs
-@@ -109,16 +109,237 @@
+@@ -109,16 +109,220 @@
  
  /**
   * Fission-compatible JSWindowActor implementations.
@@ -25,23 +25,6 @@ diff --git a/toolkit/modules/ActorManagerParent.sys.mjs b/toolkit/modules/ActorM
 +    },
 +    child: {
 +      esModuleURI: "resource:///actors/CloakfoxMediaQueryChild.sys.mjs",
-+      events: { DOMDocElementInserted: { capture: true } },
-+    },
-+    allFrames: true,
-+    safeForUntrustedWebProcess: true,
-+    matches: ["http://*/*", "https://*/*", "file:///*"],
-+  },
-+  // Cloakfox: persona-OS-coherent speechSynthesis.getVoices(). The real
-+  // host TTS voice list is a blatant OS tell (macOS/Windows/Linux ship
-+  // entirely different voices). Fake voices are real SpeechSynthesisVoice
-+  // instances backed by a chrome-side WeakMap, served via the inherited
-+  // prototype getters so no own-property tell appears.
-+  CloakfoxSpeech: {
-+    parent: {
-+      esModuleURI: "resource:///actors/CloakfoxSpeechParent.sys.mjs",
-+    },
-+    child: {
-+      esModuleURI: "resource:///actors/CloakfoxSpeechChild.sys.mjs",
 +      events: { DOMDocElementInserted: { capture: true } },
 +    },
 +    allFrames: true,

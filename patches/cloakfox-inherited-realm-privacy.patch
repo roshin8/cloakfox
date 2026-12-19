@@ -125,7 +125,7 @@ diff --git a/dom/ipc/jsactor/JSWindowActorProtocol.cpp b/dom/ipc/jsactor/JSWindo
          "Window protocol '%s' doesn't match subframes", mName.get()));
      return false;
    }
-@@ -347,17 +348,44 @@
+@@ -347,17 +348,43 @@
        !MessageManagerGroupMatches(aBrowsingContext)) {
      aRv.ThrowNotSupportedError(nsPrintfCString(
          "Window protocol '%s' doesn't match message manager group",
@@ -140,7 +140,6 @@ diff --git a/dom/ipc/jsactor/JSWindowActorProtocol.cpp b/dom/ipc/jsactor/JSWindo
 +    // privileged, opaque, and browser-internal documents remain excluded.
 +    const bool privacyActor =
 +        mName.EqualsLiteral("CloakfoxMediaQuery") ||
-+        mName.EqualsLiteral("CloakfoxSpeech") ||
 +        mName.EqualsLiteral("CloakfoxKeyboard") ||
 +        mName.EqualsLiteral("CloakfoxFeatureDetect") ||
 +        mName.EqualsLiteral("CloakfoxMidi") ||

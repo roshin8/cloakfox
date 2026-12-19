@@ -66,6 +66,27 @@ test('startup migrates legacy identity only and keeps seeds and unrelated cfg', 
   for (const name of ['math_seed','keyboard_seed','timing_seed']) assert.equal(h.prefs.get(`cloakfox.container.7.${name}`), seed);
   const first = h.prefs.get('cloakfox.s.cloak_cfg_7'); h.start(); assert.equal(h.prefs.get('cloakfox.s.cloak_cfg_7'), first);
 });
+test('speech migration retains explicit choices and standalone blocks', () => {
+  const key = 'voices:blockIfNotDefined';
+  const old = { ...legacy(), [key]: true, 'voices:fakeCompletion': true,
+    'voices:fakeCompletion:charsPerSecond': 12 };
+  for (const choice of [undefined, true, false]) {
+    const h = harness();
+    setExisting(h, old);
+    if (choice !== undefined) h.prefs.set('cloakfox.container.7.override.' + key, choice);
+    for (let i = 0; i < 2; i++) {
+      h.start();
+      assert.equal(h.cfg()[key], choice ?? false);
+      assert.equal(h.cfg()['canvas:seed'], 123);
+    }
+  }
+  for (const cfg of [{ ...legacy(), [key]: true }, { ...old, voices: [] }]) {
+    const h = harness();
+    setExisting(h, cfg);
+    h.start();
+    assert.equal(h.cfg()[key], true);
+  }
+});
 test('timestamp migration retains explicit choices across repeated startup', () => {
   const key = 'document:lastModified:hidden';
   for (const choice of [undefined, true, false]) {

@@ -277,6 +277,14 @@ function ensureContainerSeeds(ucid) {
         }
         // Refresh the old automatic default before applyOverrides restores explicit choices.
         parsed["document:lastModified:hidden"] = false;
+        // Only migrate the old generated speech defaults. A standalone
+        // block or an explicitly supplied registry remains authoritative.
+        if (parsed["voices:blockIfNotDefined"] === true &&
+            parsed["voices:fakeCompletion"] === true &&
+            parsed["voices:fakeCompletion:charsPerSecond"] === 12 &&
+            !("voices" in parsed)) {
+          parsed["voices:blockIfNotDefined"] = false;
+        }
         writeHttpProfilePrefs(ucid, parsed["navigator.userAgent"] || "");
         const migrated = JSON.stringify(withSessionTiming(applyOverrides(ucid, migratePersonaVersion(parsed)), ucid));
         if (migrated !== current) {

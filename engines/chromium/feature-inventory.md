@@ -29,7 +29,7 @@ Gecko158 additions missing from the old157 checklist include AudioWorklet privac
 <!-- BEGIN GENERATED GECKO INVENTORY -->
 ## Active Gecko 159.0 source inventory
 
-Canonical patch resolver: 185 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
+Canonical patch resolver: 186 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
 
 Canvas/GPU/config entries have partial Chromium equivalents described above. Gecko UI, branding, build and compatibility patches can be engine-specific; no patch is mechanically applied to Chromium.
 
@@ -218,6 +218,7 @@ Canvas/GPU/config entries have partial Chromium equivalents described above. Gec
 - `patches/cloakfox-window-modes.patch`
 - `patches/cloakfox-document-timezone.patch`
 - `patches/cloakfox-offscreen-webgl2.patch`
+- `patches/cloakfox-speech-local-voices.patch`
 
 ## Optional/privacy preference inventory
 
@@ -512,7 +513,6 @@ Gecko privileged actors are not installed in Chromium. Equivalent privacy behavi
 - `additions/browser/components/cloakfox/actors/CloakfoxMathChild.sys.mjs`
 - `additions/browser/components/cloakfox/actors/CloakfoxMediaQueryChild.sys.mjs`
 - `additions/browser/components/cloakfox/actors/CloakfoxMidiChild.sys.mjs`
-- `additions/browser/components/cloakfox/actors/CloakfoxSpeechChild.sys.mjs`
 - `additions/browser/components/cloakfox/actors/CloakfoxTabHistoryChild.sys.mjs`
 - `additions/browser/components/cloakfox/actors/CloakfoxTimezoneChild.sys.mjs`
 - `additions/browser/components/cloakfox/actors/CloakfoxTimingChild.sys.mjs`

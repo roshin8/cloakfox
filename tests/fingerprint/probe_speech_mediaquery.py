@@ -1,13 +1,9 @@
 """speechSynthesis + matchMedia spoofing regression probe.
 
-Two OS-coherence vectors, both spoofed by JSWindowActors that derive the persona
-OS from navigator.platform:
+Requires a local English speech service.
 
-  * CloakfoxSpeech    — speechSynthesis.getVoices() returns an OS-coherent voice
-                        list. The real host TTS voices are a blatant OS tell
-                        (macOS ships Samantha/Alex, Windows David/Zira, Linux
-                        eSpeak), so a Windows persona listing macOS voices would
-                        contradict its own navigator.
+  * SpeechSynthesis — native voices present platform-specific labels and
+                        retain their local service for playback.
   * CloakfoxMediaQuery — pins fingerprinting-relevant CSS media features
                         (pointer/hover, forced-colors,
                         color-gamut, dynamic-range) so they are persona-coherent
@@ -29,7 +25,7 @@ Checks (host-independent):
   6. Stealth: the wrappers must be native-identical — MediaQueryList.prototype
      .matches getter named "get matches" + [native code], no own properties on
      a MediaQueryList instance or on speechSynthesis, getVoices name/arity
-     correct, and the fake voices are real SpeechSynthesisVoice instances with
+     correct, and the voices are native SpeechSynthesisVoice instances with
      zero own properties (served via the inherited prototype getters).
 
 Exit codes: 0 pass · 1 a spoof/stealth check regressed · 2 couldn't run.
@@ -156,7 +152,7 @@ def main(bin_path: str) -> int:
     # 1. voices present + OS-coherent
     if not r["voices"]:
         fails.append("speechSynthesis.getVoices() returned no voices "
-                     "(actor did not fire)")
+                     "(check the local English speech service)")
     else:
         marker = OS_VOICE_MARKERS[persona_os]
         markers = marker if isinstance(marker, tuple) else (marker,)
@@ -222,9 +218,9 @@ def main(bin_path: str) -> int:
         fails.append(f"speechSynthesis has {r['synth_own_keys']} own enumerable "
                      "keys (native 0)")
     if r["voices"] and not r["voice_is_instance"]:
-        fails.append("fake voices are not SpeechSynthesisVoice instances")
+        fails.append("voices are not SpeechSynthesisVoice instances")
     if r["voices"] and r["voice_own_props"]:
-        fails.append(f"fake voice has {r['voice_own_props']} own props "
+        fails.append(f"voice has {r['voice_own_props']} own props "
                      "(native 0 — must be served via prototype getters)")
 
     if fails:

@@ -1,0 +1,270 @@
+diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech/synth/SpeechSynthesis.cpp
+--- a/dom/media/webspeech/synth/SpeechSynthesis.cpp
++++ b/dom/media/webspeech/synth/SpeechSynthesis.cpp
+@@ -5,7 +5,10 @@
+ #include "SpeechSynthesis.h"
+
+ #include "AutoplayPolicy.h"
++#include "MaskConfig.hpp"
+ #include "mozilla/Logging.h"
++#include "mozilla/StaticPrefs_cloakfox.h"
++#include "mozilla/dom/Navigator.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/Element.h"
+ #include "mozilla/dom/SpeechSynthesisBinding.h"
+@@ -116,8 +119,30 @@
+   return voiceCount != 0;
+ }
+
++static bool ProtectSystemVoices(Document* aDoc) {
++  // An explicit registry list is already isolated from system voices.
++  return StaticPrefs::cloakfox_enabled() &&
++         (!aDoc || !aDoc->NodePrincipal()->IsSystemPrincipal()) &&
++         !MaskConfig::GetJson().contains("voices");
++}
++
++static bool BlockSystemVoices(Document* aDoc) {
++  return !aDoc ||
++         MaskConfig::GetBool("voices:blockIfNotDefined",
++                             aDoc->NodePrincipal()->OriginAttributesRef().mUserContextId)
++             .value_or(false);
++}
++
+ void SpeechSynthesis::Speak(SpeechSynthesisUtterance& aUtterance) {
+   if (!mInnerID) {
++    return;
++  }
++
++  // Also enforce the container setting on utterances without a voice.
++  nsCOMPtr<nsPIDOMWindowInner> owner = GetOwnerWindow();
++  Document* doc = owner ? owner->GetExtantDoc() : nullptr;
++  if (ProtectSystemVoices(doc) && BlockSystemVoices(doc)) {
++    aUtterance.DispatchSpeechSynthesisEvent(u"error"_ns, 0, nullptr, 0, u""_ns);
+     return;
+   }
+
+@@ -238,17 +263,6 @@
+ void SpeechSynthesis::GetVoices(
+     nsTArray<RefPtr<SpeechSynthesisVoice> >& aResult) {
+   aResult.Clear();
+-  // Per-context speech voice filtering
+-  uint32_t speechVoiceCtxId = 0;
+-  {
+-    nsCOMPtr<nsPIDOMWindowInner> ownerWin = GetOwnerWindow();
+-    if (ownerWin) {
+-      nsGlobalWindowInner* gwin = nsGlobalWindowInner::Cast(ownerWin);
+-      if (BrowsingContext* bc = gwin->GetBrowsingContext()) {
+-        speechVoiceCtxId = bc->OriginAttributesRef().mUserContextId;
+-      }
+-    }
+-  }
+   uint32_t voiceCount = 0;
+   nsCOMPtr<nsPIDOMWindowInner> window = GetOwnerWindow();
+   nsCOMPtr<nsIDocShell> docShell = window ? window->GetDocShell() : nullptr;
+@@ -264,6 +278,57 @@
+   }
+
+   nsISupports* voiceParent = NS_ISUPPORTS_CAST(nsIObserver*, this);
++  Document* doc = window ? window->GetExtantDoc() : nullptr;
++  uint32_t speechVoiceCtxId =
++      doc ? doc->NodePrincipal()->OriginAttributesRef().mUserContextId : 0;
++  bool filter = SpeechVoicesManager::HasVoices(speechVoiceCtxId);
++  bool protect = ProtectSystemVoices(doc);
++
++  using Alias = SpeechSynthesisVoice::Alias;
++  static constexpr Alias windows[] = {
++      {u"Microsoft David - English (United States)", u"en-US",
++       u"Microsoft David - English (United States)"},
++      {u"Microsoft Zira - English (United States)", u"en-US",
++       u"Microsoft Zira - English (United States)"},
++      {u"Microsoft Mark - English (United States)", u"en-US",
++       u"Microsoft Mark - English (United States)"}};
++  static constexpr Alias mac[] = {
++      {u"Samantha", u"en-US", u"com.apple.voice.compact.en-US.Samantha"},
++      {u"Daniel", u"en-GB", u"com.apple.voice.compact.en-GB.Daniel"},
++      {u"Alex", u"en-US", u"com.apple.speech.synthesis.voice.Alex"}};
++  static constexpr Alias linuxVoices[] = {
++      {u"English (America)", u"en-US", u"English (America)"},
++      {u"English (Great Britain)", u"en-GB", u"English (Great Britain)"}};
++
++  Span<const Alias> aliases;
++  AutoTArray<nsString, 3> localUris;
++  if (protect) {
++    if (BlockSystemVoices(doc) || !window->Navigator()) {
++      return;
++    }
++    nsAutoString platform;
++    window->Navigator()->GetPlatform(platform, CallerType::NonSystem,
++                                     IgnoreErrors());
++    if (StringBeginsWith(platform, u"Win"_ns)) {
++      aliases = windows;
++    } else if (StringBeginsWith(platform, u"Mac"_ns)) {
++      aliases = mac;
++    } else {
++      aliases = linuxVoices;
++    }
++    localUris.SetLength(aliases.Length());
++  }
++
++  auto appendVoice = [&](const nsString& uri, const Alias* alias) {
++    bool isDefault = alias && aResult.IsEmpty();
++    RefPtr<SpeechSynthesisVoice> voice = mVoiceCache.GetWeak(uri);
++    if (!voice || voice->mAlias != alias || voice->mAliasDefault != isDefault) {
++      voice = new SpeechSynthesisVoice(voiceParent, uri);
++      voice->mAlias = alias;
++      voice->mAliasDefault = isDefault;
++    }
++    aResult.AppendElement(std::move(voice));
++  };
+
+   for (uint32_t i = 0; i < voiceCount; i++) {
+     nsAutoString uri;
+@@ -275,7 +340,7 @@
+     }
+
+     // Per-context voice filtering: skip voices not in allowed list
+-    if (mozilla::dom::SpeechVoicesManager::HasVoices(speechVoiceCtxId)) {
++    if (filter) {
+       nsAutoString voiceName;
+       nsSynthVoiceRegistry::GetInstance()->GetVoiceName(uri, voiceName);
+       if (!mozilla::dom::SpeechVoicesManager::IsVoiceAllowed(
+@@ -284,13 +349,35 @@
+       }
+     }
+
+-    SpeechSynthesisVoice* voice = mVoiceCache.GetWeak(uri);
+-
+-    if (!voice) {
+-      voice = new SpeechSynthesisVoice(voiceParent, uri);
+-    }
+-
+-    aResult.AppendElement(voice);
++    if (!protect) {
++      appendVoice(uri, nullptr);
++      continue;
++    }
++
++    // Only publish voices backed by a real, allowed local service with
++    // the requested locale. Preserve alias order across registry updates.
++    auto* registry = nsSynthVoiceRegistry::GetInstance();
++    bool local = false;
++    nsAutoString lang;
++    if (NS_FAILED(registry->IsLocalVoice(uri, &local)) || !local ||
++        NS_FAILED(registry->GetVoiceLang(uri, lang))) {
++      continue;
++    }
++    lang.ReplaceChar('_', '-');
++    for (size_t j = 0; j < aliases.Length(); ++j) {
++      if (localUris[j].IsEmpty() &&
++          lang.Equals(nsDependentString(aliases[j].lang),
++                      nsCaseInsensitiveStringComparator)) {
++        localUris[j] = uri;
++        break;
++      }
++    }
++  }
++
++  for (size_t j = 0; j < aliases.Length(); ++j) {
++    if (!localUris[j].IsEmpty()) {
++      appendVoice(localUris[j], &aliases[j]);
++    }
+   }
+
+   mVoiceCache.Clear();
+diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.h b/dom/media/webspeech/synth/SpeechSynthesisVoice.h
+--- a/dom/media/webspeech/synth/SpeechSynthesisVoice.h
++++ b/dom/media/webspeech/synth/SpeechSynthesisVoice.h
+@@ -45,7 +45,16 @@
+
+   nsCOMPtr<nsISupports> mParent;
+
++  // Keep the registry key private. Aliases have static lifetime and never
++  // replace the URI used to route an utterance to a local speech service.
+   nsString mUri;
++  struct Alias {
++    const char16_t* name;
++    const char16_t* lang;
++    const char16_t* uri;
++  };
++  const Alias* mAlias = nullptr;
++  bool mAliasDefault = false;
+ };
+
+ }  // namespace mozilla::dom
+diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
+--- a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
++++ b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
+@@ -30,10 +30,18 @@
+ nsISupports* SpeechSynthesisVoice::GetParentObject() const { return mParent; }
+
+ void SpeechSynthesisVoice::GetVoiceURI(nsString& aRetval) const {
++  if (mAlias) {
++    aRetval.Assign(mAlias->uri);
++    return;
++  }
+   aRetval = mUri;
+ }
+
+ void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
++  if (mAlias) {
++    aRetval.Assign(mAlias->name);
++    return;
++  }
+   DebugOnly<nsresult> rv =
+       nsSynthVoiceRegistry::GetInstance()->GetVoiceName(mUri, aRetval);
+   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
+@@ -41,6 +49,10 @@
+ }
+
+ void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
++  if (mAlias) {
++    aRetval.Assign(mAlias->lang);
++    return;
++  }
+   DebugOnly<nsresult> rv =
+       nsSynthVoiceRegistry::GetInstance()->GetVoiceLang(mUri, aRetval);
+   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
+@@ -48,6 +60,9 @@
+ }
+
+ bool SpeechSynthesisVoice::LocalService() const {
++  if (mAlias) {
++    return true;
++  }
+   bool isLocal;
+   DebugOnly<nsresult> rv =
+       nsSynthVoiceRegistry::GetInstance()->IsLocalVoice(mUri, &isLocal);
+@@ -58,6 +73,9 @@
+ }
+
+ bool SpeechSynthesisVoice::Default() const {
++  if (mAlias) {
++    return mAliasDefault;
++  }
+   bool isDefault;
+   DebugOnly<nsresult> rv =
+       nsSynthVoiceRegistry::GetInstance()->IsDefaultVoice(mUri, &isDefault);
+diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
+--- a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
++++ b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
+@@ -323,6 +323,11 @@
+   if (MaskConfig::GetBool("voices:blockIfNotDefined").value_or(false) ||
+       MaskConfig::GetJson().contains("voices")) return NS_OK;
+
++  // Default or language-only utterances must also stay on local services.
++  if (StaticPrefs::cloakfox_enabled() && !aLocalService) {
++    return NS_OK;
++  }
++
+   return AddVoiceImpl(aService, aUri, aName, aLang, aLocalService,
+                       aQueuesUtterances);
+ }
+@@ -657,7 +662,7 @@
+   nsAutoString uri;
+
+   if (aUtterance.mVoice) {
+-    aUtterance.mVoice->GetVoiceURI(uri);
++    uri = aUtterance.mVoice->mUri;
+   }
+
+   // Get current audio volume to apply speech call
