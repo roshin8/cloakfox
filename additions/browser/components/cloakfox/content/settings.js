@@ -61,13 +61,14 @@ const { resolveNetworkProfile, writeNetworkProfile } = ChromeUtils.importESModul
 );
 
 async function initAppearanceControls() {
-  const { getAppearance, getAppearanceNaming, resolveAppearanceName, restartAppearance, revealAppearance } = ChromeUtils.importESModule(
+  const { getAppearance, getAppearanceNaming, resolveAppearanceName, restartAppearance, revealAppearance, openScreenRecordingSettings } = ChromeUtils.importESModule(
     "resource:///modules/CloakfoxAppearance.sys.mjs"
   );
   const toggle = document.getElementById("cfx-firefox-appearance");
   const button = document.getElementById("cfx-appearance-restart");
   const status = document.getElementById("cfx-appearance-status");
   const reveal = document.getElementById("cfx-appearance-reveal");
+  const recording = document.getElementById("cfx-appearance-screen-recording");
   const mode = document.getElementById("cfx-appearance-name-mode");
   const custom = document.getElementById("cfx-appearance-custom-name");
   const customLabel = document.getElementById("cfx-appearance-custom-label");
@@ -86,6 +87,13 @@ async function initAppearanceControls() {
   custom.value = naming.customName;
   const name = appearance.name;
   reveal.hidden = false;
+  recording.hidden = false;
+  recording.addEventListener("click", async () => {
+    recording.disabled = true;
+    try { await openScreenRecordingSettings(); }
+    catch (error) { status.textContent = `Could not open Screen Recording settings: ${error.message}`; }
+    finally { recording.disabled = false; }
+  });
   document.getElementById("cfx-appearance-permissions").hidden = false;
   reveal.addEventListener("click", async () => {
     try { await revealAppearance(); }

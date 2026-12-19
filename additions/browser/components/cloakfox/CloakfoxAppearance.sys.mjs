@@ -126,6 +126,36 @@ export async function revealAppearance() {
   file(status.app).reveal();
 }
 
+// Keep the Swift image loaded while AppKit owns its views and timers.
+// Only load the library shipped inside this process's own application.
+let recordingGuide;
+function loadRecordingGuide(app) {
+  const { ctypes } = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs");
+  const library = ctypes.open(PathUtils.join(app, "Contents", "Resources", "browser",
+    "permission-flow", "libCloakfoxPermissionFlow.dylib"));
+  const show = library.declare("CloakfoxShowScreenRecordingGuide", ctypes.default_abi,
+    ctypes.int32_t);
+  return {library, show};
+}
+
+// Only called by the Screen Recording button in Desktop branding.
+export async function openScreenRecordingSettings() {
+  if (AppConstants.platform !== "macosx") return;
+  const {app} = await getAppearance();
+  try {
+    recordingGuide ??= loadRecordingGuide(app);
+    if (recordingGuide.show()) return;
+  } catch (error) {
+    Cu.reportError(error);
+  }
+  // Older systems and development builds without the Swift library.
+  await run("/usr/bin/open", ["x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]);
+  const permissions = Cc["@mozilla.org/ospermissionrequest;1"].getService(Ci.nsIOSPermissionRequest);
+  const state = {};
+  permissions.getScreenCapturePermissionState(state);
+  if (state.value !== permissions.PERMISSION_STATE_AUTHORIZED) file(app).reveal();
+}
+
 async function sourceFingerprint(source, info) {
   const contents = PathUtils.join(source, "Contents");
   const seal = PathUtils.join(contents, "_CodeSignature", "CodeResources");
@@ -441,7 +471,7 @@ export function initCloakfoxAppearance() {
   if (AppConstants.platform !== "macosx") return;
   const restored = () => {
     Services.obs.removeObserver(restored, "sessionstore-windows-restored");
-    getAppearance().then(async status => {
+    return getAppearance().then(async status => {
       // Starting the original app again honors the saved appearance. Wait for
       // session restoration before requesting another restart so tabs survive.
       const enabled = Services.prefs.getBoolPref(PREF, false);

@@ -25,7 +25,8 @@ def main():
             for width in (1200, 800, 600):
                 driver.set_window_size(width, 1000)
                 state = driver.execute_script("""
-                  const ids = ['cfx-appearance-restart', 'cfx-appearance-reveal'];
+                  const ids = ['cfx-appearance-restart', 'cfx-appearance-reveal',
+                               'cfx-appearance-screen-recording'];
                   return ids.map(id => {
                     const button = document.getElementById(id);
                     button.scrollIntoView({block: 'center'});
@@ -66,7 +67,8 @@ def main():
             driver.execute_script("document.getElementById('cfx-firefox-appearance').click();")
             assert driver.execute_script("""
               return document.getElementById('cfx-appearance-restart').hidden &&
-                !document.getElementById('cfx-appearance-reveal').hidden;
+                !document.getElementById('cfx-appearance-reveal').hidden &&
+                !document.getElementById('cfx-appearance-screen-recording').hidden;
             """), "Restart action should hide when the current branding is selected"
         finally:
             driver.quit()

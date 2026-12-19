@@ -1,0 +1,11 @@
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -207,4 +207,7 @@
+ @RESPATH@/moz-src/*
+ @RESPATH@/browser/actors/*
+ @RESPATH@/browser/appearance/*
++#ifdef XP_MACOSX
++@RESPATH@/browser/permission-flow/*
++#endif
+ @RESPATH@/actors/*

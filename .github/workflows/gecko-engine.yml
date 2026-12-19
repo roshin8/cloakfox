@@ -70,13 +70,16 @@ jobs:
         run: |
           bash scripts/generate-assets-car.sh
           cp additions/browser/branding/cloakfox/Assets.car "$RUNNER_TEMP/Assets.car"
-      - name: Upload same-run renderer
+      - name: Build the native Screen Recording panel
+        run: bash scripts/permission-flow/build.sh "$RUNNER_TEMP/permission-flow" arm64
+      - name: Upload same-run renderer and Mac resources
         uses: actions/upload-artifact@v4
         with:
           name: canonical-gpu-macos
           path: |
             ${{ runner.temp }}/canonical-gpu.tar.gz
             ${{ runner.temp }}/Assets.car
+            ${{ runner.temp }}/permission-flow/
           if-no-files-found: error
           retention-days: 2
       - name: Preserve renderer build evidence
@@ -134,7 +137,7 @@ jobs:
           df -h .
       - name: Build extension
         run: make extension
-      - name: Download same-run CPU renderer
+      - name: Download same-run renderer and Mac resources
         uses: actions/download-artifact@v4
         with:
           name: canonical-gpu-macos
@@ -144,6 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/canonical-gpu-artifact/Assets.car" additions/browser/branding/cloakfox/
+          cp -R "$RUNNER_TEMP/canonical-gpu-artifact/permission-flow" additions/browser/components/cloakfox/
           mkdir -p bundle
           tar -xzf "$RUNNER_TEMP/canonical-gpu-artifact/canonical-gpu.tar.gz" -C bundle
           python3 scripts/ci/sign_canonical_gpu.py verify --path bundle/canonical-gpu --commit "$GITHUB_SHA"
@@ -245,6 +249,9 @@ jobs:
               archive.extractall('dmg-staging', filter='data')
           PYTHON
           app=dmg-staging/Cloakfox.app
+          panel="$app/Contents/Resources/browser/permission-flow"
+          test -s "$panel/LICENSE"
+          test "$(lipo -archs "$panel/libCloakfoxPermissionFlow.dylib")" = arm64
           for file in cloakfox XUL; do
             test "$(lipo -archs "$app/Contents/MacOS/$file")" = arm64
           done

@@ -56,6 +56,11 @@ if [ -d "$REPO/bundle/canonical-gpu" ]; then
     run "python3 '$REPO/scripts/stage-canonical-gpu.py' --bundle '$REPO/bundle/canonical-gpu' --target browser/canonical-gpu"
 fi
 
+# Build the pinned native permission panel for macOS only.
+if [ "$(uname -s)" = Darwin ] && [[ -z "${BUILD_TARGET:-}" || "$BUILD_TARGET" = macos,* ]]; then
+    bash "$REPO/scripts/permission-flow/build.sh" browser/components/cloakfox/permission-flow "${BUILD_TARGET#*,}" || exit 1
+fi
+
 # Override the firefox version
 for file in "browser/config/version.txt" "browser/config/version_display.txt"; do
     echo "${version}-${release}" > "$file"

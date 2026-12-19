@@ -29,7 +29,7 @@ Gecko158 additions missing from the old157 checklist include AudioWorklet privac
 <!-- BEGIN GENERATED GECKO INVENTORY -->
 ## Active Gecko 159.0 source inventory
 
-Canonical patch resolver: 182 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
+Canonical patch resolver: 183 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
 
 Canvas/GPU/config entries have partial Chromium equivalents described above. Gecko UI, branding, build and compatibility patches can be engine-specific; no patch is mechanically applied to Chromium.
 
@@ -180,6 +180,7 @@ Canvas/GPU/config entries have partial Chromium equivalents described above. Gec
 - `patches/canvas-complete-renderer.patch`
 - `patches/cloakfox-native-engine-host.patch`
 - `patches/cloakfox-camera-nicknames.patch`
+- `patches/cloakfox-screen-recording-help.patch`
 - `patches/cloakfox-neutral-camera-labels.patch`
 - `patches/cloakfox-capture-label-scope.patch`
 - `patches/cloakfox-audio-website-labels.patch`
@@ -257,6 +258,7 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `cfx-appearance-permissions`
 - `cfx-appearance-restart`
 - `cfx-appearance-reveal`
+- `cfx-appearance-screen-recording`
 - `cfx-appearance-status`
 - `cfx-browser-families`
 - `cfx-browser-family-help`

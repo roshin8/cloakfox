@@ -40,6 +40,7 @@
           <span id="cfx-appearance-status" role="status" aria-live="polite">Checking application appearance…</span>
           <button id="cfx-appearance-restart" class="btn btn-primary" hidden>Apply and restart</button>
           <button id="cfx-appearance-reveal" class="btn btn-secondary" hidden>Show app in Finder</button>
+          <button id="cfx-appearance-screen-recording" class="btn btn-secondary" hidden>Open Screen Recording Settings</button>
         </div>
       </div>
       <div class="appearance-naming" id="cfx-appearance-naming">
@@ -60,7 +61,7 @@
           <div class="appearance-copy"><label for="cfx-colored-inactive-buttons"><strong>Keep window buttons colored when inactive</strong></label><p class="card-help">macOS only. Preserve the active appearance of Close, Minimize, and Fullscreen when switching apps. Applies to all windows; no restart needed after changing this toggle.</p></div>
         </div>
       </div>
-      <p class="card-help" id="cfx-appearance-permissions" hidden>Use this app when adding Camera, Microphone or Screen Recording permission in macOS settings.</p>
+      <p class="card-help" id="cfx-appearance-permissions" hidden>Select Open Screen Recording Settings to show the drag panel for this visit. You can still use Finder for camera and microphone access.</p>
     </section>
     <section class="hero">
       <div class="hero-row">
@@ -680,7 +681,7 @@ Services.ppmm.sharedData.get("cloakfox-public-ipv4");</code></pre>
     </details>
   </main>
 
-  <script type="module" src="chrome://browser/content/cloakfox/settings.js?rev=window-modes-1"></script>
+  <script type="module" src="chrome://browser/content/cloakfox/settings.js?rev=screen-recording-2"></script>
   <script type="module" src="chrome://browser/content/cloakfox/network-settings.js?rev=control-help-1"></script>
   <script src="chrome://browser/content/cloakfox/container-workflows.js?rev=control-help-1" defer="defer"></script>
   <script type="module" src="chrome://browser/content/cloakfox/release-status.js"></script>

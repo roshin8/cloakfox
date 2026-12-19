@@ -119,3 +119,9 @@ FINAL_TARGET_FILES.modules += [
     "fpgen-model-reference.zip",
     "fpgen-model-source.json",
 ]
+
+if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
+    FINAL_TARGET_FILES["permission-flow"] += [
+        "permission-flow/LICENSE",
+        "permission-flow/libCloakfoxPermissionFlow.dylib",
+    ]

@@ -1,0 +1,508 @@
+diff --git a/Sources/PermissionFlow/PermissionFlowController.swift b/Sources/PermissionFlow/PermissionFlowController.swift
+index 2a23386..acb3b69 100644
+--- a/Sources/PermissionFlow/PermissionFlowController.swift
++++ b/Sources/PermissionFlow/PermissionFlowController.swift
+@@ -23,6 +23,10 @@ public final class PermissionFlowController: ObservableObject {
+
+     /// Drives the header icon animation while the app card is being dragged.
+     @Published var isDraggingApp = false
++    @Published var dragNotice: String?
++    @Published var placement = GuidePlacement.below
++    var onDragStart: ((URL) -> Void)?
++    var isOpen: Bool { panel != nil }
+
+     /// True while System Settings has been asked to open but its window is
+     /// not on screen yet. The floating panel shows a loading state instead of
+@@ -69,7 +73,8 @@ public final class PermissionFlowController: ObservableObject {
+     public func authorize(
+         pane: PermissionFlowPane,
+         suggestedAppURLs: [URL] = [],
+-        sourceFrameInScreen: CGRect? = nil
++        sourceFrameInScreen: CGRect? = nil,
++        openSettings: Bool = true
+     ) {
+         closeOtherActivePanelIfNeeded()
+
+@@ -77,23 +82,16 @@ public final class PermissionFlowController: ObservableObject {
+         currentPane = pane
+         pendingLaunchSourceFrame = sourceFrameInScreen
+         mergeDroppedApps(with: suggestedAppURLs)
+-        SystemSettings.open(url: pane.settingsURL)
++        if openSettings { SystemSettings.open(url: pane.settingsURL) }
+
+         guard pane.supportsFloatingAuthorizationPanel else { return }
+
+         Self.activeController = self
+-        // Tracking runs first so an already-open Settings window can be placed
+-        // immediately. A cold launch has no frame yet; the panel still appears,
+-        // in a loading state, until the window shows up.
+-        tracker.startTracking(promptIfNeeded: configuration.promptForAccessibilityTrust)
+         showPanel()
++        updateFrontmostAppState()
+     }
+
+-    /// Shows the floating guide.
+-    ///
+-    /// When System Settings is already on screen, the panel flies to that
+-    /// window. When it is still launching, the panel appears at the click
+-    /// anchor with a loading state instead of waiting invisibly.
++    /// Wait for a real Settings window before presenting the guide.
+     public func showPanel() {
+         if panel == nil {
+             panel = FloatingDropPanel(controller: self)
+@@ -108,7 +106,7 @@ public final class PermissionFlowController: ObservableObject {
+
+         isAwaitingSettingsWindow = true
+         panel.rebuildContent()
+-        panel.showWaiting(anchoredAt: pendingLaunchSourceFrame)
++        // Wait for the actual Settings frame instead of flashing a second card.
+     }
+
+     public func closePanel(returnToPreviousApp: Bool = false) {
+@@ -159,9 +157,11 @@ public final class PermissionFlowController: ObservableObject {
+
+     /// The panel becomes mouse-transparent while dragging so System Settings
+     /// underneath can receive the drop.
+-    func setPanelDragging(_ isDragging: Bool) {
++    func setPanelDragging(_ isDragging: Bool, url: URL) {
++        if isDragging && !isDraggingApp { onDragStart?(url) }
+         isDraggingApp = isDragging
+         panel?.setDraggingPassthrough(isDragging)
++        if !isDragging { updateFrontmostAppState() }
+     }
+
+     /// Keeps System Settings visually present whenever the floating panel is
+@@ -174,7 +174,7 @@ public final class PermissionFlowController: ObservableObject {
+     func reopenCurrentSettingsPane() {
+         guard let currentPane else { return }
+         SystemSettings.open(url: currentPane.settingsURL)
+-        panel?.orderFrontRegardless()
++        updateFrontmostAppState()
+     }
+
+     /// Merges unique app bundle URLs into the current panel list.
+@@ -187,14 +187,14 @@ public final class PermissionFlowController: ObservableObject {
+     private func bindTrackerCallbacks() {
+         tracker.onFrameChange = { [weak self] frame in
+             Task { @MainActor [weak self] in
+-                guard let self else { return }
++                guard let self, self.tracker.currentFrame == frame else { return }
+                 self.presentPanel(self.panel, for: frame)
+             }
+         }
+         tracker.onTrackingEnded = { [weak self] in
+-            Task { @MainActor [weak self] in
+-                self?.closePanel()
+-            }
++            // Closing Settings may terminate its process. Keep the guide
++            // available for the next activation, without a stale window.
++            self?.panel?.fadeOut()
+         }
+     }
+
+@@ -255,9 +255,26 @@ public final class PermissionFlowController: ObservableObject {
+         }
+     }
+
+-    private func updateFrontmostAppState() {
+-        isSettingsFrontmost =
+-            NSWorkspace.shared.frontmostApplication?.bundleIdentifier == systemSettingsBundleIdentifier
++    // The browser can miss an activation while loading the native library.
++    // The pane observer also calls this to recover that case.
++    @discardableResult
++    func updateFrontmostAppState() -> Bool {
++        guard !isDraggingApp, let panel else { return isDraggingApp }
++        let active = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == systemSettingsBundleIdentifier
++        if active != isSettingsFrontmost { isSettingsFrontmost = active }
++        guard active else {
++            if tracker.isTracking { tracker.stopTracking() }
++            panel.fadeOut()
++            return false
++        }
++        if !tracker.isTracking {
++            tracker.startTracking(promptIfNeeded: configuration.promptForAccessibilityTrust)
++        }
++        guard let frame = tracker.currentFrame else { return false }
++        if !panel.isVisible || panel.ignoresMouseEvents || panel.alphaValue == 0 {
++            presentPanel(panel, for: frame)
++        }
++        return true
+     }
+ }
+
+diff --git a/Sources/PermissionFlow/Tracking/SettingsWindowTracker.swift b/Sources/PermissionFlow/Tracking/SettingsWindowTracker.swift
+index 4a84adb..2856d82 100644
+--- a/Sources/PermissionFlow/Tracking/SettingsWindowTracker.swift
++++ b/Sources/PermissionFlow/Tracking/SettingsWindowTracker.swift
+@@ -24,6 +24,7 @@ final class SettingsWindowTracker {
+     private var windowObserver: AXObserver?
+     private var observedWindow: AXUIElement?
+     private var pollTimer: Timer?
++    var isTracking: Bool { pollTimer != nil }
+     private var hasActiveTrackingTarget = false
+     private var missingAppPollCount = 0
+
+@@ -88,15 +89,20 @@ final class SettingsWindowTracker {
+     /// from the window server immediately, and if AX is available, attaches
+     /// observers to the active window for continued updates.
+     private func attachIfNeeded() {
+-        guard let app = runningSettingsApplication() else {
+-            finishTrackingIfNeededBecauseAppExited()
++        guard isTracking else { return }
++        guard let app = runningSettingsApplication(),
++              let frame = windowServerFrame(for: app.processIdentifier) else {
++            finishTrackingIfWindowMissing()
+             return
+         }
+
+         hasActiveTrackingTarget = true
+         missingAppPollCount = 0
+
+-        updateFrameFromWindowServer(for: app.processIdentifier)
++        if currentFrame != frame {
++            currentFrame = frame
++            onFrameChange?(frame)
++        }
+         guard AXIsProcessTrusted() else { return }
+
+         let appElement = AXUIElementCreateApplication(app.processIdentifier)
+@@ -125,16 +131,6 @@ final class SettingsWindowTracker {
+         updateCurrentFrame()
+     }
+
+-    /// Updates the current frame using Core Graphics window-server data.
+-    /// This path does not need AX permission, so it acts as the initial or
+-    /// fallback geometry source while System Settings is opening.
+-    private func updateFrameFromWindowServer(for pid: pid_t) {
+-        guard let frame = windowServerFrame(for: pid) else { return }
+-        guard currentFrame != frame else { return }
+-        currentFrame = frame
+-        onFrameChange?(frame)
+-    }
+-
+     /// Rebinds the AX observer to the currently tracked System Settings
+     /// window so move and resize notifications keep the floating panel in sync.
+     private func updateWindowObserver(for pid: pid_t, window: AXUIElement) {
+@@ -168,7 +164,11 @@ final class SettingsWindowTracker {
+         else { return }
+
+         let frame = appKitFrame(fromGlobalTopLeftFrame: CGRect(origin: position, size: size))
+-        guard currentFrame != frame else { return }
++        // AX and the window server can disagree by one point on a Retina
++        // screen. Keep the server frame instead of oscillating every poll.
++        if let currentFrame, abs(frame.minX - currentFrame.minX) <= 1,
++           abs(frame.minY - currentFrame.minY) <= 1, abs(frame.width - currentFrame.width) <= 1,
++           abs(frame.height - currentFrame.height) <= 1 { return }
+         currentFrame = frame
+         onFrameChange?(frame)
+     }
+@@ -340,9 +340,6 @@ final class SettingsWindowTracker {
+
+     /// Converts a global top-left-origin rectangle from CG/AX space into
+     /// AppKit screen coordinates by matching the rect to its containing screen.
+-    /// The `+ 28` vertical offset is an intentional visual compensation used
+-    /// by this package so the floating helper panel sits closer to the visible
+-    /// bottom edge of the System Settings window.
+     private func appKitFrame(fromGlobalTopLeftFrame frame: CGRect) -> CGRect {
+         let screens = NSScreen.screens.compactMap { screen -> (frame: CGRect, cgBounds: CGRect)? in
+             guard
+@@ -369,15 +366,14 @@ final class SettingsWindowTracker {
+
+         return CGRect(
+             x: matchedScreen.frame.minX + localX,
+-            y: matchedScreen.frame.maxY - localY - frame.height - 3,
++            y: matchedScreen.frame.maxY - localY - frame.height,
+             width: frame.width,
+             height: frame.height
+         )
+     }
+
+-    /// Stops tracking only after repeated process misses so short-lived lookup
+-    /// failures do not close the panel immediately.
+-    private func finishTrackingIfNeededBecauseAppExited() {
++    /// A closed or minimized Settings window can leave the process alive.
++    private func finishTrackingIfWindowMissing() {
+         guard hasActiveTrackingTarget || currentFrame != nil else { return }
+         missingAppPollCount += 1
+         guard missingAppPollCount >= missingAppThreshold else { return }
+diff --git a/Sources/PermissionFlow/UI/AppDropArea.swift b/Sources/PermissionFlow/UI/AppDropArea.swift
+index e385b72..4513482 100644
+--- a/Sources/PermissionFlow/UI/AppDropArea.swift
++++ b/Sources/PermissionFlow/UI/AppDropArea.swift
+@@ -25,7 +25,7 @@ final class AppDragSourceView: NSView, NSDraggingSource {
+     private var url: URL
+     private var localeIdentifier: String?
+     private let hostingView: NSHostingView<AnyView>
+-    private var mouseDownPoint: NSPoint?
++    private var downEvent: NSEvent?
+     private var hasBegunDragging = false
+
+     /// Tells the panel when it should temporarily become mouse-transparent.
+@@ -67,34 +67,40 @@ final class AppDragSourceView: NSView, NSDraggingSource {
+         invalidateIntrinsicContentSize()
+     }
+
++    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
++
++    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
++
+     override func hitTest(_ point: NSPoint) -> NSView? {
+-        guard bounds.contains(point) else { return nil }
+-        return self
++        // AppKit supplies a superview point. Let it convert coordinates and
++        // redirect hits on SwiftUI descendants to the actual drag source.
++        super.hitTest(point) == nil ? nil : self
+     }
+
+     override var intrinsicContentSize: NSSize {
+         let fitting = hostingView.fittingSize
+-        return NSSize(width: NSView.noIntrinsicMetric, height: max(88, fitting.height))
++        return NSSize(width: NSView.noIntrinsicMetric, height: max(42, fitting.height))
+     }
+
+     override func mouseDown(with event: NSEvent) {
+-        mouseDownPoint = convert(event.locationInWindow, from: nil)
++        downEvent = event
+         hasBegunDragging = false
+     }
+
+     override func mouseDragged(with event: NSEvent) {
+-        guard hasBegunDragging == false, let mouseDownPoint else { return }
++        guard hasBegunDragging == false, let downEvent else { return }
+
+-        let currentPoint = convert(event.locationInWindow, from: nil)
++        let currentPoint = event.locationInWindow
++        let mouseDownPoint = downEvent.locationInWindow
+         let distance = hypot(currentPoint.x - mouseDownPoint.x, currentPoint.y - mouseDownPoint.y)
+         guard distance > 4 else { return }
+
+         hasBegunDragging = true
+-        beginAppDrag(with: event)
++        beginAppDrag(with: downEvent)
+     }
+
+     override func mouseUp(with event: NSEvent) {
+-        mouseDownPoint = nil
++        downEvent = nil
+         hasBegunDragging = false
+     }
+
+@@ -112,15 +118,14 @@ final class AppDragSourceView: NSView, NSDraggingSource {
+
+     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+         onDragStateChange?(false)
+-        mouseDownPoint = nil
++        downEvent = nil
+         hasBegunDragging = false
+     }
+
+     private func beginAppDrag(with event: NSEvent) {
+-        // System Settings accepts drags more reliably when the payload looks
+-        // close to a Finder-originated file drag.
+-        let writer = AppBundlePasteboardWriter(url: url)
+-        let draggingItem = NSDraggingItem(pasteboardWriter: writer)
++        // Let AppKit supply native file representations. macOS 27 rejects
++        // the legacy NSFilenamesPboardType as a declared UTI.
++        let draggingItem = NSDraggingItem(pasteboardWriter: url as NSURL)
+         let icon = NSWorkspace.shared.icon(forFile: url.path)
+         icon.size = NSSize(width: 56, height: 56)
+         let dragPoint = convert(event.locationInWindow, from: nil)
+@@ -138,38 +143,6 @@ final class AppDragSourceView: NSView, NSDraggingSource {
+     }
+ }
+
+-@available(macOS 13.0, *)
+-private final class AppBundlePasteboardWriter: NSObject, NSPasteboardWriting {
+-    private let url: URL
+-
+-    init(url: URL) {
+-        self.url = url
+-    }
+-
+-    func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+-        [
+-            .fileURL,
+-            .URL,
+-            NSPasteboard.PasteboardType("NSFilenamesPboardType"),
+-            NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-url"),
+-            .string
+-        ]
+-    }
+-
+-    func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+-        switch type {
+-        case .fileURL, .URL, NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-url"):
+-            return url.absoluteString
+-        case NSPasteboard.PasteboardType("NSFilenamesPboardType"):
+-            return [url.path]
+-        case .string:
+-            return url.path
+-        default:
+-            return nil
+-        }
+-    }
+-}
+-
+ @available(macOS 13.0, *)
+ private struct AppDragCardContent: View {
+     let url: URL
+@@ -179,40 +152,23 @@ private struct AppDragCardContent: View {
+         HStack(spacing: 8) {
+             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                 .resizable()
+-                .frame(width: 32, height: 32)
+-                .cornerRadius(10)
++                .frame(width: 26, height: 26)
+
+             VStack(alignment: .leading, spacing: 4) {
+-                Text(url.deletingPathExtension().lastPathComponent)
+-                    .font(.system(size: 16, weight: .regular))
++                Text(verbatim: url.deletingPathExtension().lastPathComponent)
++                    .font(.system(size: 13))
++                    .lineLimit(1)
+                     .foregroundStyle(.primary)
+             }
+             Spacer()
+-            VStack(spacing: 0) {
+-                Image(systemName: "hand.draw")
+-                    .font(.system(size: 14, weight: .regular))
+-                Text(dragLabel)
+-                    .font(.system(size: 8, weight: .light))
+-            }
+-            .foregroundStyle(.secondary)
+-            .padding(.trailing, 6)
+         }
+-        .padding(6)
+-        .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
++        .padding(.horizontal, 7)
++        .frame(height: 42)
++        .background(.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+         .overlay(
+-            RoundedRectangle(cornerRadius: 16, style: .continuous)
++            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                 .stroke(.primary.opacity(0.085), style: StrokeStyle(lineWidth: 1, dash: []))
+         )
+     }
+-
+-    /// Loads drag-card copy via the resilient localizer so panel layout never
+-    /// depends on `Bundle.module` in packaged apps.
+-    private var dragLabel: String {
+-        PermissionFlowLocalizer.string(
+-            "permission_flow.drag.label",
+-            defaultValue: "Drag",
+-            localeIdentifier: localeIdentifier
+-        )
+-    }
+ }
+ #endif
+diff --git a/Sources/PermissionFlow/UI/FloatingDropPanel.swift b/Sources/PermissionFlow/UI/FloatingDropPanel.swift
+index a96eb38..89821b8 100644
+--- a/Sources/PermissionFlow/UI/FloatingDropPanel.swift
++++ b/Sources/PermissionFlow/UI/FloatingDropPanel.swift
+@@ -11,11 +11,7 @@ final class FloatingDropPanel: NSPanel {
+     private let sizingView: NSHostingView<AnyView>
+     private let initialPanelWidth: CGFloat = 420
+
+-    /// System Settings has a leading sidebar. Matching the trailing content
+-    /// area width keeps the floating panel visually aligned with the pane that
+-    /// the user is actively interacting with.
+-    private let sidebarWidth: CGFloat = 230
+-    private let screenInset: CGFloat = 12
++    private let screenInset: CGFloat = 10
+     private let minimumPanelHeight: CGFloat = 96
+     private let sizingHeightLimit: CGFloat = 4096
+
+@@ -225,53 +221,50 @@ final class FloatingDropPanel: NSPanel {
+         if sizeChanged {
+             layoutForDisplay()
+         }
+-        orderFrontRegardless()
++        guard panelController?.isSettingsFrontmost == true,
++              panelController?.isDraggingApp == false else { return }
++        if !isVisible || ignoresMouseEvents || alphaValue == 0 {
++            ignoresMouseEvents = false
++            if !isVisible { alphaValue = 0 }
++            orderFrontRegardless()
++            fade(to: 1)
++        }
+     }
+
+-    /// Calculates the final panel frame relative to the System Settings window.
+-    /// The panel aligns to the trailing content area, stays underneath the
+-    /// window, and is clamped to the visible frame of the matching screen.
+-    private func targetFrame(for settingsFrame: CGRect) -> CGRect {
+-        let screenFrame = NSScreen.screens
+-            .first(where: { $0.frame.intersects(settingsFrame) })?
+-            .visibleFrame ?? settingsFrame
+-
+-        // The helper panel is anchored to the trailing content area of System
+-        // Settings rather than the full window width because the leading
+-        // sidebar is not the user's active target.
+-        let contentMinX = settingsFrame.minX + sidebarWidth
+-        let availableContentWidth = max(240, settingsFrame.width - sidebarWidth)
+-        let width = min(availableContentWidth, screenFrame.width - (screenInset * 2))
+-        let height = measuredPanelHeight(for: width)
+-
+-        // This is the place to tune visual attachment if the panel feels too
+-        // far from the bottom edge of System Settings.
+-        //
+-        // Current behavior:
+-        //   y = settingsFrame.minY - height
+-        // means "place the panel immediately below the tracked window frame".
+-        //
+-        // If the tracked frame still includes some visual framing/shadow, the
+-        // panel will look separated by that amount. A manual tweak such as:
+-        //
+-        //   y = settingsFrame.minY - height + 28
+-        //
+-        // is effectively saying "treat the bottom 28pt as non-visual spacing
+-        // and pull the panel upward".
+-        //
+-        // This is usually a better place for that adjustment than
+-        // SettingsWindowTracker.appKitScreenFrame(...), because the intent here
+-        // is clearly visual alignment of the floating panel, not coordinate
+-        // conversion of the tracked window.
+-        var origin = CGPoint(
+-            x: contentMinX,
+-            y: settingsFrame.minY - height
+-        )
++    // A floating panel must not cover the next app when leaving Settings.
++    func fadeOut() {
++        guard isVisible, !ignoresMouseEvents else { return }
++        ignoresMouseEvents = true
++        fade(to: 0)
++    }
+
+-        origin.x = max(screenFrame.minX + screenInset, min(origin.x, screenFrame.maxX - width - screenInset))
+-        origin.y = max(screenFrame.minY + screenInset, min(origin.y, screenFrame.maxY - height - screenInset))
++    private func fade(to alpha: CGFloat) {
++        NSAnimationContext.runAnimationGroup { context in
++            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.15
++            animator().alphaValue = alpha
++        } completionHandler: { [weak self] in
++            guard alpha == 0 else { return }
++            Task { @MainActor [weak self] in
++                guard let self, self.ignoresMouseEvents,
++                      self.panelController?.isDraggingApp != true else { return }
++                self.orderOut(nil)
++            }
++        }
++    }
+
+-        return CGRect(origin: origin, size: CGSize(width: width, height: height))
++    private func targetFrame(for settingsFrame: CGRect) -> CGRect {
++        let screen = NSScreen.screens.max {
++            let a = $0.frame.intersection(settingsFrame)
++            let b = $1.frame.intersection(settingsFrame)
++            return a.width * a.height < b.width * b.height
++        }
++        let bounds = screen?.visibleFrame ?? settingsFrame
++        let layout = GuidePlacement.layout(window: settingsFrame, screen: bounds,
++                                           height: measuredPanelHeight(for:))
++        if panelController?.placement != layout.placement {
++            panelController?.placement = layout.placement
++        }
++        return layout.frame
+     }
+
+     /// Builds the starting frame for the launch animation around the source UI

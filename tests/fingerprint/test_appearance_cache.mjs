@@ -28,7 +28,13 @@ async function harness(t) {
   await put("Contents/Resources/payload", "original");
   const prefs = new Map([["cloakfox.appearance.name_mode", "firefox"]]);
   let profileName = "Interview";
+  const permissions = {
+    PERMISSION_STATE_AUTHORIZED: 3, PERMISSION_STATE_DENIED: 2, state: 2,
+    getScreenCapturePermissionState(state) { state.value = this.state; },
+  };
   let active = source, copies = 0, failSign = false, failInstall = false, revealed;
+  const guides = [], settings = [], errors = [], loaded = [];
+  const observers = new Map();
   const digest = async name => crypto.createHash("sha256").update(await fs.readFile(name)).digest("hex");
   const sealPath = app => path.join(app, "Contents/_CodeSignature/CodeResources");
   async function manifest(app) {
@@ -72,15 +78,31 @@ async function harness(t) {
     PathUtils: { join: path.join, parent: path.dirname, filename: path.basename, isAbsolute: path.isAbsolute,
       profileDir: profile, localProfileDir: local },
     Services: {
+      obs: {
+        addObserver(fn, name) { observers.set(name, fn); },
+        removeObserver(fn, name) { assert.equal(observers.get(name), fn); observers.delete(name); },
+      },
       dirsvc: { get: () => ({ parent: { parent: { parent: { path: active } } } }) },
       uuid: { generateUUID: () => crypto.randomUUID() }, appinfo: { version: "146.0.1" },
-      prefs: { getStringPref: (name, fallback) => prefs.get(name) ?? fallback },
+      prefs: { getStringPref: (name, fallback) => prefs.get(name) ?? fallback,
+        getBoolPref: (name, fallback) => prefs.get(name) ?? fallback },
     },
-    ChromeUtils: { importESModule: () => ({ SelectableProfileService: {
+    Cu: {reportError(error) { errors.push(error); }},
+    ChromeUtils: { importESModule: uri => uri.endsWith("/ctypes.sys.mjs")
+      ? { ctypes: { default_abi: 1, int32_t: 2, void_t: 3, open(library) {
+        loaded.push(library);
+        if (permissions.unavailable) throw new Error("Missing library");
+        return { declare(symbol, abi, result, param) {
+          assert.deepEqual([symbol, abi, result, param], ["CloakfoxShowScreenRecordingGuide", 1, 2, undefined]);
+          return (...args) => { assert.equal(args.length, 0); guides.push({library}); return 1; };
+        } };
+      } } }
+      : ({ SelectableProfileService: {
       init: async () => {}, get currentProfile() { return { name: profileName }; },
     } }) },
     Ci: { nsIFile: {}, nsICryptoHash: {} },
     Cc: {
+      "@mozilla.org/ospermissionrequest;1": { getService: () => permissions },
       "@mozilla.org/file/local;1": { createInstance: () => ({ initWithPath(p) { this.path = p; }, exists() { return fsSync.existsSync(this.path); }, isSymlink() { return fsSync.lstatSync(this.path).isSymbolicLink(); }, reveal() { revealed = this.path; } }) },
       "@mozilla.org/security/hash;1": { createInstance: () => ({
         SHA256: 1, init() { this.hash = crypto.createHash("sha256"); },
@@ -88,6 +110,10 @@ async function harness(t) {
       }) },
     },
     platformRun: async (command, args, input) => {
+      if (command === "/usr/bin/open") {
+        settings.push(...args);
+        return "";
+      }
       if (command === "/usr/bin/plutil") {
         if (input !== undefined) { await fs.writeFile(args[3], input); return ""; }
         return fs.readFile(args.at(-1), "utf8");
@@ -110,12 +136,56 @@ async function harness(t) {
   });
   const code = await fs.readFile(new URL("../../additions/browser/components/cloakfox/CloakfoxAppearance.sys.mjs", import.meta.url), "utf8");
   vm.runInContext(code.replace(/^import .*;\n/gm, "").replace(/^export /gm, "") +
-    "\nrun = platformRun; globalThis.api = {prepareAppearance, getAppearance, revealAppearance, brandText};", context);
+    "\nrun = platformRun; globalThis.api = {prepareAppearance, getAppearance, revealAppearance, openScreenRecordingSettings, initCloakfoxAppearance, brandText};", context);
   return { api: context.api, source, profile, local, put, signSource: () => sign(source),
-    prefs, setProfileName(value) { profileName = value; },
+    prefs, guides, settings, errors, permissions, loaded, observers, setProfileName(value) { profileName = value; },
     setActive(value) { active = value; }, setLocal(value) { context.PathUtils.localProfileDir = value; }, setFailSign(value) { failSign = value; },
     failInstall() { failInstall = true; }, get copies() { return copies; }, get revealed() { return revealed; } };
 }
+
+test("session restore leaves the native Settings helper unloaded", async t => {
+  const h = await harness(t);
+  h.api.initCloakfoxAppearance();
+  await h.observers.get("sessionstore-windows-restored")();
+  assert.equal(h.observers.size, 0);
+  assert.deepEqual([h.errors, h.settings, h.guides, h.loaded], [[], [], [], []]);
+});
+
+test("the branding shortcut can start a fresh visit regardless of permission state", async t => {
+  const h = await harness(t);
+  const library = path.join(h.source, "Contents/Resources/browser/permission-flow/libCloakfoxPermissionFlow.dylib");
+  for (const state of [h.permissions.PERMISSION_STATE_AUTHORIZED, 0, h.permissions.PERMISSION_STATE_DENIED]) {
+    h.permissions.state = state;
+    await h.api.openScreenRecordingSettings();
+  }
+  assert.deepEqual(h.loaded, [library]);
+  assert.deepEqual(h.guides, [{library}, {library}, {library}]);
+  assert.deepEqual([h.errors, h.settings], [[], []]);
+  assert.equal(h.revealed, undefined);
+});
+
+test("a pending profile rename does not change which installed native guide is loaded", async t => {
+  const h = await harness(t);
+  const target = await h.api.prepareAppearance(true);
+  h.setActive(target.app);
+  h.prefs.set("cloakfox.appearance.name_mode", "profile");
+  await h.api.openScreenRecordingSettings();
+  assert.equal(h.guides[0].library, path.join(target.app,
+    "Contents/Resources/browser/permission-flow/libCloakfoxPermissionFlow.dylib"));
+  assert.equal(h.revealed, undefined);
+});
+
+test("missing native guide falls back to the running app and the Screen Recording pane", async t => {
+  const h = await harness(t);
+  h.prefs.set("cloakfox.appearance.name_mode", "profile");
+  const target = await h.api.prepareAppearance(true);
+  h.setActive(target.app);
+  h.permissions.unavailable = true;
+  await h.api.openScreenRecordingSettings();
+  assert.equal(h.errors.length, 1);
+  assert.equal(h.revealed, target.app);
+  assert.deepEqual(h.settings, ["x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"]);
+});
 
 test("unchanged source reuses one signed app and its owning profile", async t => {
   const h = await harness(t);
