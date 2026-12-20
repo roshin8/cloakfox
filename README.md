@@ -60,11 +60,34 @@ You can sign in to the same website with two accounts in one window. Give each a
 
 ## How it works
 
-![A Research tab uses its own cookies and storage, device details and per-site adjustments, and a choice of browser settings, required proxy, or blocked connections.](docs/readme/identity-flow.png)
+Suppose you’ve assigned `docs.example.org` to **Research**. When you open the site in a new tab, Cloakfox selects the container, checks how it can connect, and uses its settings to answer the page’s questions.
 
-A website can ask for your screen size or draw a picture and read back the pixels. **Research reports the same screen size across sites**, but Cloakfox makes small, site-specific adjustments to the pixels a site reads.
+```mermaid
+flowchart TB
+    site(["docs.example.org"]) -->|Site rule| tab["Research container"]
+    tab --> device["Saved persona<br/>and your overrides"]
+    tab --> measure["Random seed<br/>and top-level site"]
+    tab --> route["Connection rules"]
+    device --> fixed["Device details<br/>Screen, OS and GPU"]
+    measure --> scoped["Per-site adjustments<br/>Canvas, audio and text"]
+    route --> allowed["Browser route or<br/>required proxy"]
+    route --> blocked["Blocked or<br/>proxy unavailable"]
+    fixed --> page(["What the page reads"])
+    scoped --> page
+    allowed --> server(["Website server"])
+    blocked --> stop(["Request stops"])
 
-Each container has a **random seed** that lets Cloakfox repeat the adjustment when you revisit a site. Cloakfox generates this value automatically and saves it in your profile. Websites see the adjusted pixels, while the seed stays private.
+    classDef identity fill:#e4f0ff,stroke:#3971b6,color:#123865
+    classDef perSite fill:#dff6ef,stroke:#237a68,color:#114c42
+    classDef network fill:#ede6ff,stroke:#8057b5,color:#43277a
+    classDef denied fill:#ffebe9,stroke:#c05550,color:#802522
+    class device,fixed identity
+    class measure,scoped perSite
+    class route,allowed,server network
+    class blocked,stop denied
+```
+
+**Device details stay consistent across sites.** Research reports the same screen size wherever you browse. **Some measurements vary by site.** When a page reads pixels from a drawing, Cloakfox uses a **random seed** to make a small, repeatable adjustment. It generates the seed automatically and stores it in your profile. The page receives only the adjusted pixels.
 
 ### What changes between tabs?
 
@@ -80,15 +103,53 @@ Start at `https://docs.example.org` in **Research** in a regular window. Keep th
 **Why do the two subdomains match?** Firefox groups HTTPS pages under `example.org` together for these measurements. The site rules you use to open tabs are more specific and match each hostname separately.
 
 <details>
-<summary><strong>How Firefox applies the settings</strong></summary>
+<summary><strong>Inside Firefox — how the four protections work</strong></summary>
 
-Firefox uses the tab’s container ID (`userContextId`) to select storage, identity settings, and [connection rules](additions/browser/components/cloakfox/CloakfoxNetworkPolicy.sys.mjs).
+**A visit to docs.example.org, step by step**
 
-- **Device details.** The [persona generator](additions/browser/components/cloakfox/CloakfoxPersonas.sys.mjs) selects related values together. New identities use [fpgen](additions/browser/components/cloakfox/CloakfoxFPGenSampler.sys.mjs) by default. Existing BrowserForge identities keep their source. [SeedSync](additions/browser/components/cloakfox/CloakfoxSeedSync.sys.mjs) applies individual overrides last.
-- **Measurements.** The [site seed code](additions/browser/components/cloakfox/CloakfoxSiteSeed.sys.mjs) uses the 32-byte seed (`fingerprint:secret`) as a private HMAC-SHA256 key. Inputs include the top-level site, measurement type, and its base seed. Frames and workers use the top-level site context. [Private windows](docs/firefox-159/private-session-isolation.md) add a temporary key that expires when the last private window closes.
-- **Implementation.** [Gecko patches](patches/order.txt) handle browser APIs and networking. [Privileged Firefox actors](additions/browser/components/cloakfox/actors/) handle features such as keyboard timestamps. [Cloakfox Shield](additions/browser/extensions/cloakfox-shield/) connects the management popup to Firefox.
+```mermaid
+sequenceDiagram
+    participant Tab as New tab
+    participant FF as Firefox
+    participant C as Container settings
+    participant Server as Website server
 
-[Diagram source](docs/readme/identity-flow.mmd)
+    Tab->>FF: Open docs.example.org
+    FF->>C: Match the hostname
+    C-->>FF: Open in Research
+    FF->>C: Load Research settings
+    C-->>FF: Persona, overrides and route
+    alt Blocked or required proxy unavailable
+        FF-->>Tab: Stop without a direct retry
+    else Connection allowed
+        FF->>Server: Send request via the selected route
+        Server-->>FF: Return the page
+        FF-->>Tab: Load the page in Research
+        Tab->>FF: What is the screen size?
+        FF-->>Tab: Research’s saved dimensions
+        Tab->>FF: Read pixels from a canvas
+        Note right of FF: Adjust the pixels for<br/>this container and site
+        FF-->>Tab: Return adjusted pixels
+    end
+```
+
+**1. How a tab gets its settings**
+
+For an eligible navigation, [site rules](additions/browser/components/cloakfox/CloakfoxContainerWorkflows.sys.mjs) match the exact hostname. Firefox assigns the tab a container ID (`userContextId`) that selects its cookies, storage, and settings. The [persona generator](additions/browser/components/cloakfox/CloakfoxPersonas.sys.mjs) chooses related device details together. New identities default to [fpgen](additions/browser/components/cloakfox/CloakfoxFPGenSampler.sys.mjs). Existing BrowserForge identities keep their source. [SeedSync](additions/browser/components/cloakfox/CloakfoxSeedSync.sys.mjs) applies your overrides last. If you set a screen width, that value takes precedence over the generated width.
+
+**2. Why the same drawing can give different results**
+
+[Gecko](patches/order.txt) uses the container’s 32-byte random seed (`fingerprint:secret`) as a private key. The [site calculation](additions/browser/components/cloakfox/CloakfoxSiteSeed.sys.mjs) combines the top-level site, measurement type, and a seed for that measurement using HMAC-SHA256. Canvas and audio get separate adjustments. Even if Work and Research report identical screen sizes, each uses its own seed to calculate the adjustment for the same site.
+
+**3. What frames, workers, and private windows share**
+
+Firefox passes the top-level site context to embedded frames and workers. A widget embedded on two unrelated sites therefore gets a separate adjustment on each. In [private browsing](docs/firefox-159/private-session-isolation.md), Firefox adds a temporary key for each container. Private windows in that container share the key until the last private window closes. The next private session gets a fresh key while the saved persona stays in place.
+
+**4. What happens if a required proxy fails**
+
+The [network policy](additions/browser/components/cloakfox/CloakfoxNetworkPolicy.sys.mjs) checks the request’s container ID. A required proxy has no direct fallback. If Firefox cannot load the saved proxy, Cloakfox cancels the request. If the proxy is unreachable, the connection fails. This mode also disables WebRTC. Browser background services continue to use the browser’s own network settings.
+
+[Firefox actors](additions/browser/components/cloakfox/actors/) handle selected page features such as keyboard timestamps. [Cloakfox Shield](additions/browser/extensions/cloakfox-shield/) connects the management popup to Firefox.
 
 </details>
 
