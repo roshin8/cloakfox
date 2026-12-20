@@ -7,7 +7,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 
 PROBE = r'''
@@ -104,7 +104,7 @@ def main():
         checks.append({'pass':bool(ok),'name':label});print(('PASS ' if ok else 'FAIL ')+label,flush=True)
     try:
         with tempfile.TemporaryDirectory(prefix='cloakfox-graphics-') as temp:
-            options=Options();options.binary_location=os.environ['CLOAKFOX_BIN'];options.add_argument('-headless')
+            options=graphics_options();options.binary_location=os.environ['CLOAKFOX_BIN'];options.add_argument('-headless')
             options.set_preference('cloakfox.experimental.canvas_pipeline',os.environ.get('CLOAKFOX_TEST_CANVAS_PIPELINE','0')=='1')
             options.add_argument('-profile');options.add_argument(temp);options.add_argument('-purgecaches')
             Path(temp,'user.js').write_text('user_pref("cloakfox.enabled",true);\n')

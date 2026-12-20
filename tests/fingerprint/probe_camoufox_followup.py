@@ -30,7 +30,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='cloakfox-camoufox-followup-') as tmp:
         profile = Path(tmp) / 'profile'
         profile.mkdir()
-        d = launch(profile, Path(tmp) / 'gecko.log')
+        d = launch(profile, Path(tmp) / 'gecko.log', graphics=True)
         try:
             # The configured capacity must remain bounded by this backend. Measure
             # a native control in this disposable loopback-only profile, rather

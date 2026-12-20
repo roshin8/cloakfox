@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 
 PROBE = r"""
@@ -99,7 +99,7 @@ def run(bin_path: str, profile_dir: str | None = None) -> dict:
     Path(profile_dir).mkdir(parents=True, exist_ok=True)
     Path(profile_dir, "user.js").write_text('user_pref("cloakfox.enabled", true);\n')
     try:
-        opts = Options()
+        opts = graphics_options()
         opts.binary_location = bin_path
         opts.add_argument("--headless")
         opts.add_argument("-profile")

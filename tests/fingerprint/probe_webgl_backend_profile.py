@@ -14,7 +14,7 @@ from pathlib import Path
 import tempfile
 import threading
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -158,7 +158,7 @@ def main():
         def launch():
             nonlocal launches
             launches+=1
-            options=Options();options.binary_location=os.environ['CLOAKFOX_BIN']
+            options=graphics_options();options.binary_location=os.environ['CLOAKFOX_BIN']
             options.set_preference('cloakfox.experimental.canvas_pipeline',os.environ.get('CLOAKFOX_TEST_CANVAS_PIPELINE','0')=='1')
             for arg in ['-headless','-purgecaches','-profile',str(profile)]:options.add_argument(arg)
             return webdriver.Firefox(options=options,service=Service(service_args=['--allow-system-access'],log_output=str(report/f'gecko-{launches}.log')))

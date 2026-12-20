@@ -66,6 +66,9 @@ def main():
             for arg in ['-headless', '-purgecaches', '-profile', str(profile)]:
                 options.add_argument(arg)
             options.set_preference('remote.prefs.recommended', False)
+            # Match page coordinates to the viewport without a letterbox inset.
+            options.set_preference('cloakfox.display.window_mode', 'fill')
+            options.set_preference('remote.screenshot.use_readback', True)
             return webdriver.Firefox(options=options, service=Service(
                 executable_path=os.environ.get('GECKODRIVER') or shutil.which('geckodriver'),
                 service_args=['--allow-system-access'], log_output=str(out / f'gecko-{launches}.log')))

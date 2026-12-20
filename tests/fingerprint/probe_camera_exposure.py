@@ -81,9 +81,11 @@ def main():
                 print('PASS selected camera, disconnected selection fails closed, zero limit blocks capture, selection restores',flush=True)
                 driver.get('about:cloakfox?ucid=0#cfx-camera-exposure-heading')
                 assert driver.execute_script("return document.querySelectorAll('#grp-media .media-device-tabs [role=tab]').length===3"), 'Missing device category tabs'
-                placement=driver.execute_script('''return [['microphone','microphones'],['camera','cameras'],['speaker','speakers']].every(([kind,label])=>{
+                placement=driver.execute_script('''return [['microphone','micros'],['camera','webcams'],['speaker','speakers']].every(([kind,key])=>{
                   const e=document.getElementById('cfx-'+kind+'-configuration');
-                  return !!e?.closest('#grp-media .advanced-fields') && e.previousElementSibling.textContent.includes('Maximum exposed '+label);
+                  const limit=e?.previousElementSibling;
+                  return !!e?.closest('#grp-media .advanced-fields') && limit?.matches('.media-device-limit') &&
+                    limit.querySelector('.field-name')?.title==='mediaDevices:'+key;
                 });''')
                 assert placement, 'Each device configuration must immediately follow its maximum in advanced overrides'
                 tabs=driver.execute_script('''const mic=document.getElementById('cfx-device-tab-microphone');mic.click();

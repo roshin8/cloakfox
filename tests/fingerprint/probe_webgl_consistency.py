@@ -16,7 +16,7 @@ import tempfile
 import threading
 
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 
 PROBE = r"""
@@ -110,7 +110,7 @@ def main():
         def launch():
             nonlocal launches
             launches+=1
-            options=Options();options.binary_location=os.environ['CLOAKFOX_BIN']
+            options=graphics_options();options.binary_location=os.environ['CLOAKFOX_BIN']
             options.add_argument('-headless');options.add_argument('-purgecaches')
             options.add_argument('-profile');options.add_argument(str(profile))
             return webdriver.Firefox(options=options,service=Service(

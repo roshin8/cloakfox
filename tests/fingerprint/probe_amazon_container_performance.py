@@ -1,6 +1,6 @@
 """Read-only Amazon browsing with a disposable copy of one container's settings.
 
-CLOAKFOX_BIN, CLOAKFOX_SOURCE_PROFILE and REPORT_DIR are required. Copies only
+CLOAKFOX_BIN and REPORT_DIR are required. CI creates a disposable source profile. Copies only
 container definitions and selected privacy settings; never cookies, logins or
 session files. Opens homepage, searches, and follows one product. No purchases.
 """
@@ -29,8 +29,28 @@ def read_prefs(path):
 
 
 def main():
-    source=Path(os.environ['CLOAKFOX_SOURCE_PROFILE']);out=Path(os.environ['REPORT_DIR']);out.mkdir(parents=True,exist_ok=True)
-    owner=int(os.environ.get('CLOAKFOX_TEST_OWNER','44'))
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        return measure(Path(os.environ['CLOAKFOX_SOURCE_PROFILE']), int(os.environ.get('CLOAKFOX_TEST_OWNER','44')))
+    # Generate the source with the same browser, never upload a personal profile.
+    with tempfile.TemporaryDirectory(prefix='cloakfox-ci-source-') as tmp:
+        source = Path(tmp)
+        (source/'user.js').write_text('user_pref("cloakfox.enabled",true);\n')
+        driver = launch(source, source/'fixture.log')
+        try:
+            owner = chrome(driver, """
+              const id = cis.getPublicIdentities()[0].userContextId;
+              const sync = ChromeUtils.importESModule('resource:///modules/CloakfoxSeedSync.sys.mjs');
+              sync.refreshContainerConfig(id);
+              Services.prefs.savePrefFile(null);
+              return id;
+            """)
+        finally:
+            driver.quit()
+        return measure(source, owner)
+
+
+def measure(source, owner):
+    out=Path(os.environ['REPORT_DIR']);out.mkdir(parents=True,exist_ok=True)
     source_prefs=read_prefs(source/'prefs.js');key=f'cloakfox.s.cloak_cfg_{owner}'
     cfg=json.loads(source_prefs[key]);prefs={k:v for k,v in source_prefs.items() if k.startswith(('cloakfox.opt.','cloakfox.experimental.','cloakfox.compat.'))}
     prefs.update({k:v for k,v in source_prefs.items() if k.startswith(f'cloakfox.container.{owner}.') or k==key})

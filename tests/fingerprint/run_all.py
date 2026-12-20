@@ -111,8 +111,16 @@ def _signal_probe_group(pgid: int, sig: int) -> None:
 def run_probe(path: Path, timeout: float):
     # File-backed capture cannot hang waiting for inherited browser pipe handles.
     with tempfile.TemporaryFile() as log:
-        process = subprocess.Popen([sys.executable, str(path)], stdout=log, stderr=subprocess.STDOUT,
-                                   env=probe_environment(path, os.environ), start_new_session=(os.name == 'posix'))
+        env = probe_environment(path, os.environ)
+        command = [sys.executable, str(path)]
+        if path.name == "probe_hardware_consistency.py":
+            # Record actual repeat measurements here. Cross-CPU comparison
+            # requires a second independently produced record.
+            directory = Path(env.get("REPORT_DIR", HERE / "reports"))
+            directory.mkdir(parents=True, exist_ok=True)
+            command.extend(["--record", str(directory / "hardware-consistency.json")])
+        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                   env=env, start_new_session=(os.name == 'posix'))
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:

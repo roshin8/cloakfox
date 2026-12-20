@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -98,7 +98,7 @@ class Fixture(BaseHTTPRequestHandler):
 
 def check(origin, zone, platform, webgl, blocked=False, hidden=False):
     protected = platform is not None
-    options = Options()
+    options = graphics_options()
     options.binary_location = os.environ["CLOAKFOX_BIN"]
     options.set_preference("cloakfox.enabled", protected)
     options.set_preference("cloakfox.container.0.timezone", zone)

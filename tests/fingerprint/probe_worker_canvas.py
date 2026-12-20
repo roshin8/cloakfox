@@ -15,7 +15,7 @@ import tempfile
 import threading
 
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -127,7 +127,7 @@ def main(binary: str) -> int:
                 prefs.append(f'user_pref("cloakfox.s.cloak_cfg_{ucid}", '
                              f'{json.dumps(json.dumps(cfg))});')
             (profile / 'user.js').write_text('\n'.join(prefs) + '\n')
-            options = Options()
+            options = graphics_options()
             options.binary_location = binary
             options.set_preference('cloakfox.experimental.canvas_pipeline',os.environ.get('CLOAKFOX_TEST_CANVAS_PIPELINE','0')=='1')
             options.add_argument('--headless')

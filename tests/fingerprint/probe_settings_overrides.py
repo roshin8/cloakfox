@@ -63,6 +63,7 @@ def main():
         def launch():
             opts = Options()
             opts.binary_location = os.environ["CLOAKFOX_BIN"]
+            opts.set_capability("unhandledPromptBehavior", "ignore")
             opts.add_argument("-headless")
             opts.add_argument("-profile")
             opts.add_argument(str(profile))
@@ -106,6 +107,16 @@ def main():
         def row(key):
             return driver.find_element(By.CSS_SELECTOR, f'.k[title="{key}"]').find_element(By.XPATH, "..")
 
+        def confirm_conflicts():
+            # Changing UA and headers one at a time deliberately creates conflicts.
+            from selenium.common.exceptions import NoAlertPresentException
+            try:
+                prompt = driver.switch_to.alert
+            except NoAlertPresentException:
+                return
+            assert prompt.text.startswith("This change introduces persona conflicts:"), prompt.text
+            prompt.accept()
+
         def edit(key, value):
             reveal('sec-identity')
             pickers=row(key).find_elements(By.CSS_SELECTOR,'select[data-key]')
@@ -121,6 +132,7 @@ def main():
             field.send_keys(Keys.COMMAND, "a")
             field.send_keys(value)
             driver.execute_script("document.activeElement.blur()")
+            confirm_conflicts()
             WebDriverWait(driver, 5).until(lambda d: not row(key).find_elements(By.CSS_SELECTOR, ".row-input"))
 
         try:
@@ -136,6 +148,7 @@ def main():
                 reveal('cfx-persona-panel')
                 old_secret=state['cfg']['fingerprint:secret']
                 click(driver.find_element(By.ID,'cfx-generate-new'))
+                confirm_conflicts()
                 WebDriverWait(driver,15).until(lambda d:snapshot(id)['cfg']['fingerprint:secret'] != old_secret)
                 state = snapshot(id)
                 check(state["cfg"]["navigator.userAgent"] == ua and state["cfg"]["headers.User-Agent"] == ua

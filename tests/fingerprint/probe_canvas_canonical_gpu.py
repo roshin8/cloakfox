@@ -13,7 +13,7 @@ import tempfile
 import threading
 from http.server import ThreadingHTTPServer
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 from probe_canvas_consistency import Page
 
@@ -105,7 +105,7 @@ def main():
     server=ThreadingHTTPServer(('127.0.0.1',0),Page);threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with tempfile.TemporaryDirectory(prefix='cloakfox-gpu-corpus-') as profile:
-            options=Options();options.binary_location=report['binary']
+            options=graphics_options();options.binary_location=report['binary']
             # Exercise real WebGPU while remaining headless; keep sandbox/blocklist defaults.
             if os.environ.get('MOZ_HEADLESS') == '1': options.set_preference('layers.gpu-process.allow-headless',True)
             for arg in ['-purgecaches','-profile',profile]:options.add_argument(arg)

@@ -210,7 +210,7 @@ Services.prefs.setStringPref(v2Prefix+'proxy_ref',missingRef);
 ChromeUtils.importESModule('resource:///modules/CloakfoxSeedSync.sys.mjs').refreshContainerConfig(v2Source);
 const v2Config=Services.prefs.getStringPref(`cloakfox.s.cloak_cfg_${v2Source}`);
 const payload = api.captureIdentityBackup();
-if(payload.version!==2)throw Error('Backup export did not use v2');
+if(payload.version!==3)throw Error('Backup export did not use v3');
 const original = new Map(payload.containers.map(record => [record.sourceId, record.seeds]));
 const encrypted = await api.encryptIdentityBackup(payload, 'disposable test password 123');
 const serialized = JSON.stringify(encrypted);
@@ -239,6 +239,16 @@ for(const key of ['region','privacy_policy','start_pages','persona_os_mode'])
   if(Services.prefs.getStringPref(restoredPrefix+key)!==Services.prefs.getStringPref(v2Prefix+key))throw Error('v2 field changed: '+key);
 if(Services.prefs.getStringPref(`cloakfox.s.cloak_cfg_${v2Restored.userContextId}`)!==v2Config)throw Error('v2 full config changed');
 const legacyRecord=JSON.parse(JSON.stringify(payload.containers.find(record=>record.sourceId===v2Source)));
+for (const key of ['persona_source','persona_os','persona_hardware','persona_browser','persona_version']) {
+  if(Services.prefs.getStringPref(restoredPrefix+key)!==legacyRecord.settings[key])throw Error('v3 field changed: '+key);
+  delete legacyRecord.settings[key];
+}
+const older=await api.restoreIdentityBackup({format:payload.format,version:2,sourceOS:payload.sourceOS,containers:[legacyRecord],rules:[]});
+const olderPrefix='cloakfox.container.'+older[0].userContextId+'.';
+for (const key of ['region','privacy_policy','start_pages','persona_os_mode']) {
+  if(Services.prefs.getStringPref(olderPrefix+key)!==Services.prefs.getStringPref(v2Prefix+key))throw Error('v2 restore changed '+key);
+}
+if (Services.prefs.getStringPref(olderPrefix+'persona_source')!=='browserforge')throw Error('v2 restore changed provider');
 delete legacyRecord.region;delete legacyRecord.policy;delete legacyRecord.startPages;delete legacyRecord.settings.persona_os_mode;
 legacyRecord.network={mode:0,proxyURL:'',webrtcMode:0};
 const legacyImported=await api.restoreIdentityBackup({format:payload.format,version:1,containers:[legacyRecord],rules:[]});

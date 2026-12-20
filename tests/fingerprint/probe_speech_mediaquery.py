@@ -122,7 +122,8 @@ def run(bin_path: str) -> dict:
         Path(prof, "user.js").write_text('user_pref("cloakfox.enabled", true);\n')
         opts = Options()
         opts.binary_location = bin_path
-        opts.add_argument("--headless")
+        if os.environ.get("CLOAKFOX_HEADFUL") != "1":
+            opts.add_argument("--headless")
         opts.add_argument("-profile")
         opts.add_argument(prof)
         d = webdriver.Firefox(options=opts,
@@ -132,7 +133,10 @@ def run(bin_path: str) -> dict:
             d.get("https://example.com/")
             time.sleep(1.5)
             d.get("https://example.com/?w=1")   # 2nd load: persona settled
-            time.sleep(1.5)
+            # The native voice service initializes on the first getVoices call.
+            from selenium.webdriver.support.ui import WebDriverWait
+            WebDriverWait(d, 12).until(lambda browser: browser.execute_script(
+                "return speechSynthesis.getVoices().length > 0"))
             return json.loads(d.execute_script(PROBE))
         finally:
             d.quit()

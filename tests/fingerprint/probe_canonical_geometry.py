@@ -163,6 +163,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix='cloakfox-canonical-layout-') as temp:
             profile = Path(temp) / 'profile'
             profile.mkdir()
+            # Balanced mode can clip the far hit target at x=1400.
+            (profile/'user.js').write_text('user_pref("cloakfox.display.window_mode", "fill");\n')
             driver = launch(profile, out / 'gecko.log')
             try:
                 def chrome(script, *args):

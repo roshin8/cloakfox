@@ -52,7 +52,7 @@ import time
 from pathlib import Path
 
 from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
+from hosted_graphics import graphics_options
 from selenium.webdriver.firefox.service import Service
 
 PROBE = r"""
@@ -131,7 +131,7 @@ def run(bin_path: str, seed: int, *, site_url: str, enabled: bool = True,
         prefs += 'user_pref("dom.security.https_only_mode", false);\n'
         prefs += f'user_pref("cloakfox.s.cloak_cfg_0", {json.dumps(json.dumps(cfg))});\n'
         Path(prof, "user.js").write_text(prefs)
-        opts = Options()
+        opts = graphics_options()
         opts.binary_location = bin_path
         opts.add_argument("--headless")
         opts.add_argument("-profile")

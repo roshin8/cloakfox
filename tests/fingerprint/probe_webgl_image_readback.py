@@ -87,7 +87,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='cloakfox-image-readback-') as temp:
             profile = Path(temp) / 'profile'
             profile.mkdir()
-            driver = launch(profile, Path(temp) / 'gecko.log', purge_caches=True)
+            driver = launch(profile, Path(temp) / 'gecko.log', purge_caches=True, graphics=True)
             try:
                 driver.execute_script("""
                   Services.prefs.setBoolPref('dom.security.https_only_mode',false);

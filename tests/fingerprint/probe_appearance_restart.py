@@ -29,6 +29,8 @@ def main():
         opts.binary_location = binary
         if not os.environ.get("CLOAKFOX_HEADFUL"):
             opts.add_argument("-headless")
+        # Exercise Firefox naming explicitly. The default now follows the profile.
+        opts.set_preference("cloakfox.appearance.name_mode", "firefox")
         opts.add_argument("-profile")
         opts.add_argument(str(profile))
         driver = webdriver.Firefox(options=opts, service=Service(
