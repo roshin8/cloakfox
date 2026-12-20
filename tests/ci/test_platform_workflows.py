@@ -36,8 +36,9 @@ class PlatformWorkflows(unittest.TestCase):
             'build-macos', 'fingerprint-tests', 'unit-tests', 'chromium', 'dual-engine-tests'})
         self.assertNotIn('build-linux', graph)
         self.assertNotIn('fingerprint-tests-linux', graph)
-        self.assertIn('draft: true', release)
-        self.assertIn('scripts/release_security.py', release)
+        self.assertIn('--draft --verify-tag', release)
+        self.assertIn('.github/release_policy.py draft', release)
+        self.assertIn('steps.freshness.outputs.warning', release)
 
     def test_renderer_installs_pinned_auxiliary_tools_after_clang(self):
         job = jobs('gecko-engine.yml')['canonical-gpu-macos']

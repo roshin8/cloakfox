@@ -203,14 +203,29 @@ and one-off diagnostics are available in Git history at `f06884c683`.
    commit, engine key, byte count and SHA-256, then creates a draft with
    generated notes, the DMG and `SHA256SUMS`. Chromium and coexistence
    results are independent. Tagging never starts a browser build.
-3. Review the draft under **Releases** and click **Publish release** when
-   ready. The DMG uses ad-hoc signing and has no Apple notarization.
+3. Review the draft under **Releases**. If the pinned Firefox release is
+   outdated, the Actions summary and draft notes warn that the build is
+   for testing only. The DMG uses ad-hoc signing and has no Apple notarization.
 
 Missing or expired artifacts block the draft. The provenance artifact has
 14 days of retention. A failed gate leaves existing releases untouched.
 If a tag arrived before the tests finished, rerun the release workflow for
 that tag after the checks pass. The ordinary `v*` release path still requires
-both engines, coexistence tests and upstream security freshness.
+both engines and coexistence tests. Both paths require a verifiable Mozilla
+feed and keep the original readiness result in the report.
+
+## Publishing a stable release
+
+Run **Release security and Gecko drafts** on `main`. Enter the existing
+stable tag (for example, `gecko-v1.2.3` or `v1.2.3`) in `stable_tag`.
+Leave `publish_stable` unchecked to test freshness without publishing.
+To publish after review, run it again with the box checked. The workflow
+checks the tagged commit's Firefox version against Mozilla's current feed,
+requires the matching unpublished draft, and verifies that the DMG and
+`SHA256SUMS` agree. Prerelease tags and outdated builds cannot pass.
+
+Use this workflow for stable publication. GitHub's **Publish release**
+button bypasses Actions checks.
 
 The macOS concurrency group is explicitly the original
 `browser-build-Build Cloakfox-${{ github.ref }}` with `cancel-in-progress: false`.

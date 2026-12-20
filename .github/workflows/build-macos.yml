@@ -277,15 +277,18 @@ jobs:
     # so "the build job passed" has already proven to be a weak release signal
     # here.
     needs: [build-macos, fingerprint-tests, unit-tests, chromium, dual-engine-tests]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && !github.event.deleted
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Gate upstream security freshness
-        run: python3 scripts/release_security.py
+      - name: Check draft freshness
+        id: freshness
+        run: python3 .github/release_policy.py draft
 
       - name: Download verified macOS package
         uses: actions/download-artifact@v4
@@ -293,12 +296,18 @@ jobs:
           path: artifacts
           name: cloakfox-macos-arm64
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/*.dmg
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          draft: true
+      - name: Create a draft for the tested tag
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          WARNING: ${{ steps.freshness.outputs.warning }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e --arg tag "$GITHUB_REF_NAME" 'all(.[][]; .tag_name != $tag)'
+          cd artifacts
+          sha256sum Cloakfox-macos-arm64.dmg > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" Cloakfox-macos-arm64.dmg SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes \
+            --target "$GITHUB_SHA" --notes "$WARNING"

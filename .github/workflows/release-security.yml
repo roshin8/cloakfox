@@ -1,18 +1,32 @@
 name: Release security and Gecko drafts
 on:
   workflow_dispatch:
+    inputs:
+      stable_tag:
+        description: 'Stable tag to check on main (leave blank to check the selected ref)'
+        type: string
+        default: ''
+      publish_stable:
+        description: 'Publish the checked stable draft publicly from main'
+        type: boolean
+        default: false
   # Daily schedule paused at the repository owner's request.
   push:
     tags: ['v*', 'gecko-v*']
   pull_request:
-    paths: ['upstream.sh', 'scripts/release*', 'tests/release/**', '.github/gecko_release.py', '.github/workflows/release-security.yml']
+    paths: ['upstream.sh', 'scripts/release*', 'tests/release/**', '.github/gecko_release.py', '.github/release_policy.py', 'tests/ci/test_release_policy.py', '.github/workflows/release-security.yml']
 permissions:
   contents: read
 jobs:
   security-rebase:
     runs-on: ubuntu-latest
+    outputs:
+      warning: ${{ steps.freshness.outputs.warning }}
+      sha: ${{ steps.stable.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -20,8 +34,23 @@ jobs:
         with:
           node-version: '20'
       - run: python -m unittest discover -s tests/release -p 'test_*.py'
+      - run: python -m unittest discover -s tests/ci -p 'test_release_policy.py'
       - run: node --test tests/release/test_*.mjs
+      - name: Check draft freshness
+        if: github.event_name == 'push'
+        id: freshness
+        run: python .github/release_policy.py draft
       - run: python scripts/release_security.py --output security-readiness.json
+        if: github.event_name != 'push' && !inputs.stable_tag && !inputs.publish_stable
+      - name: Require a fresh Firefox version at the exact stable tag
+        if: github.event_name == 'workflow_dispatch' && (inputs.stable_tag || inputs.publish_stable)
+        id: stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_TAG: ${{ inputs.stable_tag }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          python .github/release_policy.py stable
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -51,10 +80,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python .github/gecko_release.py
-      - name: Create a Gecko draft for manual publication
+      - name: Create a Gecko draft
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ steps.package.outputs.run_id }}
+          WARNING: ${{ needs.security-rebase.outputs.warning }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^gecko-v[0-9][0-9A-Za-z.+-]*$ ]]
@@ -63,7 +93,35 @@ jobs:
             jq -e --arg tag "$GITHUB_REF_NAME" 'all(.[][]; .tag_name != $tag)'
           cd "$RUNNER_TEMP/gecko-release"
           sha256sum Cloakfox-macos-arm64.dmg > SHA256SUMS
+          printf '%s\n\n%s\n' "$WARNING" "Ad-hoc signed, without Apple notarization. Tested build $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > notes.md
           gh release create "$GITHUB_REF_NAME" Cloakfox-macos-arm64.dmg SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes \
             --title "Cloakfox Gecko ${GITHUB_REF_NAME#gecko-v} for macOS (Apple Silicon)" \
-            --notes "Ad-hoc signed, without Apple notarization. Tested build $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN"
+            --target "$GITHUB_SHA" --notes-file notes.md
+
+  publish-stable:
+    needs: security-rebase
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_stable && inputs.stable_tag != '' && needs.security-rebase.outputs.sha != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: stable-release-${{ inputs.stable_tag }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the tag and draft again before publishing
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE_TAG: ${{ inputs.stable_tag }}
+          CHECKED_SHA: ${{ needs.security-rebase.outputs.sha }}
+        run: python3 .github/release_policy.py verify-draft
+      - name: Publish the approved stable draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.release_id }}
+        run: |
+          [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false --jq .html_url
