@@ -4,12 +4,11 @@ import re
 import unittest
 ROOT=Path(__file__).resolve().parents[2]
 class RuntimeAccess(unittest.TestCase):
-    def test_gecko_runtime_jobs_opt_in_to_upstream_automation_gate(self):
-        for filename,job in [('build-macos.yml','fingerprint-tests'),('build-linux.yml','fingerprint-tests-linux')]:
-            text=(ROOT/'.github/workflows'/filename).read_text()
-            block=re.search(r'^  '+re.escape(job)+r':\n(.*?)(?=^  [a-zA-Z_][\w-]*:|\Z)',text,re.M|re.S).group(1)
-            with self.subTest(workflow=filename):
-                self.assertRegex(block,r'(?m)^      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: [\'\"]1[\'\"]$')
+    def test_gecko_runtime_job_opts_in_to_upstream_automation_gate(self):
+        text = (ROOT / '.github/workflows/build-macos.yml').read_text()
+        block = re.search(r'^  fingerprint-tests:\n(.*?)(?=^  [a-zA-Z_][\w-]*:|\Z)',
+                          text, re.M | re.S).group(1)
+        self.assertRegex(block, r"""(?m)^      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: ['"]1['"]$""")
 
     def test_owned_headless_runner_overrides_inherited_desktop_and_artifact_settings(self):
         import os

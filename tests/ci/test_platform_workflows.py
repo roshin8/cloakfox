@@ -48,20 +48,23 @@ class PlatformWorkflows(unittest.TestCase):
             self.assertIn(tool, job)
         self.assertIn('test -x', job)
 
-    def test_deferred_platforms_cannot_run_on_push_or_pr(self):
-        for platform in ('linux', 'windows'):
-            with self.subTest(platform=platform):
-                text = (WORKFLOWS / f'build-{platform}.yml').read_text()
-                triggers = text.split('\non:', 1)[1].split('\npermissions:', 1)[0]
-                self.assertIn('workflow_dispatch:', triggers)
-                self.assertNotRegex(triggers, r'(?m)^  (push|pull_request|schedule):')
+    def test_active_workflows_are_reachable_from_build_or_release_security(self):
+        files = {p.name for p in WORKFLOWS.iterdir() if p.suffix in ('.yml', '.yaml')}
+        pending = ['build-macos.yml', 'release-security.yml']
+        seen = set()
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            self.assertIn(name, files)
+            seen.add(name)
+            for job in jobs(name).values():
+                pending.extend(re.findall(r'^    uses: \./\.github/workflows/([^\s]+)', job, re.M))
+        self.assertEqual(files, seen)
 
-    def test_shared_checks_are_reusable_and_linux_has_own_runtime_dependency(self):
+    def test_shared_checks_are_reusable(self):
         self.assertIn('uses: ./.github/workflows/checks.yml', jobs('build-macos.yml')['unit-tests'])
         self.assertIn('workflow_call:', (WORKFLOWS / 'checks.yml').read_text())
-        linux = jobs('build-linux.yml')
-        self.assertIn('needs: build-linux', linux['fingerprint-tests-linux'])
-        self.assertNotIn('chromium', linux)
 
     def test_shared_checks_use_macos_while_linux_is_deferred(self):
         shared = jobs('checks.yml')['unit-tests']

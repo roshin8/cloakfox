@@ -1,6 +1,10 @@
 # GitHub Actions: Gecko and Chromium
 
-The `Build Cloakfox macOS` workflow (`build-macos.yml`) builds Gecko 158 for macOS arm64, calls the reusable `Chromium source and runtime` workflow, and runs same-run concurrent Gecko/Chromium checks. It runs for pull requests, pushes to main and codex/firefox-158-port, version tags and manual dispatch. Linux has a separate manual workflow; Windows remains an unimplemented, manual readiness check. Chromium currently supports macOS arm64 only.
+Use **Build Cloakfox macOS** (`build-macos.yml`) for Apple Silicon builds.
+Ubuntu cross-compiles Gecko 159. macOS packages the DMG and runs the browser
+tests. For a manual Gecko-only run on a branch, select `gecko_only`. Normal
+push, pull request and version-tag runs include Chromium and both engines’
+coexistence checks.
 
 ## Reusing native builds in normal macOS CI
 
@@ -176,18 +180,16 @@ large checkpoint restore/reuse, source SDK packaging and strict browser/coexiste
 runtime verification remain pending. Current running jobs are not retrofitted or
 cancelled. [Failure and repair evidence](ci-20261015/chromium-checkpoint-host-identity.json).
 
-Platform entry workflows are separate:
+## Active workflows
 
-- `.github/workflows/build-macos.yml` is the only automatically triggered browser
-  pipeline (push, pull request and version tags). It calls reusable `checks.yml`
-  for shared unit/policy tests, and retains the existing Chromium source/runtime,
-  Gecko package/runtime and same-run coexistence gates, with verified native artifact reuse.
-- `.github/workflows/build-linux.yml` retains the existing Gecko build/package
-  and Linux runtime tests, available only by explicit manual dispatch. It does
-  not claim Chromium/Linux coverage or publish releases.
-- `.github/workflows/build-windows.yml` is a manual readiness report that fails
-  explicitly because Windows build/package/signing/runtime implementation is
-  deferred. It is not a working Windows browser pipeline.
+- `build-macos.yml` calls `checks.yml`, `gecko-engine.yml` and `chromium.yml`.
+  The Chromium workflow calls `chromium-engine.yml`, which uses
+  `chromium-source-segment.yml` to build or resume the SDK.
+- `release-security.yml` checks upstream security readiness on version tags,
+  relevant pull requests and manual dispatch. The daily schedule remains paused.
+
+Linux and Windows desktop builds are deferred. The previous platform workflows
+and one-off diagnostics are available in Git history at `f06884c683`.
 
 The macOS release job requires all five macOS/shared jobs to succeed, then checks
 upstream security freshness and creates a **draft** release containing only the

@@ -1,6 +1,8 @@
 # Cloakfox Tests
 
-Two live suites. Shared checks run through `.github/workflows/checks.yml`; macOS runtime coverage runs in `.github/workflows/build-macos.yml`. Linux runtime coverage is manual-only in `.github/workflows/build-linux.yml`; Windows is deferred.
+Shared checks run through `.github/workflows/checks.yml`. The macOS workflow
+(`.github/workflows/build-macos.yml`) runs the browser probes across four Macs.
+Linux and Windows desktop testing is deferred.
 
 ## `fingerprint/` — the real suite
 

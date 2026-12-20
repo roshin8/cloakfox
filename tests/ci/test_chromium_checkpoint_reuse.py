@@ -120,10 +120,9 @@ class CheckpointReuse(unittest.TestCase):
         root=PATH.parents[2]
         engine=(root/'.github/workflows/chromium-engine.yml').read_text()
         segment=(root/'.github/workflows/chromium-source-segment.yml').read_text()
-        dispatcher=(root/'.github/workflows/runner-survey.yml').read_text()
         self.assertEqual(engine.count("resume-run:\n        type: string\n        default: '0'"),2)
         self.assertIn("checkpoint-run:\n        type: string\n        default: '0'",segment)
-        self.assertNotIn('chromium_resume_run:',dispatcher)  # Resume input belongs to the engine workflow.
+        self.assertIn('RESUME_RUN: ${{ inputs.resume-run }}',engine)
         self.assertNotIn('fromJSON(needs.resolve.outputs.checkpoint-run)',engine)
         self.assertNotIn('inputs.checkpoint-run > 0',segment)
 

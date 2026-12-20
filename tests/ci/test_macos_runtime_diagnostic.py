@@ -1,18 +1,22 @@
-"""The focused diagnostic uses a verified existing producer, never builds engines."""
+"""Guard the hosted graphics diagnostic and its verified app inputs."""
 from pathlib import Path
 import unittest
+
+
 ROOT = Path(__file__).resolve().parents[2]
+
+
 class MacDiagnosticTests(unittest.TestCase):
-    def test_diagnostic_is_mac_only_bounded_and_preserves_failures(self):
-        workflow=(ROOT/'.github/workflows/runner-survey.yml').read_text()
-        self.assertIn('diagnostic_only:', workflow)
-        job=workflow.split('  runtime-diagnostic:',1)[1]
-        self.assertIn('runs-on: macos-26',job)
-        self.assertIn('timeout-minutes: 20',job)
-        self.assertIn('39004787714',job)
-        self.assertIn('73b9b4ea95465c374750c4a8ee3798546f1cb738',job)
-        self.assertIn('codesign --verify --deep --strict',job)
-        self.assertIn('if: always()',job)
-        self.assertNotIn('webgl.forbid-software',job)
-        self.assertNotIn('make build',job)
-if __name__=='__main__': unittest.main()
+    def test_runtime_diagnostic_uses_the_verified_dmg(self):
+        workflow = (ROOT / '.github/workflows/build-macos.yml').read_text()
+        runtime = workflow.split('  fingerprint-tests:', 1)[1].split('\n  unit-tests:', 1)[0]
+        self.assertIn('runs-on: macos-26', runtime)
+        self.assertIn('needs: build-macos', runtime)
+        self.assertIn('name: cloakfox-macos-arm64', runtime)
+        self.assertIn('GECKO_BUILD_SHA: ${{ needs.build-macos.outputs.producer-sha }}', runtime)
+        signature = runtime.index('codesign --verify --deep --strict')
+        diagnostic = runtime.index('scripts/ci/native_cgl_diagnostic.c')
+        self.assertLess(signature, diagnostic)
+        self.assertLess(diagnostic, runtime.index('tests/fingerprint/run_all.py'))
+        self.assertNotIn('webgl.forbid-software', runtime)
+        self.assertNotIn('make build', runtime)
