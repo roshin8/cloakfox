@@ -1,0 +1,33 @@
+---
+config:
+  layout: dagre
+  htmlLabels: false
+  theme: base
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "16px"
+    lineColor: "#8191a5"
+  flowchart:
+    htmlLabels: false
+    curve: linear
+    nodeSpacing: 32
+    rankSpacing: 46
+    padding: 16
+---
+flowchart TB
+    tab(["Open a tab in Research"])
+    tab --> data["Account data"]
+    tab --> identity["Browser identity"]
+    tab --> route["Connection rules"]
+    data --> cookies["Separate cookies<br/>and site storage"]
+    identity --> reads["Saved device details<br/>and per-site adjustments"]
+    route --> traffic["Use the browser route,<br/>require a proxy or block"]
+
+    classDef context fill:#163455,stroke:#163455,color:#ffffff
+    classDef storage fill:#e4f0ff,stroke:#3971b6,color:#123865
+    classDef local fill:#dff6ef,stroke:#237a68,color:#114c42
+    classDef network fill:#ede6ff,stroke:#8057b5,color:#43277a
+    class tab context
+    class data,cookies storage
+    class identity,reads local
+    class route,traffic network

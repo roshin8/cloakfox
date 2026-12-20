@@ -11,9 +11,8 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#containerization">Containerization</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#fingerprint-spoofing">Fingerprint spoofing</a> ·
+  <a href="#fingerprint-spoofing">Fingerprint signals</a> ·
   <a href="#privacy-controls">Privacy controls</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#faq">FAQ</a>
@@ -24,133 +23,128 @@
   <img src="docs/screenshots/identity-light.png" width="100%" alt="Cloakfox identity generator with the Research container selected, showing browser family, version, and operating system controls">
 </picture>
 
-Firefox containers let you sign in to the same website with two accounts. Cloakfox adds control over **[what each container reports to websites](#fingerprint-spoofing)** and **how its traffic connects**. For example, you can send work tabs through a required proxy, keep personal tabs on your usual connection, and open a temporary container for a one-time task.
-
 > [!IMPORTANT]
-> This is a development build based on [Firefox 159.0](upstream.sh). It trails Firefox stable and does not receive automatic browser security updates. Check **Diagnostics & build** for protection status, including whether Safe Browsing lists are available and current. See [release requirements](docs/release/authenticated-updates.md).
+> This development build is based on [Firefox 159.0 beta 1](upstream.sh). It trails Firefox stable and receives no automatic browser security updates. Check **Diagnostics & build** for protection status and Safe Browsing list availability. [Release requirements](docs/release/authenticated-updates.md)
 
 ## Quick start
 
-With Cloakfox running, enter **`about:cloakfox`** in the address bar.
+To open a site in its own container every time, start with a named container such as **Research**.
 
-1. **Pick a container.** Use **Editing container** in the sidebar. To create one first, open the bundled Multi-Account Containers extension and give it a name such as **Research**.
-2. **Review its identity.** Open **Persona & identity**. The active persona summarizes the browser version, operating system, screen, and graphics information that sites can see.
-3. **Assign a website.** Under **Containers & backups**, enable automatic routing, enter an exact hostname, choose **Research** under **Open in**, and select **Save site rule**.
-4. **Check the result.** Open that address in a fresh tab. Look for the container label, then use **Diagnostics & build** to compare the tab and its worker with the saved settings.
+1. **Create Research** in the bundled Firefox Multi-Account Containers extension.
+2. **Open `about:cloakfox`** and select **Research** under **Editing container**. This selects the settings to edit. Your current tab stays where it is.
+3. **Review Persona & identity.** The *persona* is the set of details websites can read about your browser and device, including the operating system, screen, and graphics card.
+4. **Assign a site.** In **Containers & backups**, enable automatic routing. Enter the exact hostname, choose **Research** under **Open in**, then select **Save site rule**.
+5. **Open the site in a fresh tab.** Check the container label. Use **Diagnostics & build** to compare what the tab reports with your saved settings.
 
-Use **Find a setting** to search across categories. Hover over an information icon for an explanation. The small code label under a setting shows its configuration key.
+A rule for `docs.example.org` leaves `mail.example.org` alone. Rules cover independent top-level HTTP and HTTPS visits. Private windows, popups, and named targets can behave differently.
 
 ## Containerization
 
-![A saved rule opens docs.example.org in Research. The same panel offers temporary containers.](docs/screenshots/containers-light.png)
-
-### Choose what to separate
+You can sign in to the same website with two accounts in one window. Give each account its own container. Both containers still share the profile’s history, bookmarks, and saved passwords.
 
 | Use this | When you want | What happens |
 | --- | --- | --- |
-| **Named container** | Two accounts on the same site | Each gets its own cookies, site storage, identity settings, and connection policy. Both can stay open in one window. |
+| **Named container** | Two accounts on the same site | Each keeps separate cookies, site storage, identity settings, and connection rules. |
 | **Temporary container** | A session you can discard | Closing its last tab triggers cleanup. Startup also clears leftover temporary containers and their tabs. |
-| **Persona template** | Several containers with similar settings | Each new container starts with empty storage and a fresh identity secret. Templates can reference saved proxies without copying credentials. |
+| **Persona template** | Several containers with similar settings | Each copy starts with empty storage and its own identity. It can reuse a saved proxy without copying credentials. |
 | **Workspace** | Separate history, saved passwords, bookmarks, and extensions | Firefox opens a separate browser profile. |
 
-**Site rules match exact hostnames.** A rule for `docs.example.org` leaves `example.org` and `mail.example.org` alone. Rules apply to independent top-level HTTP and HTTPS navigations. Private windows, background requests, and tabs linked through a popup or named target can behave differently.
+<details>
+<summary><strong>See the site rule for Research</strong></summary>
 
-**Changing an identity leaves cookies in place.** To remove cookies and site storage, use **Persona & identity → Reset & data**. Forgetting a container closes its tabs and removes its session-restore entries. Shared profile history, bookmarks, and passwords remain.
+![A saved rule opens docs.example.org in Research. The same panel offers temporary containers.](docs/screenshots/containers-light.png)
 
-### Back up your settings
+</details>
 
-**Containers & backups** exports password-encrypted settings for named containers. The backup includes identity secrets, region settings, privacy policies, opening pages, site rules, and proxy references. It excludes temporary containers, cookies, browsing history, bookmarks, passwords, and proxy credentials.
-
-Import creates new container IDs and preserves the saved identity secrets. A missing proxy reference leaves the restored route blocked. Use a **template** instead when you want a fresh identity. Keep your backup password separately.
+**Changing the persona keeps existing cookies.** To clear cookies and site storage, use **Persona & identity → Reset & data**. Forgetting a container also closes its tabs and removes them from session restore.
 
 ## How it works
 
-A **persona** is the set of browser and device characteristics a container reports. Cloakfox saves that identity locally. When a tab opens, Firefox supplies the container and site context that determines which settings apply.
+![A Research tab uses its own cookies and storage, device details and per-site adjustments, and a choice of browser settings, required proxy, or blocked connections.](docs/readme/identity-flow.png)
 
-```mermaid
-flowchart TB
-    tab(["Open a tab or follow a site rule"]) --> container["Firefox container"]
-    container --> identity["Saved persona<br/>and field overrides"]
-    container --> secret["Container secret"]
-    container --> route["Connection policy"]
-    site["Top-level site"] --> key
-    secret --> key["Site-specific keys<br/>for each measurement"]
-    privateSession["Private session key"] -. "private windows only" .-> key
+A website can ask for your screen size or draw a picture and read back the pixels. **Research reports the same screen size across sites**, but Cloakfox makes small, site-specific adjustments to the pixels a site reads.
 
-    subgraph engine["Inside Firefox"]
-        config["Gecko configuration<br/>and privileged actors"]
-        reads["Protected measurements<br/>Canvas, audio, text and layout"]
-        network["Network stack<br/>Headers, proxy and WebRTC"]
-    end
-
-    identity --> config
-    key --> reads
-    route --> network
-    identity -- "request headers" --> network
-    config --> page(["Page, frames and workers"])
-    reads --> page
-    network --> server(["Website server"])
-
-    classDef context fill:#e4f0ff,stroke:#3971b6,color:#123865
-    classDef local fill:#dff6ef,stroke:#237a68,color:#114c42
-    classDef native fill:#fff0dc,stroke:#b96a24,color:#693509
-    classDef output fill:#ede6ff,stroke:#8057b5,color:#43277a
-    class tab,container,site,privateSession context
-    class identity,secret,key,route local
-    class config,reads,network native
-    class page,server output
-    style engine fill:none,stroke:#8a96a6,stroke-dasharray:5 4
-```
-
-1. **Choose the container.** Firefox assigns a container ID (`userContextId`) to the tab. The same ID selects its site storage, saved identity, and [connection policy](additions/browser/components/cloakfox/CloakfoxNetworkPolicy.sys.mjs).
-2. **Build the persona.** For a new identity, the [local generator](additions/browser/components/cloakfox/CloakfoxPersonas.sys.mjs) chooses related browser, OS, screen, and GPU values together. New identities default to [fpgen](additions/browser/components/cloakfox/CloakfoxFPGenSampler.sys.mjs). Existing BrowserForge identities keep their source. [SeedSync](additions/browser/components/cloakfox/CloakfoxSeedSync.sys.mjs) applies your field overrides last, so you can change a timezone without generating a new identity.
-3. **Scope the measurements.** Cloakfox uses HMAC-SHA256 to derive separate keys from the container secret, top-level site, and measurement type. Firefox passes the site context to embedded frames and workers. Private windows add [in-memory key material](docs/firefox-159/private-session-isolation.md) that expires when the last private window closes.
-4. **Answer browser requests.** [Gecko patches](patches/order.txt) handle native API reads and network behavior. [Privileged Firefox actors](additions/browser/components/cloakfox/actors/) handle selected page features such as keyboard timestamps. [Cloakfox Shield](additions/browser/extensions/cloakfox-shield/) provides the management popup and configuration bridge.
+Each container has a **random seed** that lets Cloakfox repeat the adjustment when you revisit a site. Cloakfox generates this value automatically and saves it in your profile. Websites see the adjusted pixels, while the seed stays private.
 
 ### What changes between tabs?
 
-Suppose you open `https://docs.example.org` in **Research**. Here’s what happens to the same canvas measurement as you browse.
+Start at `https://docs.example.org` in **Research** in a regular window. Keep the drawing and settings the same.
 
-| Next action | Reported browser and screen | Key for the measurement |
+| Where you open the drawing next | Reported device | Canvas adjustment |
 | --- | --- | --- |
-| Reload the page | Same persona | Same key |
-| Visit `https://shop.example.org` in Research | Same persona | Same key, since the scheme and registrable domain match |
-| Visit `https://example.net` in Research | Same persona | Different site key |
-| Open the original page in Work | Work’s persona, which may share some values | Different container secret |
-| Close every private window and start a new private session | Saved persona remains | Fresh private key material |
+| Another Research tab on the same page | Research | Same |
+| `https://shop.example.org` in Research | Research | Same site, same adjustment |
+| `https://example.net` in Research | Research | Calculated separately for that site |
+| The original page in Work | Work | Calculated using Work’s seed |
 
-A **site rule** uses the exact hostname. A **measurement key** uses Firefox’s broader [top-level site](additions/browser/components/cloakfox/CloakfoxSiteSeed.sys.mjs). That’s why the two subdomains above can share a measurement key even though they need separate routing rules.
+**Why do the two subdomains match?** Firefox groups HTTPS pages under `example.org` together for these measurements. The site rules you use to open tabs are more specific and match each hostname separately.
 
-Websites can still recognize a login, a shared public IP, or patterns of activity. The consistency inspector checks configuration and browser behavior. It cannot establish anonymity.
+<details>
+<summary><strong>How Firefox applies the settings</strong></summary>
+
+Firefox uses the tab’s container ID (`userContextId`) to select storage, identity settings, and [connection rules](additions/browser/components/cloakfox/CloakfoxNetworkPolicy.sys.mjs).
+
+- **Device details.** The [persona generator](additions/browser/components/cloakfox/CloakfoxPersonas.sys.mjs) selects related values together. New identities use [fpgen](additions/browser/components/cloakfox/CloakfoxFPGenSampler.sys.mjs) by default. Existing BrowserForge identities keep their source. [SeedSync](additions/browser/components/cloakfox/CloakfoxSeedSync.sys.mjs) applies individual overrides last.
+- **Measurements.** The [site seed code](additions/browser/components/cloakfox/CloakfoxSiteSeed.sys.mjs) uses the 32-byte seed (`fingerprint:secret`) as a private HMAC-SHA256 key. Inputs include the top-level site, measurement type, and its base seed. Frames and workers use the top-level site context. [Private windows](docs/firefox-159/private-session-isolation.md) add a temporary key that expires when the last private window closes.
+- **Implementation.** [Gecko patches](patches/order.txt) handle browser APIs and networking. [Privileged Firefox actors](additions/browser/components/cloakfox/actors/) handle features such as keyboard timestamps. [Cloakfox Shield](additions/browser/extensions/cloakfox-shield/) connects the management popup to Firefox.
+
+[Diagram source](docs/readme/identity-flow.mmd)
+
+</details>
+
+<details>
+<summary><strong>When the seed changes and what backups preserve</strong></summary>
+
+[Rotating the identity](additions/browser/components/cloakfox/CloakfoxIdentityActions.sys.mjs) generates a new seed. Creating a container from a template also gives it a fresh seed. Restoring a backup preserves the original seed under a new container ID.
+
+**Containers & backups** exports password-encrypted settings for named containers, including seeds, region, privacy policies, opening pages, site rules, and proxy references. Keep the file and password separate.
+
+Backups exclude temporary containers, cookies, history, bookmarks, passwords, and proxy credentials. A missing proxy reference blocks the restored route until you fix it.
+
+</details>
 
 ## Fingerprint spoofing
 
-A site can ask which GPU you use, measure how your browser draws text, or read samples from an audio graph. Cloakfox handles these signals in three ways. It **reports a configured value**, **adjusts a measurement**, or **limits what the site can read**.
+A **browser fingerprint** is the combination of details a site can use to recognize your browser. Cloakfox changes what sites can read in several ways. A login, a shared public IP, or patterns of activity can still link visits.
 
-[Browser and display](#browser-and-display) · [Rendering](#canvas-graphics-and-fonts) · [Audio and media](#audio-media-and-speech) · [Region and network](#region-and-network) · [Other signals](#timing-input-and-storage) · [Presets](#protection-presets)
-
-### Browser and display
-
-| Signal | What a website can read | What Cloakfox changes |
+| Protection | What it does | Example |
 | --- | --- | --- |
-| Browser and OS | `navigator.userAgent`, `appVersion`, `platform`, `oscpu` | Sets these from the container persona. Generated Firefox versions follow the engine version. Explicit overrides can stay pinned. |
-| CPU and touch | `hardwareConcurrency`, `maxTouchPoints` | Reports a logical processor count and touch capability for the selected device profile. |
-| Screen | `screen.width`, `height`, available area, orientation, `devicePixelRatio` | Gives each container a virtual display with its own dimensions, orientation, and pixel density. |
-| Window | Inner and outer dimensions, screen position, visual viewport | [Window sizing](#screen-resolution-and-window-sizing) controls how closely the visible page follows standard sizes. **Fill window** exposes the actual page dimensions. |
-| CSS and display features | `matchMedia()`, CSS media queries, system colors | Controls signals such as pointer and hover support, color gamut, resolution, contrast, and motion preferences. Standard system colors reduce exposure of your desktop accent color. |
+| ![Persona][persona] | Reports a saved value across sites | Screen size, GPU name |
+| ![Per site][site] | Adjusts measurements for each site and container | Canvas pixels, audio samples |
+| ![Limited][limited] | Restricts access or reduces precision by default | Device lists, timers |
+| ![Optional][optional] | Lets you choose what to report | Location after permission |
+| ![Experimental][experimental] | Offers opt-in features with known limits | Network protocol profiles |
 
-### Canvas, graphics, and fonts
-
-| Signal | What Cloakfox changes | Limits and options |
-| --- | --- | --- |
-| Canvas 2D and OffscreenCanvas | Applies site-specific adjustments when a page reads pixels or exports images through APIs such as `getImageData()`, `toDataURL()`, and `convertToBlob()`. | Transparent black clears and alpha values stay intact. The experimental rendering pipeline is off by default. |
-| WebGL and WebGL2 | Controls reported vendor, renderer, extensions, and capability limits. Restricts precise pixel and buffer reads by default. | Optional masked image reads cover supported pixel formats. WebGL2 follows the same enablement preference in regular canvases, offscreen canvases, and workers. |
-| WebGPU | New generated personas hide `navigator.gpu` in pages and workers by default. | Turning off **Hide WebGPU** exposes native availability where the browser and device support it. |
-| Fonts | Limits which local fonts sites can discover and supplies substitute fonts. | Editing the list cannot install a missing font. Sites may still load their own web fonts. |
-| Text and layout | Adjusts measurements from `measureText()`, element and range rectangles, and SVG geometry such as `getBBox()`. | The Compatibility preset disables geometry adjustments for sites that need precise positioning. |
+Explore all 31 signals below. The tables assume a new container with **Standard** protection. Each signal links to its implementation or tests.
 
 <details>
-<summary><strong>Graphics options and regression tests</strong></summary>
+<summary><strong>Browser and display · 6 signals</strong></summary>
+
+| Signal | Protection | What a site sees | Why it matters |
+| --- | --- | --- | --- |
+| [Browser and OS](additions/browser/components/cloakfox/CloakfoxPersonas.sys.mjs) | ![Persona][persona] | A coordinated User-Agent, platform, `appVersion`, and `oscpu`. | Scripts can compare these values with request headers. |
+| [CPU and touch](additions/browser/components/cloakfox/content/settings-field-help.mjs) | ![Persona][persona] | A logical processor count and maximum touch points for the selected device. | Both narrow down the hardware family. |
+| [Screen](patches/screen-spoofing.patch) | ![Persona][persona] | Virtual dimensions, available area, pixel density, and orientation. | A display’s size and scaling can distinguish devices. |
+| [Window size](patches/cloakfox-window-modes.patch) | ![Limited][limited] | Balanced fits a standard page size when possible. Fill window exposes exact dimensions. | Resizing a window can reveal a distinctive viewport. |
+| [CSS media queries](tests/fingerprint/probe_css_media_privacy.py) | ![Persona][persona] | Display and input traits such as color gamut, resolution, hover, and pointer type. | Stylesheets can query the same device traits as scripts. |
+| [System colors](settings/cloakfox.cfg) | ![Limited][limited] | Standard colors in place of the desktop accent color. | A custom theme can identify the same desktop across sites. |
+
+</details>
+
+<details>
+<summary><strong>Canvas, graphics, and fonts · 7 signals</strong></summary>
+
+| Signal | Protection | What a site sees | Why it matters |
+| --- | --- | --- | --- |
+| [Canvas 2D](tests/fingerprint/probe_canvas_consistency.py) | ![Per site][site] | Adjusted pixels in `getImageData()`, PNG exports, and offscreen canvases. Alpha stays intact. | Drawing the same image can reveal small differences in rendering. |
+| [WebGL and WebGL2](tests/fingerprint/probe_webgl_consistency.py) | ![Persona][persona] | GPU vendor, renderer, extensions, and limits for the graphics profile. | The combination reveals more than a GPU name alone. |
+| [GPU readback](tests/fingerprint/probe_webgl_image_readback.py) | ![Limited][limited] | Restrictions on precise reads. An optional mode allows masked image reads in supported formats. | A page can otherwise inspect the pixels rendered by the physical GPU. |
+| [WebGPU](tests/fingerprint/probe_webgpu_null_safety.py) | ![Limited][limited] | `navigator.gpu` is hidden in pages and workers unless you turn off **Hide WebGPU**. | Adapter details can identify the graphics hardware. |
+| [Local fonts](patches/font-list-spoofing.patch) | ![Persona][persona] | A controlled font list and substitute fonts. Sites can still load web fonts. | Installed fonts can reveal an OS and installed applications. |
+| [Text and layout](tests/fingerprint/probe_dom_geometry_consistency.py) | ![Per site][site] | Adjusted text widths, DOM rectangles, range bounds, and SVG measurements. | Small spacing differences can distinguish font renderers. |
+| [Rendering profiles](tests/fingerprint/probe_webgl_backend_profile.py) | ![Experimental][experimental] | Additional controls over how canvases and GPU workloads render. | Some hardware differences persist even with matching reported values. |
+
+**Graphics options and regression tests**
 
 Changing a reported renderer changes what a site reads. The physical GPU still performs the work, so rendering differences can remain across machines.
 
@@ -166,39 +160,51 @@ Changing a reported renderer changes what a site reads. The physical GPU still p
 
 </details>
 
-### Audio, media, and speech
+<details>
+<summary><strong>Audio, media, and speech · 5 signals</strong></summary>
 
-| Signal | What Cloakfox changes |
-| --- | --- |
-| Audio hardware | Configures the sample rate, maximum channel count, and output latency reported through Web Audio. |
-| Audio processing | Applies small, content-dependent changes to audio buffer reads and analyser results. AudioWorklet protection also covers input samples and connected audio parameter data. Coarse properties such as loudness may remain measurable. |
-| Cameras, microphones, and speakers | Limits how many devices a site can enumerate and controls the labels it sees. Capture still requires permission. |
-| Codecs | Controls support claims from media elements and capability queries, including playback smoothness and power efficiency. Actual playback depends on available decoders. |
-| Speech synthesis | Shows a short list of platform-specific names backed by available local English voices. Sites can assign a voice and use native playback. A displayed name may differ from the voice you hear. |
+| Signal | Protection | What a site sees | Why it matters |
+| --- | --- | --- | --- |
+| [Audio hardware](patches/audio-context-spoofing.patch) | ![Persona][persona] | Configured sample rate, output latency, and maximum channel count. | These describe the audio device and driver. |
+| [Audio samples](tests/fingerprint/probe_audioworklet_privacy.py) | ![Per site][site] | Small, content-dependent adjustments to buffer reads, analyser results, and AudioWorklet inputs. | Signal processing can vary across CPUs. Coarse statistics such as loudness remain measurable. |
+| [Cameras and audio devices](patches/cloakfox-media-device-privacy.patch) | ![Limited][limited] | Capped device counts and controlled camera, microphone, and speaker labels. | Names can expose hardware models. Capture still requires permission. |
+| [Media codecs](additions/browser/components/cloakfox/content/settings-field-help.mjs) | ![Persona][persona] | Configured support, smoothness, and power efficiency reports. | These queries can reveal installed codecs. Playback still needs a decoder. |
+| [Speech voices](patches/cloakfox-speech-local-voices.patch) | ![Persona][persona] | Platform-specific names backed by available local English voices. | The voice list can reveal the OS. Playback uses a real voice whose name may differ. |
 
 [AudioWorklet design and limits](docs/firefox-159/audioworklet-hardening.md) · [Audio read tests](tests/fingerprint/probe_audio_analyser_consistency.py) · [Speech playback tests](tests/fingerprint/probe_document_speech_webgl.py)
 
-### Region and network
+</details>
 
-| Signal | What Cloakfox changes |
-| --- | --- |
-| Language and locale | Coordinates `Accept-Language`, `navigator.language`, `navigator.languages`, and default `Intl` formatting across pages and workers. A site can still request a specific locale. |
-| Timezone | Uses the container timezone for JavaScript dates, `Intl`, `document.lastModified`, and XSLT date formatting. A server timestamp uses the offset in effect on that date, including daylight saving time. |
-| Geolocation | Supplies configured coordinates and accuracy when a site has permission. Changing coordinates leaves your public IP unchanged. |
-| HTTP and WebSockets | Uses container settings for request headers such as `User-Agent` and `Accept-Encoding`. WebSockets retain the actual origin and Firefox’s cookie isolation. |
-| WebRTC | Controls reported IPv4 and IPv6 addresses separately from call routing. Use [connection policies](#connections-and-proxies) to restrict actual connections. |
-| Transport protocols | Uses Firefox networking by default. An experimental profile changes selected TLS, HTTP/2, HTTP/3, and QUIC behavior for supported identities. [Supported profiles and known gaps](additions/browser/components/cloakfox/CloakfoxNetworkProfiles.sys.mjs) |
+<details>
+<summary><strong>Region and network · 6 signals</strong></summary>
 
-### Timing, input, and storage
+| Signal | Protection | What a site sees | Why it matters |
+| --- | --- | --- | --- |
+| [Language and locale](tests/fingerprint/probe_language_scopes.py) | ![Persona][persona] | Coordinated language headers, `navigator.languages`, and default `Intl` formatting in pages and workers. | An embedded frame or worker can also read language preferences. |
+| [Timezone](patches/cloakfox-document-timezone.patch) | ![Persona][persona] | Dates, `Intl`, `document.lastModified`, and XSLT use the container timezone. | A winter timestamp needs the offset that applied in winter. |
+| [Geolocation](tests/fingerprint/probe_regions.py) | ![Optional][optional] | Configured coordinates and accuracy after the site gets permission. | Changing reported coordinates leaves the public IP unchanged. |
+| [HTTP and WebSockets](patches/cloakfox-websocket-headers.patch) | ![Persona][persona] | Container-specific headers such as `User-Agent` and `Accept-Encoding`. WebSockets keep the actual origin. | Servers can compare headers with the browser’s reported identity. |
+| [WebRTC](additions/browser/components/cloakfox/CloakfoxNetworkPolicy.sys.mjs) | ![Optional][optional] | Configurable IPv4 and IPv6 presentation and separate call restrictions. | The address a page reads and the route a call takes are separate controls. |
+| [Network protocols](additions/browser/components/cloakfox/CloakfoxNetworkProfiles.sys.mjs) | ![Experimental][experimental] | Firefox defaults unless a supported transport profile is selected. | TLS, HTTP/2, HTTP/3, and QUIC behavior can vary across browsers. |
 
-| Signal | What Cloakfox changes |
-| --- | --- |
-| Clocks and events | Reduces timing precision and adds small variations to high-resolution timestamps. Keyboard handling adjusts reported event timestamps to reduce exposure of typing rhythm. |
-| JavaScript math | Adjusts selected trigonometric and logarithmic results. Changes to constants such as `Math.PI` and additional data-processing functions are off by default. |
-| Attached hardware | Reports no connected gamepads and denies MIDI access to covered pages. New generated personas disable vibration by default. |
-| Permission queries | Can report `prompt` for covered permission checks. Firefox still enforces actual access decisions. |
-| IndexedDB | New generated personas return an empty list from `indexedDB.databases()` by default. A site can still open its own databases by name. |
-| Document timestamps | **Hide fallback timestamp** is off by default. Turning it on returns an empty string when no modification date is available. A server-supplied date remains visible. |
+</details>
+
+<details>
+<summary><strong>Timing, input, and storage · 7 signals</strong></summary>
+
+| Signal | Protection | What a site sees | Why it matters |
+| --- | --- | --- | --- |
+| [Clocks](tests/fingerprint/probe_performance_timeline.py) | ![Limited][limited] | Reduced precision and small variations in high-resolution timestamps. | Fine timing can expose performance differences between devices. |
+| [Keyboard events](additions/browser/components/cloakfox/actors/CloakfoxKeyboardChild.sys.mjs) | ![Per site][site] | Adjusted timestamps for key events. | The gaps between keystrokes can reveal typing rhythm. |
+| [JavaScript math](additions/browser/components/cloakfox/actors/CloakfoxMathChild.sys.mjs) | ![Per site][site] | Small changes to selected trigonometric and logarithmic results. Constants such as `Math.PI` stay unchanged by default. | The last digits can differ across math libraries. |
+| [Controllers](additions/browser/components/cloakfox/actors/CloakfoxGamepadChild.sys.mjs) | ![Limited][limited] | No connected gamepads, denied MIDI access, and vibration disabled. | Peripheral names can reveal a particular hardware setup. |
+| [Permissions](patches/permissions-spoofing.patch) | ![Limited][limited] | Covered permission queries can return `prompt`. Firefox still enforces real permissions. | Past permission decisions can distinguish a returning browser. |
+| [IndexedDB](patches/indexeddb-spoofing.patch) | ![Limited][limited] | An empty list from `indexedDB.databases()`. Sites can open their own databases by name. | This limits enumeration while preserving stored data. |
+| [Fallback timestamp](patches/document-lastmodified-spoofing.patch) | ![Optional][optional] | **Hide fallback timestamp** returns an empty string when a server supplies no date. | This removes a clock reading while preserving real modification dates. |
+
+</details>
+
+## Privacy controls
 
 ### Protection presets
 
@@ -206,17 +212,22 @@ In **Privacy & permissions**, choose a preset for the selected container.
 
 | Preset | Behavior |
 | --- | --- |
-| **Standard** | Keeps the usual fingerprint protections. |
+| **Standard** | Adjusts canvas, audio, text, and layout measurements per site. |
 | **Strict** | Also blocks media-device enumeration and clipboard access. |
 | **Compatibility** | Disables geometry adjustments while keeping canvas and audio protections. |
 
-If one site breaks, try an expiring exception for **geometry and text**, **canvas and WebGL readback**, or **audio**. Reload the affected page and recreate existing workers or audio nodes. Changing a policy keeps the container’s identity secret.
+If one site breaks, try an expiring exception for **geometry and text**, **canvas and WebGL readback**, or **audio**. Reload the affected page and recreate existing workers or audio nodes. Changing a policy preserves the seed.
 
 The **Strict** privacy preset and **Strict** window sizing are independent. The preset applies to one container. Window sizing applies to every container in the profile.
 
 [Generated persona defaults](additions/browser/components/cloakfox/CloakfoxPersonas.sys.mjs) · [Browser defaults](settings/cloakfox.cfg) · [Field descriptions](additions/browser/components/cloakfox/content/settings-field-help.mjs) · [Test guide](tests/fingerprint/README.md)
 
-## Privacy controls
+<details>
+<summary><strong>Settings directory</strong></summary>
+
+Use **Find a setting** in `about:cloakfox`. Hover over an information icon for help. The code under each setting is its configuration key.
+
+
 
 | Settings page | What you can do |
 | --- | --- |
@@ -228,22 +239,24 @@ The **Strict** privacy preset and **Strict** window sizing are independent. The 
 | **DNS & tracking** | Configure encrypted DNS and fallback behavior across the profile. Manage tracking-link cleanup and bounce tracking protection. |
 | **Diagnostics & build** | Run local consistency checks, distinguish measured differences from heuristics, and review available repairs. |
 
+</details>
+
 ### Connections and proxies
 
-Choose a route under **Connections & proxies** for each container. Use the browser’s network settings, require a proxy, or block connections. A required proxy prevents direct fallback and disables WebRTC. Other routes offer separate call controls. Relay-only calls require the site to provide a TURN server.
+Choose a route under **Connections & proxies** for each container. Use the browser’s network settings, require a proxy, or block connections. A required proxy prevents direct fallback and disables WebRTC. Other routes offer separate call controls.
 
 <details>
 <summary><strong>View connection settings</strong></summary>
 
 ![Container connections with page routing, proxy address, WebRTC calls, and optional public IP lookup](docs/screenshots/connections-dark.png)
 
-Saved proxies support HTTP, HTTPS, and SOCKS5. Credentials live in Firefox’s password manager. Public IP lookup is optional and off by default. A lookup contacts an external service and can take a different route from the website you visit.
+Saved proxies support HTTP, HTTPS, and SOCKS5. Firefox’s password manager stores credentials. Relay-only calls require a TURN server from the site.
 
 </details>
 
-**IP conflict management** can warn when another container visited the same hostname with a matching public IP lookup. Automatic checks are off by default. Enabling them contacts an external lookup service and stores recent matches locally. A match is a warning, since the destination may see a different address.
+**IP conflict management** can warn when two containers visit the same hostname with matching public IP lookup results. Automatic checks are off by default. They contact an external service and store recent matches locally. The website may see a different IP.
 
-Browser background services use the browser’s network settings. Existing downloads may continue after a route change. Container routing only covers the browser traffic it manages.
+Background services use the browser’s network settings. Existing downloads may continue after a route change.
 
 ### Screen resolution and window sizing
 
@@ -281,7 +294,8 @@ make run
 
 `make setup-minimal` replaces the local `firefox-src/` directory. Run `make dir` once on a fresh source tree to apply the [ordered patches](patches/order.txt). For subsequent builds, use `make build`. See the [Makefile](Makefile) for bootstrap and packaging targets.
 
-### Tests
+<details>
+<summary><strong>Run the test suites</strong></summary>
 
 ```sh
 node --test tests/fingerprint/test_*.mjs
@@ -304,24 +318,44 @@ MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 CLOAKFOX_BIN=/absolute/path/to/cloakfox \
 | Porting and packaging | [Patch upgrade guide](docs/patch-upgrading-guide.md) · [Build scripts](scripts/) |
 | Browser regression checks | [Timezone, speech, and WebGL2](tests/fingerprint/probe_document_speech_webgl.py) · [Cross-architecture comparison](tests/fingerprint/probe_hardware_consistency.py) |
 
+</details>
+
 ## FAQ
 
-### Does selecting another browser family change the engine?
+<details>
+<summary><strong>Does selecting another browser family change the engine?</strong></summary>
 
 The identity generator changes the values the browser reports. This build uses Firefox’s Gecko engine. Selecting another family in the generator leaves the engine unchanged.
 
-### Why does a tab still show old settings?
+</details>
+
+<details>
+<summary><strong>Why does a tab still show old settings?</strong></summary>
 
 Reload the tab after editing its identity. Existing workers, cached results, and previously created date formatters may keep earlier values until recreated.
 
-### Which app should I add to Screen Recording on macOS?
+</details>
+
+<details>
+<summary><strong>Which app should I add to Screen Recording on macOS?</strong></summary>
 
 Open **Persona & identity → Desktop branding → Open Screen Recording Settings**. The helper shows the app running that profile, including a custom name in Firefox Appearance mode. Starting a drag resets Screen Recording access for profiles sharing that app identity, even if you cancel the drag.
 
-### What if macOS cannot verify the developer?
+</details>
+
+<details>
+<summary><strong>What if macOS cannot verify the developer?</strong></summary>
 
 Check the source of the build before opening it. For a build you trust, review the blocked app in **System Settings → Privacy & Security**. Firefox Appearance uses a private copy in the profile cache. Keep Mozilla Firefox and Cloakfox installed separately.
+
+</details>
 
 ## License and credits
 
 Cloakfox is licensed under the [Mozilla Public License 2.0](LICENSE). It builds on [Firefox](https://www.mozilla.org/firefox/) by Mozilla, [Camoufox](https://github.com/daijro/camoufox) by daijro, [ContainerShield](docs/containershield-ip-review/), and [LibreWolf](https://librewolf.net/).
+
+[persona]: docs/readme/badges/persona.svg
+[site]: docs/readme/badges/site.svg
+[limited]: docs/readme/badges/limited.svg
+[optional]: docs/readme/badges/optional.svg
+[experimental]: docs/readme/badges/experimental.svg
