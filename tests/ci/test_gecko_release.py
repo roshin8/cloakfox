@@ -28,6 +28,14 @@ class GeckoPromotion(unittest.TestCase):
             jobs = self.jobs + [dict(name="chromium", conclusion=conclusion)]
             self.assertTrue(release.eligible(self.run, jobs, REPO, SHA))
 
+    def test_publish_only_retry_requires_one_complete_verified_attempt(self):
+        retry = self.run | dict(run_attempt=2)
+        self.assertFalse(release.eligible(retry, self.jobs, REPO, SHA))
+        self.assertTrue(release.eligible(retry, self.jobs, REPO, SHA, beta_retry=True))
+        for change in [dict(run_attempt=2), dict(conclusion="failure"), dict(conclusion="skipped")]:
+            jobs = self.jobs[:-1] + [self.jobs[-1] | change]
+            self.assertFalse(release.eligible(retry, jobs, REPO, SHA, beta_retry=True))
+
     def test_requires_matching_main_build(self):
         for changes in (dict(head_sha="b"*40), dict(head_branch="feature"), dict(event="pull_request"),
                         dict(path=".github/workflows/other.yml"), dict(head_repository={"full_name": "fork/repo"})):

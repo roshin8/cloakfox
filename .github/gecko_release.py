@@ -14,15 +14,18 @@ REQUIRED = {"unit-tests / unit-tests", "build-macos / gecko-engine-complete",
             *(f"fingerprint-tests ({shard})" for shard in range(1, 5))}
 
 
-def eligible(run, jobs, repository, sha):
+def eligible(run, jobs, repository, sha, *, beta_retry=False):
     if not (trusted_run(run, repository, "gecko") and run["head_branch"] == "main"
             and run["path"] == ".github/workflows/build-macos.yml" and run["head_sha"] == sha):
         return False
     # Chromium can still be running. Only use one attempt's complete Gecko results.
     gates = [job for job in jobs if job["name"] in REQUIRED or job["name"].startswith("fingerprint-tests")]
-    return (len(gates) == len(REQUIRED) and {job["name"] for job in gates} == REQUIRED
-            and all(job["conclusion"] == "success" and job["run_attempt"] == run["run_attempt"]
-                    for job in gates))
+    if len(gates) != len(REQUIRED) or {job["name"] for job in gates} != REQUIRED:
+        return False
+    # On a publish-only retry the latest jobs still refer to the original test attempt.
+    attempt = gates[0]["run_attempt"] if beta_retry else run["run_attempt"]
+    return (1 <= attempt <= run["run_attempt"]
+            and all(job["conclusion"] == "success" and job["run_attempt"] == attempt for job in gates))
 
 
 def verify(directory, sha, key):
@@ -38,17 +41,11 @@ def verify(directory, sha, key):
         raise ValueError("DMG does not match its verified build receipt")
 
 
-def main():
-    repository = os.environ["GITHUB_REPOSITORY"]
-    sha = os.environ["GITHUB_SHA"]
-    actions = f"repos/{repository}/actions"
-    runs = api(f"{actions}/workflows/build-macos.yml/runs?branch=main&head_sha={sha}&per_page=1")
-    if not runs["workflow_runs"]:
-        raise SystemExit("No macOS build for this commit. Run Build Cloakfox macOS on main with gecko_only.")
-    run = runs["workflow_runs"][0]
+def tested_package(run, repository, sha, *, beta_retry=False):
     run_id = run["id"]
-    page = api(f"{actions}/runs/{run_id}/jobs?per_page=100")
-    if page["total_count"] != len(page["jobs"]) or not eligible(run, page["jobs"], repository, sha):
+    page = api(f"repos/{repository}/actions/runs/{run_id}/jobs?per_page=100")
+    if page["total_count"] != len(page["jobs"]) or not eligible(
+            run, page["jobs"], repository, sha, beta_retry=beta_retry):
         raise SystemExit(f"Run {run_id} lacks a complete passing set of Gecko checks for this commit")
     directory = Path(os.environ["RUNNER_TEMP"]) / "gecko-release"
     directory.mkdir()
@@ -57,8 +54,20 @@ def main():
                         "--name", name, "--dir", str(directory)], check=True)
     verify(directory, sha, input_key(ROOT, "gecko", sha))
     print(f"Verified {DMG} from run {run_id} for {sha}")
+    return directory
+
+
+def main():
+    repository = os.environ["GITHUB_REPOSITORY"]
+    sha = os.environ["GITHUB_SHA"]
+    actions = f"repos/{repository}/actions"
+    runs = api(f"{actions}/workflows/build-macos.yml/runs?branch=main&head_sha={sha}&per_page=1")
+    if not runs["workflow_runs"]:
+        raise SystemExit("No macOS build for this commit. Run Build Cloakfox macOS on main with gecko_only.")
+    run = runs["workflow_runs"][0]
+    tested_package(run, repository, sha)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        print(f"run_id={run_id}", file=output)
+        print(f"run_id={run['id']}", file=output)
 
 
 if __name__ == "__main__":

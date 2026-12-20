@@ -4,7 +4,8 @@ Use **Build Cloakfox macOS** (`build-macos.yml`) for Apple Silicon builds.
 Ubuntu cross-compiles Gecko 159. macOS packages the DMG and runs the browser
 tests. For a manual Gecko-only run on a branch, select `gecko_only`. Normal
 push, pull request and `v*` tag runs include Chromium and coexistence checks.
-Use `gecko-v*` tags to draft a Gecko release from a tested DMG.
+Passing builds on `main` publish Gecko betas automatically. Use a tag such
+as `gecko-v1.2.3` to prepare a separate stable draft for review.
 
 ## Reusing native builds in normal macOS CI
 
@@ -190,6 +191,27 @@ cancelled. [Failure and repair evidence](ci-20261015/chromium-checkpoint-host-id
 
 Linux and Windows desktop builds are deferred. The previous platform workflows
 and one-off diagnostics are available in Git history at `f06884c683`.
+
+## Automatic macOS betas
+
+Pushes and manual **Build Cloakfox macOS** runs on `main`, including
+`gecko_only` runs, can publish a public GitHub prerelease. Pull requests,
+other branches and tag builds cannot publish a beta. Stable publication
+still requires manual confirmation.
+
+The `gecko-beta` job waits for shared checks, the verified macOS package
+and all four Gecko probe groups. Chromium and coexistence results are
+independent. The job uses the DMG and provenance from that exact run,
+verifies the commit, engine key, size and SHA-256, then uploads the DMG
+and `SHA256SUMS` to a draft. Both asset digests must match before
+publication. The beta is for Apple Silicon and uses ad-hoc signing.
+
+Beta numbers advance per Firefox version, starting with
+`gecko-v<version>-beta.1`. Existing tags and drafts reserve their numbers.
+The counter lives on GitHub, so it does not change the native build inputs.
+A repeat of the same commit with the same package returns the existing
+release. A conflicting package stops publication and leaves the original
+assets intact.
 
 ## Drafting a Gecko release
 

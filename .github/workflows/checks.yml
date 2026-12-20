@@ -76,6 +76,7 @@ jobs:
 
       - name: Release, blocker and native network policy tests
         run: |
+          node --test tests/release/test_*.mjs
           python -m unittest discover -s tests/release -p 'test_*.py'
           python -m unittest discover -s tests/blocker -p 'test_*.py'
           python -m unittest discover -s tests/network -p 'test_*.py'
