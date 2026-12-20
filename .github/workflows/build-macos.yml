@@ -90,12 +90,18 @@ jobs:
           set -euo pipefail
           DMG=$(find artifact -name "*.dmg" | head -1)
           echo "DMG: $DMG"
-          hdiutil attach "$DMG" -mountpoint /tmp/cfx-dmg -nobrowse -readonly
-          mkdir -p /tmp/cfx-app
-          cp -R /tmp/cfx-dmg/Cloakfox.app /tmp/cfx-app/
-          hdiutil detach /tmp/cfx-dmg
-          xattr -cr /tmp/cfx-app/Cloakfox.app || true
-          ls -la /tmp/cfx-app/Cloakfox.app/Contents/MacOS/cloakfox
+          mount="$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/Cloakfox.app"
+          test ! -e "$app"
+          hdiutil attach "$DMG" -mountpoint "$mount" -nobrowse -readonly
+          trap 'hdiutil detach "$mount"' EXIT
+          # Keep the sealed bundle intact for sandboxed media helpers.
+          ditto "$mount/Cloakfox.app" "$app"
+          codesign --verify --deep --strict "$app"
+          test -x "$app/Contents/MacOS/cloakfox"
+          echo "CLOAKFOX_BIN=$app/Contents/MacOS/cloakfox" >> "$GITHUB_ENV"
+          echo "CANONICAL_CODEC_LIB_DIR=$app/Contents/MacOS" >> "$GITHUB_ENV"
+          echo "CLOAKFOX_CANONICAL_GPU_DIR=$app/Contents/Resources/canonical-gpu" >> "$GITHUB_ENV"
 
       - name: Download same-build native runtime inputs
         uses: actions/download-artifact@v4
@@ -110,10 +116,8 @@ jobs:
             --destination "$RUNNER_TEMP/gecko-native" --commit "$GECKO_BUILD_SHA"
           echo "CLOAKFOX_XPCSHELL=$RUNNER_TEMP/gecko-native/bin/xpcshell" >> "$GITHUB_ENV"
           echo "CANONICAL_CODEC_SOURCE_DIR=$RUNNER_TEMP/gecko-native/firefox-src" >> "$GITHUB_ENV"
-          echo "CANONICAL_CODEC_LIB_DIR=/tmp/cfx-app/Cloakfox.app/Contents/MacOS" >> "$GITHUB_ENV"
-          echo "CLOAKFOX_CANONICAL_GPU_DIR=/tmp/cfx-app/Cloakfox.app/Contents/Resources/canonical-gpu" >> "$GITHUB_ENV"
           python3 scripts/ci/sign_canonical_gpu.py verify \
-            --path /tmp/cfx-app/Cloakfox.app/Contents/Resources/canonical-gpu --commit "$GECKO_BUILD_SHA"
+            --path "$CLOAKFOX_CANONICAL_GPU_DIR" --commit "$GECKO_BUILD_SHA"
 
       - name: Build and verify pinned same-run ALPS TLS fixture
         timeout-minutes: 20
@@ -146,7 +150,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 35
         env:
-          CLOAKFOX_BIN: /tmp/cfx-app/Cloakfox.app/Contents/MacOS/cloakfox
           REPORT_DIR: ${{ runner.temp }}/gecko-library-audit
         run: python3 -u tests/fingerprint/probe_fingerprint_libraries.py
 
@@ -154,7 +157,6 @@ jobs:
         id: probes
         continue-on-error: true
         env:
-          CLOAKFOX_BIN: /tmp/cfx-app/Cloakfox.app/Contents/MacOS/cloakfox
           PROBE_REPORT_ROOT: ${{ runner.temp }}/gecko-probe-evidence
         run: |
           set -o pipefail
@@ -164,8 +166,6 @@ jobs:
         id: browser_units
         if: matrix.shard == 1
         continue-on-error: true
-        env:
-          CLOAKFOX_BIN: /tmp/cfx-app/Cloakfox.app/Contents/MacOS/cloakfox
         run: |
           set -euo pipefail
           # These pytest files need a built binary and ran in NO job before —
