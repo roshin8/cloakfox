@@ -1,11 +1,11 @@
-name: Release security readiness
+name: Release security and Gecko drafts
 on:
   workflow_dispatch:
   # Daily schedule paused at the repository owner's request.
   push:
-    tags: ['v*']
+    tags: ['v*', 'gecko-v*']
   pull_request:
-    paths: ['upstream.sh', 'scripts/release*', 'tests/release/**', '.github/workflows/release-security.yml']
+    paths: ['upstream.sh', 'scripts/release*', 'tests/release/**', '.github/gecko_release.py', '.github/workflows/release-security.yml']
 permissions:
   contents: read
 jobs:
@@ -27,3 +27,43 @@ jobs:
         with:
           name: security-readiness
           path: security-readiness.json
+
+  gecko-draft:
+    needs: security-rebase
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/gecko-v') && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: gecko-release-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact tested macOS DMG
+        id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/gecko_release.py
+      - name: Create a Gecko draft for manual publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ steps.package.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^gecko-v[0-9][0-9A-Za-z.+-]*$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e --arg tag "$GITHUB_REF_NAME" 'all(.[][]; .tag_name != $tag)'
+          cd "$RUNNER_TEMP/gecko-release"
+          sha256sum Cloakfox-macos-arm64.dmg > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" Cloakfox-macos-arm64.dmg SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes \
+            --title "Cloakfox Gecko ${GITHUB_REF_NAME#gecko-v} for macOS (Apple Silicon)" \
+            --notes "Ad-hoc signed, without Apple notarization. Tested build $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN"

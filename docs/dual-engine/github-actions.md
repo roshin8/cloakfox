@@ -3,8 +3,8 @@
 Use **Build Cloakfox macOS** (`build-macos.yml`) for Apple Silicon builds.
 Ubuntu cross-compiles Gecko 159. macOS packages the DMG and runs the browser
 tests. For a manual Gecko-only run on a branch, select `gecko_only`. Normal
-push, pull request and version-tag runs include Chromium and both engines’
-coexistence checks.
+push, pull request and `v*` tag runs include Chromium and coexistence checks.
+Use `gecko-v*` tags to draft a Gecko release from a tested DMG.
 
 ## Reusing native builds in normal macOS CI
 
@@ -73,7 +73,7 @@ The source workflow additionally removes unused mobile target platforms and simu
 - Chromium packaging: distribution templates supply build scaffolding only. Headers/wrapper come from matching generated/source files and CEF distribution transfer mappings. The framework must have identical source-output, SDK and app-embedded SHA256. The original binary SDK builds a separate negative control.
 - Chromium runtime: fresh hosted Mac, verified same-commit archive and framework, actual Metal, complete engine suite with both clients, sandbox/storage isolation and owned TCP/QUIC certificate-rejection tests. Native classes skipping for absent binaries cause failure; CLT-only characterization and source replay are explicitly excluded from this binary-only runner.
 - Coexistence: downloads the Gecko DMG and Chromium apps from this exact workflow run, verifies Chromium provenance, then exercises concurrent Gecko158/Chromium containers/personas/storage and pixel privacy. It never uses an installed /Applications browser.
-- Release: draft Gecko artifacts remain the release format. macOS draft creation requires the Gecko macOS build/runtime, shared unit tests, Chromium macOS source/runtime and coexistence; deferred platforms are independent. Test controls and evidence are retained as CI artifacts, not attached as browser downloads.
+- Release drafts attach the Gecko DMG. Ordinary `v*` tags require both engines and coexistence checks. Gecko-only tags follow the separate process below.
 
 No paid or self-hosted runner is required by this configuration. Hosted job time is bounded below GitHub's six-hour maximum. A cold Chromium run exceeding that bound fails visibly; cached or faster build capacity must then be evaluated rather than reporting success.
 
@@ -191,11 +191,26 @@ cancelled. [Failure and repair evidence](ci-20261015/chromium-checkpoint-host-id
 Linux and Windows desktop builds are deferred. The previous platform workflows
 and one-off diagnostics are available in Git history at `f06884c683`.
 
-The macOS release job requires all five macOS/shared jobs to succeed, then checks
-upstream security freshness and creates a **draft** release containing only the
-same-run `cloakfox-macos-arm64` DMG. Missing DMGs fail publication. Linux and
-Windows are not release dependencies or passing coverage claims. Signing remains
-ad-hoc; Developer ID signing and notarization are not implemented here.
+## Drafting a Gecko release
+
+1. Choose the exact commit tested on `main` by **Build Cloakfox macOS**.
+   Shared checks, Gecko package verification and all four Mac probe groups
+   must pass in the latest attempt of the newest run for that commit.
+   If needed, use **Run workflow** on `main` with `gecko_only` selected.
+2. Push a tag such as `gecko-v1.2.3` on that commit. **Release security and
+   Gecko drafts** checks upstream Firefox freshness and release policy.
+   It downloads the tested DMG and provenance from that run, checks the
+   commit, engine key, byte count and SHA-256, then creates a draft with
+   generated notes, the DMG and `SHA256SUMS`. Chromium and coexistence
+   results are independent. Tagging never starts a browser build.
+3. Review the draft under **Releases** and click **Publish release** when
+   ready. The DMG uses ad-hoc signing and has no Apple notarization.
+
+Missing or expired artifacts block the draft. The provenance artifact has
+14 days of retention. A failed gate leaves existing releases untouched.
+If a tag arrived before the tests finished, rerun the release workflow for
+that tag after the checks pass. The ordinary `v*` release path still requires
+both engines, coexistence tests and upstream security freshness.
 
 The macOS concurrency group is explicitly the original
 `browser-build-Build Cloakfox-${{ github.ref }}` with `cancel-in-progress: false`.
