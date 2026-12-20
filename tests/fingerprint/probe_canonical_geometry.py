@@ -383,6 +383,23 @@ def main():
                         driver.execute_script('scrollTo(0,0)')
                         driver.execute_async_script('const done=arguments[arguments.length-1];requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));')
                     return data
+                def fixed_surface():
+                    # The chrome toolbar is 85 CSS px at 1x but 84.8 at 1.25x.
+                    # Constrain the enclosing stack to a whole-pixel height at
+                    # all scales, leaving the page and its scrollbar untouched.
+                    chrome("""
+                        const stack=Services.wm.getMostRecentWindow('navigator:browser')
+                            .gBrowser.selectedBrowser.parentElement;
+                        stack.style.setProperty('min-height','900px','important');
+                        stack.style.setProperty('max-height','900px','important');
+                    """)
+                    driver.set_context('content')
+                    WebDriverWait(driver,10).until(lambda _:chrome("""
+                        const rect=Services.wm.getMostRecentWindow('navigator:browser')
+                          .gBrowser.selectedBrowser.getBoundingClientRect();
+                        return rect.width===1600 && rect.height===900;
+                    """))
+                fixed_surface()
                 base = sample('canonical100', admitted=True, paint=True)
                 sample('sameOwnerReload', admitted=True)
                 chrome("Services.prefs.setIntPref('font.minimum-size.x-western',50);Services.prefs.setIntPref('font.size.variable.x-western',37);Services.prefs.setIntPref('font.size.monospace.x-western',41);Services.prefs.setStringPref('font.size-adjust.serif.x-western','1.8');")
@@ -455,6 +472,7 @@ def main():
                     driver.switch_to.window(handles.pop())
                     driver.set_context('content')
                     driver.get(url)
+                    fixed_surface()
                     actual_owner = chrome("""
                     return Services.wm.getMostRecentWindow('navigator:browser').gBrowser.selectedBrowser.browsingContext.originAttributes.userContextId;
                     """)
@@ -534,6 +552,7 @@ def main():
                 check(restored == records, 'Owner records changed across restart outside the two session timing keys')
                 driver.set_context('content')
                 driver.get(first_site)
+                fixed_surface()
                 sample('primaryRestartFirstSite',admitted=True)
                 open_owned_tab(owner,second_site)
                 restarted_second = sample('secondOwnerRestartSecondSite',admitted=True)

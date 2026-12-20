@@ -104,8 +104,14 @@ def main():
             ''', owner)
 
         def load_settings(owner):
-            driver.get('about:blank')
-            WebDriverWait(driver, 20).until(lambda d: d.execute_script("return location.href==='about:blank'"))
+            # After a restart the initial blank page may still be replaced by
+            # session restore. Wait for startup and an explicit navigation.
+            WebDriverWait(driver, 30).until(lambda _: chrome(
+                "return Services.wm.getMostRecentWindow('navigator:browser')?.gBrowserInit?.delayedStartupFinished"))
+            blank = f'about:blank#settings-{launches}-{owner}'
+            driver.get(blank)
+            WebDriverWait(driver, 20).until(lambda d: d.execute_script(
+                "return location.href===arguments[0] && document.readyState==='complete'", blank))
             driver.get(f'about:cloakfox?ucid={owner}#cfx-persona-panel')
             WebDriverWait(driver, 30).until(lambda d: d.find_elements(By.ID, 'cfx-persona-source'))
             WebDriverWait(driver, 20).until(lambda d: d.find_element(By.ID, 'cfx-container-select').get_attribute('value') == str(owner))

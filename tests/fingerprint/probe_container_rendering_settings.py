@@ -154,6 +154,8 @@ def main():
             # Canonical fonts also paint privileged content such as this real
             # Identity panel. Hover its existing underlined tools, then force
             # a skip-ink decoration on an owned text fixture and capture paint.
+            # Align screenshot rows to 16 bytes before measuring individual pixels.
+            driver.set_window_rect(width=1600, height=1000)
             driver.execute_script("location.hash='sec-identity';")
             WebDriverWait(driver,10).until(lambda d:d.find_element(By.ID,'grp-navigator').is_displayed())
             tools = [link for link in driver.find_elements(By.CSS_SELECTOR,'#grp-navigator .identity-field-tools a') if link.is_displayed()]
@@ -173,6 +175,7 @@ def main():
                 """)
                 scale = chrome("return Services.wm.getMostRecentWindow('navigator:browser').devicePixelRatio;")
                 image = Image.open(io.BytesIO(driver.get_screenshot_as_png())).convert('RGB')
+                assert image.width % 4 == 0, image.size
                 x,y,w,h = state['bounds']
                 crop = image.crop((math.floor(x*scale),math.floor(y*scale),math.ceil((x+w)*scale),math.ceil((y+h)*scale)))
                 crop.save(out/'identity-owned-decoration.png')

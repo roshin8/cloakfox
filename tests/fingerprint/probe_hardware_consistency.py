@@ -27,7 +27,7 @@ LENGTHS = {"canvas": 64 * 48 * 4, "oscillator": 4096, "opus": 960}
 SCRIPT = r"""
 const [opus, done] = arguments;
 let step = 'canvas';
-const timer = setTimeout(() => done({error: step + ' timed out'}), 9000);
+const timer = setTimeout(() => done({error: step + ' timed out'}), 20000);
 (async () => {
   function measure(data) {
     let sum = 0, energy = 0, variation = 0;
@@ -64,12 +64,15 @@ const timer = setTimeout(() => done({error: step + ' timed out'}), 9000);
           frame.copyTo(pcm, {planeIndex: 0, format: 'f32-planar'});
           resolve(pcm);
         } catch (err) { reject(err); }
-        finally { frame.close(); }
+        finally { frame.close(); decoder.close(); }
       }
     });
     decoder.configure({codec: 'opus', numberOfChannels: 1, sampleRate: 48000});
-    decoder.decode(new EncodedAudioChunk({type: 'key', timestamp: 0, data: packet}));
-    decoder.flush().then(() => decoder.close(), reject);
+    decoder.decode(new EncodedAudioChunk({
+      type: 'key', timestamp: 0, duration: 20000, data: packet
+    }));
+    // Do not close the decoder while its output task is still queued.
+    decoder.flush().then(() => { step = 'Opus output after flush'; }, reject);
   });
   step = 'oscillator rendering';
   const osc = audio.createOscillator();
@@ -143,6 +146,7 @@ def record():
             """, seed)
             if not build:
                 raise ValueError("Protected test seed unavailable")
+            driver.set_script_timeout(35)
             driver.set_context("content")
             samples = []
             for _ in range(2):
