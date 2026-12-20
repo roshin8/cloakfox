@@ -63,7 +63,9 @@ def measure(source, owner):
         with tempfile.TemporaryDirectory(prefix='cloakfox-amazon-cache-') as temp:
             profile=Path(temp);shutil.copy2(source/'containers.json',profile/'containers.json')
             (profile/'user.js').write_text(''.join(f'user_pref({json.dumps(k)},{json.dumps(v)});\n' for k,v in prefs.items()))
-            d=launch(profile,out/'gecko.log',purge_caches=True)
+            # Wait for DOM readiness and the controls below. Third-party assets
+            # can keep the load event pending long after the product is usable.
+            d=launch(profile,out/'gecko.log',purge_caches=True,page_load_strategy='eager')
             try:
                 d.set_page_load_timeout(60);d.set_script_timeout(30)
                 report['buildID']=chrome(d,'return Services.appinfo.appBuildID;')

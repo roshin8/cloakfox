@@ -40,12 +40,14 @@ return values;
 """
 
 
-def launch(profile, log, *, distro_addons=False, accept_insecure_certs=None, purge_caches=False, graphics=False):
+def launch(profile, log, *, distro_addons=False, accept_insecure_certs=None, purge_caches=False,
+           graphics=False, page_load_strategy="normal"):
     if graphics:
         from hosted_graphics import graphics_options
         options = graphics_options()
     else:
         options = Options()
+    options.page_load_strategy = page_load_strategy
     options.binary_location = os.environ["CLOAKFOX_BIN"]
     if accept_insecure_certs is not None:
         options.accept_insecure_certs = accept_insecure_certs

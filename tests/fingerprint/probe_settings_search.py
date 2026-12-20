@@ -154,7 +154,16 @@ def main():
             locked = driver.find_element("css selector", '[data-container-rendering="rendering:gpu_reference"]')
             assert not locked.is_enabled()
             icon = driver.find_element("css selector", '.flag-help:has([data-container-rendering="rendering:gpu_reference"]) .field-info')
+            # Scroll and pointerleave dismiss help. Finish repositioning before
+            # exercising keyboard focus on the locked control's help button.
+            ActionChains(driver).move_to_element(search).perform()
+            driver.execute_async_script("""
+              const [button, done] = arguments;
+              button.scrollIntoView({block: "center", behavior: "instant"});
+              requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+            """, icon)
             driver.execute_script("arguments[0].focus({preventScroll:true})", icon)
+            assert driver.switch_to.active_element == icon
             tip = driver.find_element("id", icon.get_attribute("aria-describedby"))
             wait.until(lambda _: tip.is_displayed())
             assert "Requires container GPU" in tip.text and "(locked)" in tip.text

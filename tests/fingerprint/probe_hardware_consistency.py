@@ -12,6 +12,7 @@ import argparse
 import base64
 import json
 import math
+import os
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,9 +26,11 @@ OPUS = (
 )
 LENGTHS = {"canvas": 64 * 48 * 4, "oscillator": 4096, "opus": 960}
 SCRIPT = r"""
-const [opus, done] = arguments;
-let step = 'canvas';
-const timer = setTimeout(() => done({error: step + ' timed out'}), 20000);
+let step = 'canvas', decoder;
+const timer = setTimeout(() => {
+  window.measurement = {error: step + ' timed out, decoder=' + decoder?.state +
+    ', queued=' + decoder?.decodeQueueSize};
+}, 20000);
 (async () => {
   function measure(data) {
     let sum = 0, energy = 0, variation = 0;
@@ -55,25 +58,29 @@ const timer = setTimeout(() => done({error: step + ' timed out'}), 20000);
   const audio = new OfflineAudioContext(1, 4096, 48000);
   step = 'Opus decoding';
   const packet = Uint8Array.from(atob(opus), ch => ch.charCodeAt(0));
-  const decoded = await new Promise((resolve, reject) => {
-    const decoder = new AudioDecoder({
-      error: reject,
-      output(frame) {
-        try {
-          const pcm = new Float32Array(frame.numberOfFrames);
-          frame.copyTo(pcm, {planeIndex: 0, format: 'f32-planar'});
-          resolve(pcm);
-        } catch (err) { reject(err); }
-        finally { frame.close(); decoder.close(); }
-      }
-    });
-    decoder.configure({codec: 'opus', numberOfChannels: 1, sampleRate: 48000});
-    decoder.decode(new EncodedAudioChunk({
-      type: 'key', timestamp: 0, duration: 20000, data: packet
-    }));
-    // Do not close the decoder while its output task is still queued.
-    decoder.flush().then(() => { step = 'Opus output after flush'; }, reject);
+  const output = Promise.withResolvers();
+  decoder = new AudioDecoder({
+    error: output.reject,
+    output(frame) {
+      try {
+        const pcm = new Float32Array(frame.numberOfFrames);
+        frame.copyTo(pcm, {planeIndex: 0, format: 'f32-planar'});
+        output.resolve(pcm);
+      } catch (err) { output.reject(err); }
+      finally { frame.close(); }
+    }
   });
+  // OpusHead v1, mono, zero pre-skip, 48 kHz, no gain or channel mapping.
+  const description = new Uint8Array([...new TextEncoder().encode('OpusHead'),
+    1, 1, 0, 0, 0x80, 0xbb, 0, 0, 0, 0, 0]);
+  decoder.configure({codec: 'opus', numberOfChannels: 1, sampleRate: 48000, description});
+  decoder.decode(new EncodedAudioChunk({
+    type: 'key', timestamp: 0, duration: 20000, data: packet
+  }));
+  const [decoded] = await Promise.all([output.promise, decoder.flush().then(() => {
+    step = 'Opus output after flush';
+  })]);
+  decoder.close();
   step = 'oscillator rendering';
   const osc = audio.createOscillator();
   osc.type = 'triangle';
@@ -84,7 +91,10 @@ const timer = setTimeout(() => done({error: step + ' timed out'}), 20000);
   step = 'readback';
   return {canvas: measure(pixels), oscillator: measure(tone.getChannelData(0)),
           opus: measure(decoded)};
-})().finally(() => clearTimeout(timer)).then(done, e => done({error: String(e)}));
+})().catch(e => ({error: step + ': ' + String(e)})).then(result => {
+  clearTimeout(timer);
+  window.measurement ??= result;
+});
 """
 
 
@@ -93,7 +103,10 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
-        self.wfile.write(b"<!doctype html><title>Local render test</title>")
+        # Run WebCodecs callbacks in the page realm for their entire lifetime.
+        html = ("<!doctype html><title>Local render test</title><script>const opus = "
+                + json.dumps(OPUS) + ";" + SCRIPT + "</script>")
+        self.wfile.write(html.encode())
 
     def log_message(self, *_):
         pass
@@ -124,6 +137,7 @@ def compare(first, second):
 
 
 def record():
+    from selenium.webdriver.support.ui import WebDriverWait
     from probe_daily_defaults import launch
 
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
@@ -134,7 +148,9 @@ def record():
         (profile / "user.js").write_text(
             f'user_pref("cloakfox.container.0.math_seed", "{seed}");\n'
             'user_pref("cloakfox.enabled", true);\n')
-        driver = launch(profile, Path(tmp, "gecko.log"), purge_caches=True)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            os.environ.setdefault("MOZ_LOG", "WebCodecs:5,PlatformDecoderModule:4")
+        driver = launch(profile, Path(os.environ.get("REPORT_DIR", tmp), "gecko.log"), purge_caches=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             build = driver.execute_script("""
@@ -146,12 +162,12 @@ def record():
             """, seed)
             if not build:
                 raise ValueError("Protected test seed unavailable")
-            driver.set_script_timeout(35)
             driver.set_context("content")
             samples = []
-            for _ in range(2):
-                driver.get(f"http://127.0.0.1:{server.server_port}/")
-                sample = driver.execute_async_script(SCRIPT, OPUS)
+            for visit in range(2):
+                driver.get(f"http://127.0.0.1:{server.server_port}/?visit={visit}")
+                sample = WebDriverWait(driver, 35).until(
+                    lambda d: d.execute_script("return window.measurement || null"))
                 if "error" in sample:
                     raise ValueError(sample["error"])
                 samples.append(sample)

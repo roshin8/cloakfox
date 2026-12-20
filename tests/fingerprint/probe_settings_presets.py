@@ -1,6 +1,7 @@
 """Exercise restored native preset controls using a disposable browser profile."""
 from selenium.common.exceptions import NoAlertPresentException
 from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 from screen_management_fixture import ScreenManagementFixture
 
@@ -27,11 +28,17 @@ def main():
             reveal(section)
             el=d.find_element(By.ID,control)
             d.execute_script('arguments[0].scrollIntoView({block:"center"})',el)
+            rebuild = control.endswith('-preset') and el.get_property('value') != value
             if el.get_attribute('id') == 'cfx-persona-filter' and value != 'all':
                 Select(el).select_by_visible_text(value)
             else:
                 Select(el).select_by_value(value)
             allow_test_conflict()
+            # Accepting the warning returns before its change handler finishes.
+            if rebuild:
+                wait = WebDriverWait(d, 10)
+                wait.until(EC.staleness_of(el))
+                wait.until(EC.presence_of_element_located((By.ID, control)))
         def cfg():
             return f.chrome('return JSON.parse(Services.prefs.getStringPref("cloakfox.s.cloak_cfg_0"))')
         load()

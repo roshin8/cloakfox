@@ -79,6 +79,13 @@ def discover() -> list[Path]:
     return sorted(p for p in HERE.glob("probe_*.py") if p.name not in SKIP)
 
 
+def select_shard(probes: list[Path], index: int, count: int) -> list[Path]:
+    """Distribute the sorted discovery result across one-based CI jobs."""
+    if not 1 <= index <= count <= len(probes):
+        raise ValueError("Require 1 <= shard <= shard-count <= number of selected probes")
+    return probes[index - 1::count]
+
+
 def probe_environment(path: Path, environment):
     environment = dict(environment)
     if root := environment.get('PROBE_REPORT_ROOT'):
@@ -153,6 +160,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("-k", metavar="SUBSTRING",
                     help="only run probes whose filename contains SUBSTRING")
+    ap.add_argument("--shard", type=int, default=1, help="one-based probe group to run")
+    ap.add_argument("--shard-count", type=int, default=1, help="number of parallel groups")
     ap.add_argument("--list", action="store_true", help="list probes and exit")
     ap.add_argument("--timeout", type=int, default=900,
                     help="per-probe timeout in seconds (default 900)")
@@ -175,6 +184,12 @@ def main() -> int:
     probes = discover()
     if args.k:
         probes = [p for p in probes if args.k in p.name]
+
+    if (args.shard, args.shard_count) != (1, 1):
+        try:
+            probes = select_shard(probes, args.shard, args.shard_count)
+        except ValueError as error:
+            ap.error(str(error))
 
     if args.list:
         for p in probes:

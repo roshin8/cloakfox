@@ -10,6 +10,16 @@ spec.loader.exec_module(runner)
 
 
 class ProbeOutcomePolicy(unittest.TestCase):
+    def test_shards_partition_the_full_suite_exactly_once(self):
+        probes = [Path(f'probe_{n}.py') for n in range(197)]
+        parts = [runner.select_shard(probes, n, 4) for n in range(1, 5)]
+        self.assertEqual([len(part) for part in parts], [50, 49, 49, 49])
+        self.assertCountEqual([p for part in parts for p in part], probes)
+        self.assertEqual(runner.select_shard(probes, 1, 1), probes)
+        for index, count in [(0, 1), (1, 0), (5, 4), (1, 198)]:
+            with self.subTest(index=index, count=count), self.assertRaises(ValueError):
+                runner.select_shard(probes, index, count)
+
     def test_diagnostic_baseline_is_separate_from_new_native_acceptance(self):
         selected = {p.name for p in runner.discover()}
         self.assertNotIn('probe_canonical_geometry_readiness.py', selected)

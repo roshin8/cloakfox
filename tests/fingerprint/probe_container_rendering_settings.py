@@ -87,9 +87,12 @@ def main():
             # pending owner navigation and reload the previous owner's page.
             # Commit a blank document first, guaranteeing fresh handlers even
             # when reloading the same settings URL after external pref changes.
-            driver.get('about:blank')
+            WebDriverWait(driver, 30).until(lambda _: chrome(
+                "return Services.wm.getMostRecentWindow('navigator:browser')?.gBrowserInit?.delayedStartupFinished"))
+            blank = f'about:blank#render-{launches}-{owner}'
+            driver.get(blank)
             WebDriverWait(driver, 20).until(lambda d: d.execute_script(
-                "return location.href==='about:blank' && document.readyState==='complete'"))
+                "return location.href===arguments[0] && document.readyState==='complete'", blank))
             target = f'about:cloakfox?ucid={owner}#sec-graphics'
             driver.get(target)
             WebDriverWait(driver, 20).until(lambda d: d.execute_script(

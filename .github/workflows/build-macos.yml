@@ -41,6 +41,10 @@ jobs:
 
   fingerprint-tests:
     needs: build-macos
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       GECKO_BUILD_SHA: ${{ needs.build-macos.outputs.producer-sha }}
       # Firefox159 gates privileged Marionette access behind this test-only opt-in.
@@ -138,6 +142,7 @@ jobs:
 
       - name: Required CreepJS and FingerprintJS audit
         id: libraries
+        if: matrix.shard == 1
         continue-on-error: true
         timeout-minutes: 35
         env:
@@ -153,10 +158,11 @@ jobs:
           PROBE_REPORT_ROOT: ${{ runner.temp }}/gecko-probe-evidence
         run: |
           set -o pipefail
-          python tests/fingerprint/run_all.py 2>&1 | tee /tmp/probe-output.txt
+          python tests/fingerprint/run_all.py --shard ${{ matrix.shard }} --shard-count ${{ strategy.job-total }} 2>&1 | tee /tmp/probe-output.txt
 
       - name: Browser-dependent unit tests
         id: browser_units
+        if: matrix.shard == 1
         continue-on-error: true
         env:
           CLOAKFOX_BIN: /tmp/cfx-app/Cloakfox.app/Contents/MacOS/cloakfox
@@ -185,14 +191,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fingerprint-probe-output
+          name: fingerprint-probe-output-${{ matrix.shard }}
           path: /tmp/probe-output.txt
 
       - name: Preserve required library and strict probe evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: required-gecko-audits-macos
+          name: required-gecko-audits-macos-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/gecko-library-audit/
             tests/fingerprint/reports/probe-suite.json
@@ -203,7 +209,9 @@ jobs:
           retention-days: 14
 
       - name: Fail if probes regressed
-        if: always() && (steps.probes.outcome != 'success' || steps.browser_units.outcome != 'success' || steps.libraries.outcome != 'success')
+        if: >-
+          always() && (steps.probes.outcome != 'success' ||
+          (matrix.shard == 1 && (steps.browser_units.outcome != 'success' || steps.libraries.outcome != 'success')))
         run: |
           echo "One or more fingerprint probes failed — see the job summary."
           echo "Probes are the only guard against SILENT spoofing regressions."
