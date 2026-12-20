@@ -185,7 +185,7 @@ cancelled. [Failure and repair evidence](ci-20261015/chromium-checkpoint-host-id
 - `build-macos.yml` calls `checks.yml`, `gecko-engine.yml` and `chromium.yml`.
   The Chromium workflow calls `chromium-engine.yml`, which uses
   `chromium-source-segment.yml` to build or resume the SDK.
-- `release-security.yml` checks upstream security readiness on version tags,
+- `release-security.yml` verifies the pinned Firefox release on version tags,
   relevant pull requests and manual dispatch. The daily schedule remains paused.
 
 Linux and Windows desktop builds are deferred. The previous platform workflows
@@ -198,31 +198,30 @@ and one-off diagnostics are available in Git history at `f06884c683`.
    must pass in the latest attempt of the newest run for that commit.
    If needed, use **Run workflow** on `main` with `gecko_only` selected.
 2. Push a tag such as `gecko-v1.2.3` on that commit. **Release security and
-   Gecko drafts** checks upstream Firefox freshness and release policy.
+   Gecko drafts** checks the Firefox version against Mozilla’s release history.
    It downloads the tested DMG and provenance from that run, checks the
    commit, engine key, byte count and SHA-256, then creates a draft with
    generated notes, the DMG and `SHA256SUMS`. Chromium and coexistence
    results are independent. Tagging never starts a browser build.
-3. Review the draft under **Releases**. If the pinned Firefox release is
-   outdated, the Actions summary and draft notes warn that the build is
-   for testing only. The DMG uses ad-hoc signing and has no Apple notarization.
+3. Review the draft under **Releases**. The DMG uses ad-hoc signing
+   and has no Apple notarization.
 
 Missing or expired artifacts block the draft. The provenance artifact has
 14 days of retention. A failed gate leaves existing releases untouched.
 If a tag arrived before the tests finished, rerun the release workflow for
 that tag after the checks pass. The ordinary `v*` release path still requires
 both engines and coexistence tests. Both paths require a verifiable Mozilla
-feed and keep the original readiness result in the report.
+feed. Older published Firefox versions are accepted without warnings.
 
 ## Publishing a stable release
 
 Run **Release security and Gecko drafts** on `main`. Enter the existing
 stable tag (for example, `gecko-v1.2.3` or `v1.2.3`) in `stable_tag`.
-Leave `publish_stable` unchecked to test freshness without publishing.
+Leave `publish_stable` unchecked to verify the tagged Firefox version without publishing.
 To publish after review, run it again with the box checked. The workflow
 checks the tagged commit's Firefox version against Mozilla's current feed,
 requires the matching unpublished draft, and verifies that the DMG and
-`SHA256SUMS` agree. Prerelease tags and outdated builds cannot pass.
+`SHA256SUMS` agree. Prerelease tags cannot pass.
 
 Use this workflow for stable publication. GitHub's **Publish release**
 button bypasses Actions checks.

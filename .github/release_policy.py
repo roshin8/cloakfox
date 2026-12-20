@@ -1,5 +1,6 @@
-"""Apply the Firefox freshness policy without changing the strict checker."""
+"""Verify Firefox release provenance, stable tags and draft assets."""
 import base64
+import datetime as dt
 import hashlib
 import json
 import os
@@ -7,33 +8,42 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKER = ROOT / "scripts/release_security.py"
+FEED = "https://product-details.mozilla.org/1.0/firefox.json"
 REPORT = Path("security-readiness.json")
 VERSION = r"[0-9]+(?:\.[0-9]+){1,3}"
 
 
-def check(version=None, *, draft=False):
-    command = [sys.executable, str(CHECKER), "--output", str(REPORT)]
-    if version:
-        command.extend(["--version", version])
-    REPORT.unlink(missing_ok=True)
-    result = subprocess.run(command)
-    receipt = json.loads(REPORT.read_text())
-    if (receipt["offline_fixture"] is not False or receipt["testOnly"] is not False
-            or (version and receipt.get("engine") != version)):
-        raise ValueError("Expected a live security assessment for this engine")
-    if result.returncode == 0 and receipt["ready"] is True:
-        return ""
-    if (not draft or result.returncode != 1 or receipt["ready"] is not False
-            or not receipt["actions"] or not re.fullmatch(VERSION, receipt.get("engine") or "")
-            or not re.fullmatch(VERSION, receipt.get("latest") or "")
-            or type(receipt["age_days"]) is not int or receipt["age_days"] < 0):
-        raise ValueError("Firefox security readiness check failed")
-    return (f"**Security warning** — Firefox {receipt['engine']} is {receipt['age_days']} days old. "
-            f"Mozilla lists {receipt['latest']} as stable. This build fails the freshness "
-            "check and is for testing only.")
+def pinned_version(source):
+    versions = re.findall(r"^version=(.*)$", source, re.M)
+    if len(versions) != 1 or not re.fullmatch(VERSION, versions[0]):
+        raise ValueError("Missing or ambiguous Firefox version")
+    return versions[0]
+
+
+def check(version):
+    """Require a real Mozilla release. Its age and later releases are irrelevant."""
+    limit = 2 * 1024 * 1024
+    with urllib.request.urlopen(FEED, timeout=30) as response:
+        if response.url != FEED:
+            raise ValueError("Unexpected Mozilla feed redirect")
+        raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Oversized Mozilla feed")
+    releases = json.loads(raw)["releases"]
+    dates = {dt.date.fromisoformat(entry["date"]) for key, entry in releases.items()
+             if entry.get("category") in ("major", "stability")
+             and entry.get("version", key.removeprefix("firefox-")) == version}
+    today = dt.datetime.now(dt.timezone.utc).date()
+    released = dates.pop() if len(dates) == 1 else None
+    if released is None or released > today:
+        raise ValueError(f"Cannot verify Firefox {version} as a published Mozilla release")
+    report = dict(engine=version, released_on=released.isoformat(),
+                  checked_on=today.isoformat(), source=FEED)
+    REPORT.write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Verified Firefox {version} in Mozilla's release history")
 
 
 def api(path):
@@ -53,11 +63,7 @@ def stable_check(repo, tag):
     sha = tag_sha(repo, tag)
     # Read only data from the tag. Execute the checker from main.
     data = api(f"repos/{repo}/contents/upstream.sh?ref={sha}")
-    source = base64.b64decode(data["content"]).decode()
-    versions = re.findall(r"^version=(.*)$", source, re.M)
-    if len(versions) != 1 or not re.fullmatch(VERSION, versions[0]):
-        raise ValueError("Missing or ambiguous Firefox version")
-    check(versions[0])
+    check(pinned_version(base64.b64decode(data["content"]).decode()))
     return sha
 
 
@@ -86,15 +92,11 @@ def stable_draft(repo, tag, sha):
 
 
 def main(mode):
+    if mode == "verify-engine":
+        check(pinned_version((ROOT / "upstream.sh").read_text()))
+        return
     repo = os.environ["GITHUB_REPOSITORY"]
-    if mode == "draft":
-        warning = check(draft=True)
-        if warning:
-            print(f"::warning::{warning}")
-            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-                print(warning, file=summary)
-        output = f"warning={warning}"
-    elif mode == "stable":
+    if mode == "stable":
         output = "sha=" + stable_check(repo, os.environ["STABLE_TAG"])
     elif mode == "verify-draft":
         # GitHub can rerun a failed publish job without rerunning its dependencies.

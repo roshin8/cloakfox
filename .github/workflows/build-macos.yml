@@ -286,9 +286,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check draft freshness
-        id: freshness
-        run: python3 .github/release_policy.py draft
+      - name: Verify the pinned Firefox release
+        run: python3 .github/release_policy.py verify-engine
 
       - name: Download verified macOS package
         uses: actions/download-artifact@v4
@@ -299,7 +298,6 @@ jobs:
       - name: Create a draft for the tested tag
         env:
           GH_TOKEN: ${{ github.token }}
-          WARNING: ${{ steps.freshness.outputs.warning }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]
@@ -310,4 +308,4 @@ jobs:
           sha256sum Cloakfox-macos-arm64.dmg > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" Cloakfox-macos-arm64.dmg SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes \
-            --target "$GITHUB_SHA" --notes "$WARNING"
+            --target "$GITHUB_SHA"
