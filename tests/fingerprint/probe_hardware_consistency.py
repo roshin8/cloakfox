@@ -30,7 +30,7 @@ let step = 'canvas', decoder;
 const timer = setTimeout(() => {
   window.measurement = {error: step + ' timed out, decoder=' + decoder?.state +
     ', queued=' + decoder?.decodeQueueSize};
-}, 20000);
+}, 90000);
 (async () => {
   function measure(data) {
     let sum = 0, energy = 0, variation = 0;
@@ -149,8 +149,11 @@ def record():
             f'user_pref("cloakfox.container.0.math_seed", "{seed}");\n'
             'user_pref("cloakfox.enabled", true);\n')
         if os.environ.get("GITHUB_ACTIONS") == "true":
-            os.environ.setdefault("MOZ_LOG", "WebCodecs:5,PlatformDecoderModule:4")
-        driver = launch(profile, Path(os.environ.get("REPORT_DIR", tmp), "gecko.log"), purge_caches=True)
+            os.environ.setdefault("MOZ_LOG", "timestamp,WebCodecs:5,PlatformDecoderModule:4,utilityproc:5,RemoteDecode:5")
+        # Use the hosted Mac desktop for media processes, matching the other
+        # graphics fixtures. Allow cold sandboxed decoder startup on the first visit.
+        log = Path(os.environ.get("REPORT_DIR", tmp), "gecko.log")
+        driver = launch(profile, log, purge_caches=True, headless=os.getenv("CLOAKFOX_HEADFUL") != "1")
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             build = driver.execute_script("""
@@ -166,7 +169,7 @@ def record():
             samples = []
             for visit in range(2):
                 driver.get(f"http://127.0.0.1:{server.server_port}/?visit={visit}")
-                sample = WebDriverWait(driver, 35).until(
+                sample = WebDriverWait(driver, 105).until(
                     lambda d: d.execute_script("return window.measurement || null"))
                 if "error" in sample:
                     raise ValueError(sample["error"])

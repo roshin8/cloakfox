@@ -53,9 +53,17 @@ def main():
     # Force privileged layout to disagree with content policy in both directions.
     for native_pref,persona_touch in [(1,0),(0,5)]:
      chrome(driver,"Services.prefs.setIntPref('dom.w3c_touch_events.enabled',arguments[0]);const key='cloakfox.s.cloak_cfg_0',config=JSON.parse(Services.prefs.getStringPref(key));config['navigator:maxTouchPoints']=arguments[1];Services.prefs.setStringPref(key,JSON.stringify(config));",native_pref,persona_touch)
-     driver.set_context('content');driver.get(f'about:cloakfox?touch-policy-native={native_pref}#sec-identity')
-     wait.until(lambda d:d.execute_script("return !!document.querySelector('[data-category=identity]') && !!document.getElementById('grp-navigator')"))
-     driver.execute_script("document.querySelector('[data-category=identity]').click();")
+     # Both pages have an Identity button. With non-blocking navigation the
+     # previous document can still match selectors after driver.get returns.
+     query = f'?touch-policy-native={native_pref}'
+     driver.set_context('content');driver.get(f'about:cloakfox{query}#sec-identity')
+     wait.until(lambda d:d.execute_script('''
+      if (location.search !== arguments[0] || document.readyState !== 'complete') return false;
+      const identity = document.querySelector('[data-category=identity]');
+      if (!identity || !document.getElementById('grp-navigator')) return false;
+      identity.click();
+      return true;
+     ''',query))
      wait.until(lambda d:d.execute_script("const node=document.getElementById('sec-identity');return !!node && !node.hidden && node.getBoundingClientRect().width>0;"))
      system=chrome(driver,"return Services.wm.getMostRecentWindow('navigator:browser').gBrowser.selectedBrowser.contentPrincipal.isSystemPrincipal;")
      driver.set_context('content');value=driver.execute_script(LAYOUT)
