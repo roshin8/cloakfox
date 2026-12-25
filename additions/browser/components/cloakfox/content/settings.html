@@ -657,6 +657,14 @@
     <section class="card" id="cfx-dns-settings"></section>
     <section class="card" id="cfx-tracking-settings"></section>
     <section class="card" id="cfx-permission-settings"></section>
+    <section class="card" id="cfx-extension-access">
+      <h3>Extensions</h3>
+      <p class="card-help">Enabling or disabling an extension affects every container immediately and on future launches. Restricting access affects only the selected container’s tabs and web request events. Content scripts can still run. Proxy extensions must be managed separately.</p>
+      <div id="cfx-extension-list"></div>
+      <p id="cfx-extension-status" role="status"></p>
+      <p class="card-help">Extension permissions apply across this profile. Earlier Cloakfox builds granted private access automatically. Review each extension’s “Run in Private Windows” setting to keep or revoke access.</p>
+      <a href="about:addons" target="_blank" rel="noopener">Manage extensions</a>
+    </section>
     <section class="card" id="cfx-workspace-settings"></section>
     <section class="card" id="cfx-region-settings"></section>
     <section class="card" id="cfx-privacy-settings"></section>
@@ -685,6 +693,7 @@ Services.ppmm.sharedData.get("cloakfox-public-ipv4");</code></pre>
   <script type="module" src="chrome://browser/content/cloakfox/network-settings.js?rev=control-help-1"></script>
   <script src="chrome://browser/content/cloakfox/container-workflows.js?rev=control-help-1" defer="defer"></script>
   <script type="module" src="chrome://browser/content/cloakfox/release-status.js"></script>
+  <script type="module" src="chrome://browser/content/cloakfox/extension-settings.mjs"></script>
   <script type="module" src="chrome://browser/content/cloakfox/region-settings.js"></script>
   <script type="module" src="chrome://browser/content/cloakfox/proxy-manager.js?rev=control-help-1"></script>
   <script type="module" src="chrome://browser/content/cloakfox/template-settings.js?rev=control-help-1"></script>

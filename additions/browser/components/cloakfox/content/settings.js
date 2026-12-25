@@ -1749,7 +1749,7 @@ document.addEventListener("DOMContentLoaded", () => {
     {id:"region",label:"Language & region",description:"Coordinate language, timezone and optional location for this container.",panels:["cfx-region-settings","sec-locale","sec-geo"]},
     {id:"media",label:"Audio & media",description:"Control audio characteristics, media capabilities and exposed device surfaces.",panels:["sec-audio","sec-media"]},
     {id:"connections",label:"Connections & proxies",description:"Manage WebRTC, WebSockets, HTTP compression and saved proxy routes.",panels:["sec-network-policy","sec-connections","cfx-proxy-manager","cfx-ip-conflict-panel"]},
-    {id:"privacy",label:"Privacy & permissions",description:"Manage website privacy, protection presets, compatibility exceptions and permission expiry.",panels:["cfx-privacy-settings","cfx-permission-settings","sec-hardening"]},
+    {id:"privacy",label:"Privacy & permissions",description:"Manage website privacy, protection presets, compatibility exceptions and permission expiry.",panels:["cfx-privacy-settings","cfx-permission-settings","cfx-extension-access","sec-hardening"]},
     {id:"templates",label:"Persona templates",description:"Reuse a persona configuration to create containers with independent identity secrets.",panels:["cfx-template-settings"]},
     {id:"containers",label:"Containers & backups",description:"Manage site assignments, temporary containers and encrypted identity backups.",panels:["cfx-container-workflows"]},
     {id:"network",label:"DNS & tracking",description:"Browser-wide DNS and tracking protection settings apply across containers.",panels:["cfx-dns-settings","cfx-tracking-settings"]},

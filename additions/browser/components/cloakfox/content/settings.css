@@ -1850,3 +1850,16 @@ body[data-layout="console"][data-category="identity"] #cfx-persona-panel {
 #cfx-persona-panel .profile-utility-row button.field-info { flex: none; }
 #sec-appearance .appearance-copy .field-caption { margin: 0; }
 #sec-appearance .appearance-naming .field-caption { margin: 0; }
+
+#cfx-extension-list > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+#cfx-extension-list strong {
+  flex: 1 1 190px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
