@@ -1,16 +1,17 @@
 # GitHub Actions: Gecko and Chromium
 
 Use **Build Cloakfox macOS** (`build-macos.yml`) for Apple Silicon builds.
-Ubuntu cross-compiles Gecko 159. macOS packages the DMG and runs the browser
-tests. For a manual Gecko-only run on a branch, select `gecko_only`. Normal
-push, pull request and `v*` tag runs include Chromium and coexistence checks.
+Ubuntu cross-compiles Gecko. macOS packages the DMG and runs the browser
+tests. Branch pushes and pull requests build Firefox only. To include Chromium
+and coexistence checks, choose **Run workflow** and uncheck `gecko_only`.
+Full release tags (`v*`) still require both engines.
 Passing builds on `main` publish Gecko betas automatically. Use a tag such
 as `gecko-v1.2.3` to prepare a separate stable draft for review.
 
 ## Reusing native builds in normal macOS CI
 
-`build-macos.yml` runs current shared checks first, then calls independent reusable
-`chromium-engine.yml` and `gecko-engine.yml` workflows. Both also support manual
+`build-macos.yml` runs current shared checks first, then calls `gecko-engine.yml`
+and, when requested, `chromium-engine.yml`. Both also support manual
 prewarming, but no extra dispatch is required. An exact matching completed artifact
 skips the cold native producer. Missing or expired artifacts cause the existing
 native build; a corrupt downloaded artifact fails verification rather than being

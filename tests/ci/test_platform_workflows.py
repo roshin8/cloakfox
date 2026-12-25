@@ -15,15 +15,19 @@ def jobs(name):
 
 
 class PlatformWorkflows(unittest.TestCase):
-    def test_gecko_only_is_opt_in_for_manual_branch_runs(self):
+    def test_chromium_requires_manual_opt_in_or_full_release_tag(self):
         text = (WORKFLOWS / 'build-macos.yml').read_text()
         inputs = text.split('  workflow_dispatch:', 1)[1].split('  push:', 1)[0]
         self.assertIn('gecko_only:', inputs)
         self.assertIn('type: boolean', inputs)
-        self.assertIn('default: false', inputs)
+        self.assertIn('default: true', inputs)
         graph = jobs('build-macos.yml')
-        self.assertIn("if: github.event_name != 'workflow_dispatch' || github.ref_type != 'branch' || !inputs.gecko_only",
-                      graph['chromium'])
+        condition = graph['chromium'].split('if: >-', 1)[1].split('needs:', 1)[0]
+        self.assertEqual(
+            ' '.join(condition.split()),
+            "(github.event_name == 'workflow_dispatch' && !inputs.gecko_only) || "
+            "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted)",
+        )
         self.assertIn('needs: [build-macos, chromium]', graph['dual-engine-tests'])
         for name in ('unit-tests', 'build-macos', 'fingerprint-tests', 'release'):
             self.assertNotIn('gecko_only', graph[name])
