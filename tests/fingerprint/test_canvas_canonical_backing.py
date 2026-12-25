@@ -18,7 +18,8 @@ struct Fixture {
  int basicCalls=0,acceleratedCalls=0,sharedCalls=0;
  int newTarget=0,newProvider=0,aError=0;
  bool TryBasicTarget(int&,int&,int&) {++basicCalls;return basic;}
- bool TryAcceleratedTarget(int&,int&) {++acceleratedCalls;return accelerated;}
+ bool aPreferAcceleration=true;
+ bool TryAcceleratedTarget(int&,int&,bool) {++acceleratedCalls;return accelerated;}
  bool TrySharedTarget(int&,int&) {++sharedCalls;return shared;}
  bool run() {
 '''+route+'''
@@ -52,7 +53,7 @@ enum class BackendType { SKIA, OTHER };
 struct Target { bool valid=true;BackendType backend=BackendType::SKIA;bool IsValid(){return valid;}BackendType GetBackendType(){return backend;} };
 struct Ref {Target* p=nullptr;Ref&operator=(Target*t){p=t;return *this;}explicit operator bool()const{return p;}Target*operator->(){return p;}Target*forget(){auto*t=p;p=nullptr;return t;}};
 struct Provider {bool refresh=false,accelerated=false,shared=false;int borrowed=0,returned=0;Target target;
- bool RequiresRefresh(){return refresh;}bool IsAccelerated(){return accelerated;}bool IsShared(){return shared;}
+ bool RequiresRefresh(){return refresh;}bool IsRemote(){return accelerated;}bool IsShared(){return shared;}
  Target*BorrowDrawTarget(const IntRect&){++borrowed;return &target;}void ReturnDrawTarget(Target*){++returned;}
 };
 struct Context {bool mCanonicalCanvasBacking=true;Provider provider;Provider*mBufferProvider=&provider;Ref mTarget;
@@ -79,7 +80,7 @@ int main(){
   self.assertTrue(name in s,'creation capture not implemented')
   a=s.index('// Cloakfox canonical policy.');b=s.index('// End Cloakfox canonical policy.',a);policy=s[a:b]
   a=s.index(name);body=s[s.index('{',a)+1:s.index('\n}\n',a)]
-  a=s.index('CanvasRenderingContext2D::SetContextOptions(');b=s.index('if (aOptions.isNullOrUndefined())',a)
+  a=s.index('CanvasRenderingContext2D::SetContextOptions(');b=s.index('if (!aOptions.is<CanvasRenderingContext2DSettings>())',a)
   self.assertTrue('CaptureCanonicalCanvasPolicy();' in s[a:b],'unused context must capture before options early return')
   harness=r'''#include "json.hpp"
 #include <cassert>

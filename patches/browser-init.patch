@@ -23,7 +23,7 @@ diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser
  
  var gBrowserInit = {
    delayedStartupFinished: false,
-@@ -114,17 +124,17 @@
+@@ -135,17 +145,17 @@
  
      if (!window.toolbar.visible) {
        document.documentElement.setAttribute("popup-window", true);
@@ -42,7 +42,7 @@ diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser
        const TARGET_HEIGHT = 1040;
        let width = Math.min(screen.availWidth * 0.9, TARGET_WIDTH);
        let height = Math.min(screen.availHeight * 0.9, TARGET_HEIGHT);
-@@ -350,16 +360,32 @@
+@@ -384,16 +394,32 @@
  
      BrowserUtils.callModulesFromCategory(
        { categoryName: "browser-window-load", jsGlobal: globalThis },
@@ -75,7 +75,7 @@ diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser
        let evt = new CustomEvent("before-initial-tab-adopted", {
          bubbles: true,
        });
-@@ -414,16 +440,41 @@
+@@ -448,16 +474,41 @@
        } else {
          // For remote browsers, wait for the paint event, otherwise the tabs
          // are not yet ready and focus gets confused because the browser swaps
@@ -117,7 +117,7 @@ diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser
        document.getElementById("Tools:PrivateBrowsing").hidden = true;
        document.getElementById("menu_newPrivateWindow").hidden = true;
        // Setting disabled doesn't disable the shortcut, so we just remove
-@@ -442,17 +493,160 @@
+@@ -476,17 +527,160 @@
      }
  
      if (window.browsingContext.isDocumentPiP) {

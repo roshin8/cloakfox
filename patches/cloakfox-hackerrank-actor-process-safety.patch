@@ -1,12 +1,7 @@
 diff --git a/toolkit/modules/ActorManagerParent.sys.mjs b/toolkit/modules/ActorManagerParent.sys.mjs
 --- a/toolkit/modules/ActorManagerParent.sys.mjs
 +++ b/toolkit/modules/ActorManagerParent.sys.mjs
-@@ -115,16 +115,18 @@
-  */
- let JSWINDOWACTORS = {
-   // Site compatibility: refresh HackerRank's local Zoom ID after failover.
-   CloakfoxHackerRankMedia: {
-     child: {
+@@ -134,6 +134,8 @@
        esModuleURI: "resource:///actors/CloakfoxHackerRankMediaChild.sys.mjs",
        events: { DOMDocElementInserted: {} },
      },
@@ -15,8 +10,3 @@ diff --git a/toolkit/modules/ActorManagerParent.sys.mjs b/toolkit/modules/ActorM
      allFrames: false,
      matches: ["https://www.hackerrank.com/pair/*"],
    },
-   // Cloakfox actors run only in content and have empty parent classes,
-   // with no parent-side message handlers. Opt them into Firefox 155
-   // web/file processes explicitly; the default now rejects these processes.
-   // Cloakfox: pin fingerprinting-relevant CSS media features so
-   // window.matchMedia reports persona-coherent, host-independent values

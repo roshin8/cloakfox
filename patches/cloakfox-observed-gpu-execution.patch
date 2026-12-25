@@ -1,6 +1,6 @@
 --- a/dom/canvas/WebGLContextValidate.cpp
 +++ b/dom/canvas/WebGLContextValidate.cpp
-@@ -318,6 +318,14 @@
+@@ -317,6 +317,14 @@
    mStencilWriteMaskFront = allOnes;
    mStencilWriteMaskBack  = allOnes;
    */
@@ -30,7 +30,7 @@
  
 --- a/third_party/angle/include/GLSLANG/ShaderLang.h
 +++ b/third_party/angle/include/GLSLANG/ShaderLang.h
-@@ -781,6 +781,9 @@
+@@ -760,6 +760,9 @@
      size_t MaxVariableSizeInBytes;
      size_t MaxPrivateVariableSizeInBytes;
      size_t MaxTotalPrivateVariableSizeInBytes;
@@ -42,7 +42,7 @@
  //
 --- a/third_party/angle/src/compiler/translator/ShaderLang.cpp
 +++ b/third_party/angle/src/compiler/translator/ShaderLang.cpp
-@@ -367,6 +367,7 @@
+@@ -364,6 +364,7 @@
      resources->MaxVariableSizeInBytes             = static_cast<size_t>(2) * 1024 * 1024 * 1024;
      resources->MaxPrivateVariableSizeInBytes      = static_cast<size_t>(64) * 1024;
      resources->MaxTotalPrivateVariableSizeInBytes = static_cast<size_t>(16) * 1024 * 1024;
@@ -60,7 +60,7 @@
  #include "compiler/translator/tree_ops/DeclareAndInitBuiltinsForInstancedMultiview.h"
  #include "compiler/translator/tree_ops/DeferGlobalInitializers.h"
  #include "compiler/translator/tree_ops/EmulateGLFragColorBroadcast.h"
-@@ -1181,6 +1182,12 @@
+@@ -1219,6 +1220,12 @@
          }
      }
  
@@ -73,7 +73,7 @@
      if (compileOptions.clampPointSize)
      {
          if (!ClampPointSize(this, root, mResources.MinPointSize, mResources.MaxPointSize,
-@@ -1350,6 +1357,7 @@
+@@ -1403,6 +1410,7 @@
  
      // clang-format off
      strstream << ":MaxVertexAttribs:" << mResources.MaxVertexAttribs

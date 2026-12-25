@@ -1,12 +1,7 @@
 diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
 --- a/dom/canvas/CanvasRenderingContext2D.cpp
 +++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -2,16 +2,17 @@
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
- #include "CanvasRenderingContext2D.h"
- 
+@@ -7,6 +7,7 @@
  #include <algorithm>
  #include <numbers>
  
@@ -14,17 +9,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  #include "CanvasImageCache.h"
  #include "CanvasFingerprintManager.h"
  #include "nsPIDOMWindow.h"
- #include "mozilla/dom/WorkerPrivate.h"
- #include "mozilla/dom/WorkerScope.h"
- #include "CanvasUtils.h"
- #include "GeckoBindings.h"
- #include "ImageEncoder.h"
-@@ -5438,16 +5439,30 @@
-     // Note that actualBoundingBoxLeft measures the distance in the leftward
-     // direction, so its sign is reversed from our usual physical coordinates.
-     double actualBoundingBoxLeft = offsetX - processor.mBoundingBox.X();
-     double actualBoundingBoxRight = processor.mBoundingBox.XMost() - offsetX;
-     double actualBoundingBoxAscent =
+@@ -5509,6 +5510,20 @@
          -processor.mBoundingBox.Y() - baselineAnchor;
      double actualBoundingBoxDescent =
          processor.mBoundingBox.YMost() + baselineAnchor;
@@ -42,11 +27,6 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +      actualBoundingBoxAscent += noise();
 +      actualBoundingBoxDescent += noise();
 +    }
-     return MakeUnique<TextMetrics>(
+     return std::make_unique<TextMetrics>(
          totalWidth, actualBoundingBoxLeft, actualBoundingBoxRight,
          fontMetrics.maxAscent - baselineAnchor,   // fontBBAscent
-         fontMetrics.maxDescent + baselineAnchor,  // fontBBDescent
-         actualBoundingBoxAscent, actualBoundingBoxDescent,
-         fontMetrics.emAscent - baselineAnchor,   // emHeightAscent
-         fontMetrics.emDescent + baselineAnchor,  // emHeightDescent
-         font->GetBaseline(gfxFont::kHanging, fontOrientation) - baselineAnchor,

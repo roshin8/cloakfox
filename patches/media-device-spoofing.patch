@@ -1,12 +1,7 @@
 diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 --- a/dom/media/MediaDevices.cpp
 +++ b/dom/media/MediaDevices.cpp
-@@ -23,16 +23,17 @@
- #include "mozilla/intl/Localization.h"
- #include "nsContentUtils.h"
- #include "nsGlobalWindowInner.h"
- #include "nsINamed.h"
- #include "nsIScriptGlobalObject.h"
+@@ -28,6 +28,7 @@
  #include "nsPIDOMWindow.h"
  #include "nsPIDOMWindowInlines.h"
  #include "nsQueryObject.h"
@@ -14,17 +9,7 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
  
  namespace mozilla::dom {
  
- using ConstDeviceSetPromise = MediaManager::ConstDeviceSetPromise;
- using LocalDeviceSetPromise = MediaManager::LocalDeviceSetPromise;
- using LocalMediaDeviceSetRefCnt = MediaManager::LocalMediaDeviceSetRefCnt;
- using MediaDeviceSetRefCnt = MediaManager::MediaDeviceSetRefCnt;
- using mozilla::intl::Localization;
-@@ -339,62 +340,62 @@
-         haveDefaultOutput = true;
-         break;
-         // Avoid `default:` so that `-Wswitch` catches missing
-         // enumerators at compile time.
-     }
+@@ -344,54 +345,51 @@
      exposed->AppendElement(device);
    }
  
@@ -32,7 +17,9 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 -    // We expose a single device of each kind.
 -    // Legacy mode also achieves the same thing, except for speakers.
 -    nsTHashSet<MediaDeviceKind> seenKinds;
--
++  // Replaces the RFP-based device count spoofing with one that controls the
++  // number of devices exposed.
+ 
 -    for (uint32_t i = 0; i < exposed->Length(); i++) {
 -      RefPtr<mozilla::MediaDevice> device = exposed->ElementAt(i);
 -      if (seenKinds.Contains(device->mKind)) {
@@ -42,7 +29,10 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 -      }
 -      seenKinds.Insert(device->mKind);
 -    }
--
++  if (!MaskConfig::GetBool("mediaDevices:enabled")) {
++    return exposed;
++  }
+ 
 -    // We haven't seen at least one of each kind of device.
 -    // Audioinput, Videoinput, Audiooutput.
 -    // Insert fake devices.
@@ -54,13 +44,15 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 -      // If we haven't seen a microphone, insert a fake one.
 -      if (!seenKinds.Contains(MediaDeviceKind::Audioinput)) {
 -        fakeEngine->EnumerateDevices(MediaSourceEnum::Microphone,
--                                     MediaSinkEnum::Other, fakeDevices);
+-                                     MediaSinkEnum::Other,
+-                                     /* aChromeCaller = */ false, fakeDevices);
 -        exposed->InsertElementAt(0, fakeDevices->LastElement());
 -      }
 -      // If we haven't seen a camera, insert a fake one.
 -      if (!seenKinds.Contains(MediaDeviceKind::Videoinput)) {
 -        fakeEngine->EnumerateDevices(MediaSourceEnum::Camera,
--                                     MediaSinkEnum::Other, fakeDevices);
+-                                     MediaSinkEnum::Other,
+-                                     /* aChromeCaller = */ false, fakeDevices);
 -        exposed->InsertElementAt(1, fakeDevices->LastElement());
 -      }
 -      // If we haven't seen a speaker, insert a fake one.
@@ -74,13 +66,6 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 -        exposed->AppendElement(
 -            new MediaDevice(new MediaEngineFake(), info, u""_ns));
 -      }
-+  // Replaces the RFP-based device count spoofing with one that controls the
-+  // number of devices exposed.
-+
-+  if (!MaskConfig::GetBool("mediaDevices:enabled")) {
-+    return exposed;
-+  }
-+
 +  uint32_t numMics = MaskConfig::GetUint32("mediaDevices:micros").value_or(3);
 +  uint32_t numWebcams =
 +      MaskConfig::GetUint32("mediaDevices:webcams").value_or(1);
@@ -101,13 +86,12 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 +  // Insert fake microphones
 +  for (uint32_t i = 0; i < numMics; ++i) {
 +    fakeEngine->EnumerateDevices(MediaSourceEnum::Microphone,
-+                                 MediaSinkEnum::Other, fakeDevices);
++                                 MediaSinkEnum::Other, /* aChromeCaller = */ false, fakeDevices);
 +    exposed->InsertElementAt(0, fakeDevices->LastElement());
 +  }
 +  // Insert fake cameras
 +  for (uint32_t i = 0; i < numWebcams; ++i) {
-+    fakeEngine->EnumerateDevices(MediaSourceEnum::Camera, MediaSinkEnum::Other,
-+                                 fakeDevices);
++    fakeEngine->EnumerateDevices(MediaSourceEnum::Camera, MediaSinkEnum::Other, /* aChromeCaller = */ false, fakeDevices);
 +    exposed->InsertElementAt(1, fakeDevices->LastElement());
 +  }
 +  // Insert fake speakers (this is only accessed if the site has permission)
@@ -123,8 +107,3 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
      }
    }
  
-   return exposed;
- }
- 
- bool MediaDevices::CanExposeInfo(MediaDeviceKind aKind) const {
-   switch (aKind) {

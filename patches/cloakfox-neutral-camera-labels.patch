@@ -1,7 +1,7 @@
 diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
 --- a/dom/media/MediaManager.cpp
 +++ b/dom/media/MediaManager.cpp
-@@ -3449,15 +3449,51 @@
+@@ -3457,15 +3457,51 @@
        principal->OriginAttributesRef().mUserContextId);
    const auto flag = cfg.find("mediaDevices:enabled");
    const bool maskLabels = flag != cfg.end() && flag->is_boolean();
@@ -54,7 +54,7 @@ diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
              for (const RefPtr<MediaDevice>& device : *rawDevices) {
                nsString name = device->mRawName;
                if (name.Find(u"AirPods"_ns) != -1) {
-@@ -3472,6 +3508,43 @@
+@@ -3480,6 +3516,43 @@
                  nsRFPService::GetMediaDeviceName(name, device->mKind);
                  id = name;
                  id.AppendInt(windowId);

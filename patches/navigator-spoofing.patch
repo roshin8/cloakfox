@@ -20,7 +20,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
  #include "mozilla/MemoryReporting.h"
  #include "mozilla/Preferences.h"
  #include "mozilla/StaticPrefs_beacon.h"
-@@ -110,16 +114,28 @@
+@@ -112,16 +116,28 @@
  #include "mozilla/DetailedPromise.h"
  #include "mozilla/EMEUtils.h"
  #include "mozilla/dom/AudioContext.h"
@@ -49,7 +49,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
  
  Navigator::~Navigator() { Invalidate(); }
  
-@@ -266,16 +282,42 @@
+@@ -268,16 +284,42 @@
  
    mWakeLock = nullptr;
  
@@ -92,7 +92,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
    }
  
    nsCOMPtr<Document> doc = mWindow->GetExtantDoc();
-@@ -304,16 +346,45 @@
+@@ -306,16 +348,45 @@
      return;
    }
  
@@ -138,7 +138,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
    if (NS_WARN_IF(NS_FAILED(rv))) {
      aRv.Throw(rv);
    }
-@@ -419,16 +490,34 @@
+@@ -421,16 +492,34 @@
    // The returned value is cached by the binding code. The window listens to the
    // accept languages change and will clear the cache when needed. It has to
    // take care of dispatching the DOM event already and the invalidation and the
@@ -173,7 +173,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
  
        if (!customPlatform.IsEmpty()) {
          aPlatform = std::move(customPlatform);
-@@ -444,16 +533,33 @@
+@@ -446,16 +535,33 @@
        /* aUsePrefOverriddenValue = */ aCallerType != CallerType::System);
    if (NS_WARN_IF(NS_FAILED(rv))) {
      aRv.Throw(rv);
@@ -207,7 +207,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
        aOSCPU.AssignLiteral(SPOOFED_OSCPU);
        return;
      }
-@@ -682,16 +788,32 @@
+@@ -684,16 +790,32 @@
      nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(mWindow);
      gpcStatus = loadContext && loadContext->UsePrivateBrowsing() &&
                  StaticPrefs::privacy_globalprivacycontrol_pbmode_enabled();
@@ -435,12 +435,7 @@ diff --git a/dom/base/NavigatorManager.h b/dom/base/NavigatorManager.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -219,16 +219,17 @@
-     "MessageManagerCallback.h",
-     "MessageManagerGlobal.h",
-     "MessageSender.h",
-     "MimeType.h",
-     "MozQueryInterface.h",
+@@ -224,6 +224,7 @@
      "MutationObservers.h",
      "NameSpaceConstants.h",
      "Navigator.h",
@@ -448,17 +443,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "NodeInfo.h",
      "NodeInfoInlines.h",
      "NodeIterator.h",
-     "NodeList.h",
-     "ParentProcessMessageManager.h",
-     "PlacesBookmark.h",
-     "PlacesBookmarkAddition.h",
-     "PlacesBookmarkChanged.h",
-@@ -559,16 +560,20 @@
-     # Conflicts with windows.h's definition of LoadImage.
-     "nsImageLoadingContent.cpp",
-     # Because of OS X headers.
-     "nsObjectLoadingContent.cpp",
-     # nsPluginArray.cpp includes npapi.h indirectly, and that includes a lot of system headers
+@@ -570,6 +571,10 @@
      "nsPluginArray.cpp",
  ]
  
@@ -469,11 +454,6 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
  # CanvasFingerprintManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
  SOURCES += ["CanvasFingerprintManager.cpp"]
- 
- EXPORTS.mozilla.dom += [
-     "CanvasFingerprintManager.h",
- ]
- 
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
@@ -493,7 +473,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  
  #include <cstdint>
  #include <new>
-@@ -7907,16 +7908,102 @@
+@@ -7755,16 +7756,102 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setFontList", undef);
@@ -627,7 +607,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -965,16 +965,40 @@
+@@ -968,16 +968,40 @@
  // finding on a page.
  partial interface Window {
    // The marks are values between 0 and scrollMax{X,Y} - scrollMin{X,Y}.

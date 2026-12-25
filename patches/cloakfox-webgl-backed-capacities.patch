@@ -9,7 +9,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  
  #include <fmt/format.h>
  
-@@ -2226,6 +2227,92 @@
+@@ -2293,6 +2294,92 @@
      ret.reset();
    }
    return ret;
@@ -102,7 +102,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  }
  
  void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
-@@ -2304,7 +2391,94 @@
+@@ -2371,7 +2458,94 @@
    std::optional<
        std::variant<int64_t, bool, double, std::string, std::nullptr_t>>
        data;
@@ -198,7 +198,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  
    if (data.has_value()) {
      const auto& value = data.value();
-@@ -2437,21 +2611,23 @@
+@@ -2504,21 +2678,23 @@
            rv));
        return;
  
@@ -237,7 +237,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  
      // 4 floats
      case LOCAL_GL_COLOR_CLEAR_VALUE:
-@@ -2471,12 +2647,13 @@
+@@ -2538,12 +2714,13 @@
      // 2 ints
      case LOCAL_GL_MAX_VIEWPORT_DIMS: {
        auto maxViewportDim = BitwiseCast<int32_t>(limits.maxViewportDim);

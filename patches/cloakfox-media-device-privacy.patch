@@ -1,12 +1,7 @@
 diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 --- a/dom/media/MediaDevices.cpp
 +++ b/dom/media/MediaDevices.cpp
-@@ -24,16 +24,17 @@
- #include "nsContentUtils.h"
- #include "nsGlobalWindowInner.h"
- #include "nsINamed.h"
- #include "nsIScriptGlobalObject.h"
- #include "nsPIDOMWindow.h"
+@@ -29,6 +29,7 @@
  #include "nsPIDOMWindowInlines.h"
  #include "nsQueryObject.h"
  #include "MaskConfig.hpp"
@@ -14,23 +9,14 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
  
  namespace mozilla::dom {
  
- using ConstDeviceSetPromise = MediaManager::ConstDeviceSetPromise;
- using LocalDeviceSetPromise = MediaManager::LocalDeviceSetPromise;
- using LocalMediaDeviceSetRefCnt = MediaManager::LocalMediaDeviceSetRefCnt;
- using MediaDeviceSetRefCnt = MediaManager::MediaDeviceSetRefCnt;
- using mozilla::intl::Localization;
-@@ -340,64 +341,40 @@
-         haveDefaultOutput = true;
-         break;
-         // Avoid `default:` so that `-Wswitch` catches missing
-         // enumerators at compile time.
+@@ -344,54 +345,31 @@
      }
      exposed->AppendElement(device);
    }
- 
+-
 -  // Replaces the RFP-based device count spoofing with one that controls the
 -  // number of devices exposed.
--
+ 
 -  if (!MaskConfig::GetBool("mediaDevices:enabled")) {
 +  // Retain Firefox's permission filtering and physical device backing.
 +  // A configured count is an exposure cap, never a fabricated device inventory.
@@ -63,13 +49,12 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
 -  // Insert fake microphones
 -  for (uint32_t i = 0; i < numMics; ++i) {
 -    fakeEngine->EnumerateDevices(MediaSourceEnum::Microphone,
--                                 MediaSinkEnum::Other, fakeDevices);
+-                                 MediaSinkEnum::Other, /* aChromeCaller = */ false, fakeDevices);
 -    exposed->InsertElementAt(0, fakeDevices->LastElement());
 -  }
 -  // Insert fake cameras
 -  for (uint32_t i = 0; i < numWebcams; ++i) {
--    fakeEngine->EnumerateDevices(MediaSourceEnum::Camera, MediaSinkEnum::Other,
--                                 fakeDevices);
+-    fakeEngine->EnumerateDevices(MediaSourceEnum::Camera, MediaSinkEnum::Other, /* aChromeCaller = */ false, fakeDevices);
 -    exposed->InsertElementAt(1, fakeDevices->LastElement());
 -  }
 -  // Insert fake speakers (this is only accessed if the site has permission)
@@ -101,11 +86,6 @@ diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
  
    return exposed;
  }
- 
- bool MediaDevices::CanExposeInfo(MediaDeviceKind aKind) const {
-   switch (aKind) {
-     case MediaDeviceKind::Audioinput:
-       return mCanExposeMicrophoneInfo;
 diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
 --- a/dom/media/MediaManager.cpp
 +++ b/dom/media/MediaManager.cpp
@@ -124,7 +104,7 @@ diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
  #include "CubebInputStream.h"
  #include "MediaTimer.h"
  #include "MediaTrackConstraints.h"
-@@ -3439,31 +3440,38 @@
+@@ -3447,31 +3448,38 @@
    nsresult rv = PrincipalToPrincipalInfo(principal, &principalInfo);
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return LocalDeviceSetPromise::CreateAndReject(

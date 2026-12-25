@@ -42,7 +42,7 @@ diff --git a/dom/base/AbstractRange.cpp b/dom/base/AbstractRange.cpp
 diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
 --- a/dom/base/Element.cpp
 +++ b/dom/base/Element.cpp
-@@ -1218,17 +1218,17 @@
+@@ -1219,17 +1219,17 @@
    }
  
    rect->SetLayoutRect(frame->GetBoundingClientRect());
@@ -61,7 +61,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
      rect->SetRect(static_cast<float>(rect->X()) + n(),
                    static_cast<float>(rect->Y()) + n(),
                    static_cast<float>(rect->Width()) + n(),
-@@ -1248,17 +1248,17 @@
+@@ -1249,17 +1249,17 @@
  
    nsLayoutUtils::RectListBuilder builder(rectList);
    nsLayoutUtils::GetAllInFlowRects(
@@ -80,7 +80,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
      for (uint32_t i = 0; i < rectList->Length(); ++i) {
        DOMRect* r = rectList->Item(i);
        if (r) {
-@@ -7008,17 +7008,17 @@
+@@ -7052,17 +7052,17 @@
      parent = result.mParent;
    }
  
@@ -102,7 +102,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
 diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
 --- a/dom/base/Navigator.cpp
 +++ b/dom/base/Navigator.cpp
-@@ -471,16 +471,26 @@
+@@ -473,16 +473,26 @@
    GetLanguages(languages);
    MOZ_ASSERT(languages.Length() >= 1);
    aLanguage.Assign(languages[0]);
@@ -199,7 +199,7 @@ diff --git a/dom/base/TimezoneManager.h b/dom/base/TimezoneManager.h
 diff --git a/dom/base/nsGlobalWindowOuter.cpp b/dom/base/nsGlobalWindowOuter.cpp
 --- a/dom/base/nsGlobalWindowOuter.cpp
 +++ b/dom/base/nsGlobalWindowOuter.cpp
-@@ -2076,16 +2076,34 @@
+@@ -2094,16 +2094,34 @@
        aDocument->ShouldResistFingerprinting(RFPTarget::JSLocale),
        aDocument->GetBrowsingContext()->Top()->GetLanguageOverride(),
        aDocument->GetBrowsingContext()->Top()->GetTimezoneOverride());
@@ -237,7 +237,7 @@ diff --git a/dom/base/nsGlobalWindowOuter.cpp b/dom/base/nsGlobalWindowOuter.cpp
 diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
 --- a/dom/canvas/CanvasRenderingContext2D.cpp
 +++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -5443,17 +5443,17 @@
+@@ -5509,17 +5509,17 @@
      double actualBoundingBoxLeft = offsetX - processor.mBoundingBox.X();
      double actualBoundingBoxRight = processor.mBoundingBox.XMost() - offsetX;
      double actualBoundingBoxAscent =
@@ -259,12 +259,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
 --- a/dom/geolocation/Geolocation.cpp
 +++ b/dom/geolocation/Geolocation.cpp
-@@ -33,16 +33,18 @@
- #include "nsIPromptService.h"
- #include "nsIScriptError.h"
- #include "nsPIDOMWindow.h"
- #include "nsPIDOMWindowInlines.h"
- #include "nsServiceManagerUtils.h"
+@@ -38,6 +38,8 @@
  #include "nsThreadUtils.h"
  #include "nsXULAppAPI.h"
  #include "MaskConfig.hpp"
@@ -273,17 +268,7 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
  
  class nsIPrincipal;
  
- // Some limit to the number of get or watch geolocation requests
- // that a window can make.
- #define MAX_GEO_REQUESTS_PER_WINDOW 1500
- 
- // This preference allows to override the "secure context" by
-@@ -82,16 +84,17 @@
-   // MOZ_CAN_RUN_SCRIPT_BOUNDARY is OK here because we're always called from a
-   // runnable.  Ideally nsIRunnable::Run and its overloads would just be
-   // MOZ_CAN_RUN_SCRIPT and then we could be too...
-   MOZ_CAN_RUN_SCRIPT_BOUNDARY
-   void SendLocation(nsIDOMGeoPosition* aLocation);
+@@ -87,6 +89,7 @@
    bool WantsHighAccuracy() {
      return !mShutdown && mOptions && mOptions->mEnableHighAccuracy;
    }
@@ -291,17 +276,7 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
    void SetTimeoutTimer();
    void StopTimeoutTimer();
    MOZ_CAN_RUN_SCRIPT
-   void NotifyErrorAndShutdown(uint16_t);
-   using ContentPermissionRequestBase::GetPrincipal;
-   nsIPrincipal* GetPrincipal();
- 
-   bool IsWatch() { return mIsWatchPositionRequest; }
-@@ -136,16 +139,17 @@
-   bool mIsWatchPositionRequest;
- 
-   nsCOMPtr<nsITimer> mTimeoutTimer;
-   GeoPositionCallback mCallback;
-   GeoPositionErrorCallback mErrorCallback;
+@@ -139,6 +142,7 @@
    UniquePtr<PositionOptions> mOptions;
  
    RefPtr<Geolocation> mLocator;
@@ -309,17 +284,7 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
  
    int32_t mWatchId;
    bool mShutdown;
-   bool mSeenAnySignal = false;
-   nsCOMPtr<nsIEventTarget> mMainThreadSerialEventTarget;
- 
-   SystemGeolocationPermissionBehavior mBehavior;
- };
-@@ -370,21 +374,64 @@
-   // is no longer visible so we should stop waiting for permission, whether it
-   // was granted or not.
-   tabBlockingDialogPromise->AppendNativeHandler(
-       new CancelSystemGeolocationPermissionRequest(permissionRequest));
- 
+@@ -405,6 +409,41 @@
    cancelRequestOnError.release();
  }
  
@@ -327,7 +292,7 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
 +// not touch a device/provider. Callers must still use the normal site prompt.
 +bool nsGeolocationRequest::PrepareSyntheticPosition() {
 +  if (mSyntheticPosition) return true;
-+  if (nsIPrincipal* principal = GetPrincipal()) {
++  if (nsIPrincipal* principal = mLocator->GetPrincipal()) {
 +    const auto raw = CloakConfigOverlay_Get(
 +        principal->OriginAttributesRef().mUserContextId);
 +    if (!raw.empty() && nlohmann::json::accept(raw)) {
@@ -361,30 +326,22 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
  NS_IMETHODIMP
  nsGeolocationRequest::Allow(JS::Handle<JS::Value> aChoices) {
    MOZ_ASSERT(aChoices.isUndefined());
+@@ -413,6 +452,14 @@
+     return NS_OK;
+   }
  
-   if (mLocator->ClearPendingRequest(this)) {
-+    return NS_OK;
-+  }
-+
 +  // Site permission has been granted before Allow is entered. Synthetic
 +  // positions need no OS device or network provider.
 +  if (PrepareSyntheticPosition()) {
 +    if (mIsWatchPositionRequest) mLocator->NotifyAllowedRequest(this);
 +    Update(mSyntheticPosition);
-     return NS_OK;
-   }
- 
++    return NS_OK;
++  }
++
    auto onSystemPermissionResult =
        [self = RefPtr{this}](GeolocationPermissionStatus
                                  aResult) MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA {
-         if (aResult == GeolocationPermissionStatus::Granted ||
-             !StaticPrefs::dom_geolocation_require_system_permission_enabled()) {
-@@ -515,16 +562,19 @@
- void nsGeolocationRequest::StopTimeoutTimer() {
-   if (mTimeoutTimer) {
-     mTimeoutTimer->Cancel();
-     mTimeoutTimer = nullptr;
-   }
+@@ -549,6 +596,9 @@
  }
  
  void nsGeolocationRequest::SendLocation(nsIDOMGeoPosition* aPosition) {
@@ -394,17 +351,7 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
    if (mShutdown) {
      // Ignore SendLocationEvents issued before we were cleared.
      return;
-   }
- 
-   if (mOptions && mOptions->mMaximumAge > 0) {
-     EpochTimeStamp positionTime_ms;
-     aPosition->GetTimestamp(&positionTime_ms);
-@@ -1142,22 +1192,16 @@
-   } else {
-     mPendingCallbacks.AppendElement(aRequest);
-   }
- }
- 
+@@ -1165,12 +1215,6 @@
  /* static */ bool Geolocation::RegisterRequestWithPrompt(
      nsGeolocationRequest* request) {
    nsIEventTarget* target = GetMainThreadSerialEventTarget();
@@ -417,20 +364,10 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
    ContentPermissionRequestBase::PromptResult pr = request->CheckPromptPrefs();
    if (pr == ContentPermissionRequestBase::PromptResult::Granted) {
      request->RequestDelayedTask(target,
-                                 nsGeolocationRequest::DelayedTaskType::Allow);
-     return true;
+@@ -1210,6 +1254,15 @@
+     return;
    }
-   if (pr == ContentPermissionRequestBase::PromptResult::Denied) {
-     request->RequestDelayedTask(target,
-@@ -1178,16 +1222,25 @@
-       permission == geolocation::SystemGeolocationPermissionBehavior::
-                         GeckoWillPromptUser) {
-     return geolocation::SystemGeolocationPermissionBehavior::NoPrompt;
-   }
-   return permission;
- }
  
- void Geolocation::RequestIfPermitted(nsGeolocationRequest* request) {
 +  // A manual synthetic position needs site permission, not OS device
 +  // permission. Otherwise GetIgnoreAllowSitePermission would force an extra
 +  // OS-warning prompt even when the site already has permission. Unknown and
@@ -443,11 +380,6 @@ diff --git a/dom/geolocation/Geolocation.cpp b/dom/geolocation/Geolocation.cpp
    auto getPermission = [request = RefPtr{request}](auto aPermission) {
      switch (aPermission) {
        case geolocation::SystemGeolocationPermissionBehavior::
-           SystemWillPromptUser:
-       case geolocation::SystemGeolocationPermissionBehavior::
-           GeckoWillPromptUser:
-         request->SetPromptBehavior(aPermission);
-         break;
 diff --git a/dom/geolocation/GeolocationPosition.cpp b/dom/geolocation/GeolocationPosition.cpp
 --- a/dom/geolocation/GeolocationPosition.cpp
 +++ b/dom/geolocation/GeolocationPosition.cpp
@@ -583,15 +515,11 @@ diff --git a/dom/svg/SVGTextContentElement.cpp b/dom/svg/SVGTextContentElement.c
 diff --git a/dom/system/NetworkGeolocationProvider.sys.mjs b/dom/system/NetworkGeolocationProvider.sys.mjs
 --- a/dom/system/NetworkGeolocationProvider.sys.mjs
 +++ b/dom/system/NetworkGeolocationProvider.sys.mjs
-@@ -478,73 +478,37 @@
-         this.listener.update(cachedLocation);
-       }
-       return;
-     }
+@@ -321,65 +321,29 @@
  
      // From here on, do a network geolocation request //
      let url = Services.urlFormatter.formatURLPref("geo.provider.network.url");
- 
+-
 -    // Use CLOAK_CONFIG geolocation if configured
 -    let DEFAULT_DEG = -180;
 -
@@ -603,7 +531,7 @@ diff --git a/dom/system/NetworkGeolocationProvider.sys.mjs b/dom/system/NetworkG
 -      if (Math.floor(num) === num) return 0;
 -      return num.toString().split(".")[1].length || 0;
 -    }
--
+ 
      let result;
      try {
 -      let newLocation;
@@ -617,7 +545,11 @@ diff --git a/dom/system/NetworkGeolocationProvider.sys.mjs b/dom/system/NetworkG
 -          let latPrecision = countDecimalPlaces(latitude);
 -          let lonPrecision = countDecimalPlaces(longitude);
 -          let precision = Math.min(latPrecision, lonPrecision);
--
++      // formatURLPref() returns about:blank for a pref without a value.
++      if (!url || url == "about:blank") {
++        throw new Error("No network geolocation service URL is configured");
++      }
+ 
 -          // Estimate accuracy in meters
 -          accuracy = (111320 * Math.cos(latitude * Math.PI / 180)) / Math.pow(10, precision);
 -        }
@@ -632,32 +564,15 @@ diff --git a/dom/system/NetworkGeolocationProvider.sys.mjs b/dom/system/NetworkG
 -        if (!url || url == "about:blank") {
 -          throw new Error("No network geolocation service URL is configured");
 -        }
--
--        let logStr = data.wifiAccessPoints ? " with wifi APs" : "";
--        lazy.log.info(
--          `Sending IP-address-based geolocation request${logStr} to network service: ${url}`
--        );
--
--        result = await this.fetchLocation(url, wifiData);
--
--        lazy.log.info(
--          `geo provider reported: ${result.location.lng}:${result.location.lat}`
--        );
--        newLocation = new NetworkGeoPositionObject(
--          result.location.lat,
--          result.location.lng,
--          accuracy || result.accuracy
--        );
-+      // formatURLPref() returns about:blank for a pref without a value.
-+      if (!url || url == "about:blank") {
-+        throw new Error("No network geolocation service URL is configured");
-       }
-+
 +      let logStr = data.wifiAccessPoints ? " with wifi APs" : "";
 +      lazy.log.info(
 +        `Sending IP-address-based geolocation request${logStr} to network service: ${url}`
 +      );
-+
+ 
+-        let logStr = data.wifiAccessPoints ? " with wifi APs" : "";
+-        lazy.log.info(
+-          `Sending IP-address-based geolocation request${logStr} to network service: ${url}`
+-        );
 +      result = await this.fetchLocation(url, wifiData);
 +      lazy.log.info(
 +        `geo provider reported: ${result.location.lng}:${result.location.lat}`
@@ -668,13 +583,21 @@ diff --git a/dom/system/NetworkGeolocationProvider.sys.mjs b/dom/system/NetworkG
 +        result.accuracy
 +      );
  
+-        result = await this.fetchLocation(url, wifiData);
+-
+-        lazy.log.info(
+-          `geo provider reported: ${result.location.lng}:${result.location.lat}`
+-        );
+-        newLocation = new NetworkGeoPositionObject(
+-          result.location.lat,
+-          result.location.lng,
+-          accuracy || result.accuracy
+-        );
+-      }
+-
        if (this.listener) {
          this.listener.update(newLocation);
        }
- 
-       ensureCachedResponse();
-       gCachedResponse.store(newLocation, data.wifiAccessPoints);
- 
 diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 --- a/dom/workers/WorkerNavigator.cpp
 +++ b/dom/workers/WorkerNavigator.cpp
@@ -715,7 +638,7 @@ diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -3004,16 +3004,27 @@
+@@ -2981,16 +2981,27 @@
            ShouldResistFingerprinting(RFPTarget::JSLocale), languageOverride,
            timezoneOverride);
        xpc::InitGlobalObjectOptions(
@@ -921,12 +844,7 @@ diff --git a/netwerk/base/nsProtocolProxyService.cpp b/netwerk/base/nsProtocolPr
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -4,16 +4,17 @@
- 
- // HttpLog.h should generally be included first
- #include "mozilla/net/HttpBaseChannel.h"
- 
- #include <algorithm>
+@@ -10,6 +10,7 @@
  #include <utility>
  
  #include "HttpBaseChannel.h"
@@ -934,17 +852,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  #include "HttpLog.h"
  #include "LoadInfo.h"
  #include "ReferrerInfo.h"
- #include "mozIRemoteLazyInputStream.h"
- #include "mozIThirdPartyUtil.h"
- #include "mozilla/AntiTrackingUtils.h"
- #include "mozilla/BasePrincipal.h"
- #include "mozilla/BinarySearch.h"
-@@ -395,19 +396,33 @@
-   }
- 
-   RefPtr<mozilla::dom::BrowsingContext> browsingContext;
-   mLoadInfo->GetBrowsingContext(getter_AddRefs(browsingContext));
-   if (!browsingContext) {
+@@ -401,9 +402,23 @@
      mLoadInfo->GetAssociatedBrowsingContext(getter_AddRefs(browsingContext));
    }
  
@@ -970,15 +878,10 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  
    rv = gHttpHandler->AddStandardRequestHeaders(
        &mRequestHead, aURI, isHTTPS, contentPolicyType,
-       nsContentUtils::ShouldResistFingerprinting(this,
-                                                  RFPTarget::HttpUserAgent),
-       languageOverride);
-   if (NS_FAILED(rv)) return rv;
- 
 diff --git a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp b/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
 --- a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
 +++ b/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
-@@ -133,16 +133,24 @@
+@@ -132,16 +132,24 @@
    if (proxyInfo) {
      mProxyInfo = do_QueryInterface(proxyInfo);
      if (!mProxyInfo) return NS_ERROR_NO_INTERFACE;
@@ -1003,7 +906,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp b/netwerk/proto
      // otherwise, we could inadvertently expose the user's proxy
      // credentials to an origin server.  We could attempt to proceed as
      // if we had received a 401 from the server, but why risk flirting
-@@ -1583,16 +1591,30 @@
+@@ -1589,16 +1597,30 @@
    // we're authenticating against a proxy
    // or a webserver
    nsISupports** continuationState;
@@ -1037,7 +940,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp b/netwerk/proto
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 --- a/netwerk/protocol/http/nsHttpHandler.cpp
 +++ b/netwerk/protocol/http/nsHttpHandler.cpp
-@@ -2121,20 +2121,16 @@
+@@ -2090,20 +2090,16 @@
          mainThread,
          NS_NewRunnableFunction("nsHttpHandler::SetAcceptLanguages", [&rv]() {
            rv = gHttpHandler->SetAcceptLanguages();

@@ -19,7 +19,7 @@ diff --git a/dom/notification/Notification.cpp b/dom/notification/Notification.c
  #include "mozilla/UseCounter.h"
  #include "mozilla/dom/BindingUtils.h"
  #include "mozilla/dom/Document.h"
-@@ -503,16 +504,32 @@
+@@ -507,16 +508,32 @@
  
  // static
  already_AddRefed<Promise> Notification::RequestPermission(
@@ -52,7 +52,7 @@ diff --git a/dom/notification/Notification.cpp b/dom/notification/Notification.c
    if (!sop || !window) {
      aRv.Throw(NS_ERROR_UNEXPECTED);
      return nullptr;
-@@ -541,16 +558,20 @@
+@@ -545,16 +562,20 @@
    window->AsGlobal()->Dispatch(request.forget());
  
    return promise.forget();

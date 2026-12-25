@@ -1,7 +1,7 @@
 diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
 --- a/dom/base/Navigator.cpp
 +++ b/dom/base/Navigator.cpp
-@@ -113,16 +113,20 @@
+@@ -115,16 +115,20 @@
  
  #include "AutoplayPolicy.h"
  #include "mozilla/DetailedPromise.h"
@@ -22,7 +22,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
  static void EnsureGlobalTimezoneInitialized() {
    static bool sInitialized = false;
    if (sInitialized) return;
-@@ -472,28 +476,78 @@
+@@ -474,28 +478,78 @@
    }
  }
  
@@ -130,7 +130,7 @@ diff --git a/dom/base/Navigator.h b/dom/base/Navigator.h
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -986,16 +986,19 @@
+@@ -987,16 +987,19 @@
      os->AddObserver(mObserver, MEMORY_PRESSURE_OBSERVER_TOPIC, false);
      os->AddObserver(mObserver, PERMISSION_CHANGED_TOPIC, false);
      os->AddObserver(mObserver, "browser-perm-changed", false);
@@ -150,7 +150,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
    }
  
    if (XRE_IsContentProcess()) {
-@@ -1317,16 +1320,19 @@
+@@ -1322,16 +1325,19 @@
      }
  
      RefPtr<StorageNotifierService> sns = StorageNotifierService::GetOrCreate();
@@ -170,7 +170,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  
    mMenubar = nullptr;
    mToolbar = nullptr;
-@@ -5732,17 +5738,37 @@
+@@ -5720,17 +5726,37 @@
          nsCOMPtr<nsPIDOMWindowOuter> outer = GetOuterWindow();
          outer->DispatchCustomEvent(u"orientationchange"_ns);
        }
@@ -212,7 +212,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
-@@ -1130,18 +1130,50 @@
+@@ -1131,18 +1131,50 @@
    NS_INLINE_DECL_REFCOUNTING_INHERITED(WorkerThreadPrimaryRunnable, Runnable)
  
   private:
@@ -265,7 +265,7 @@ diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
    if (runtime) {
      runtime->UpdateAllWorkerLanguages(languages);
    }
-@@ -1593,16 +1625,21 @@
+@@ -1594,16 +1626,21 @@
            LoadJSGCMemoryOptions,
            PREF_JS_OPTIONS_PREFIX PREF_MEM_OPTIONS_PREFIX)) ||
  #ifdef JS_GC_ZEAL
@@ -287,7 +287,7 @@ diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
    }
  
  #undef WORKER_PREF
-@@ -1849,16 +1886,21 @@
+@@ -1850,16 +1887,21 @@
  
  #define WORKER_PREF(name, callback) \
    NS_FAILED(Preferences::UnregisterCallback(callback, name))
@@ -309,7 +309,7 @@ diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
              PREF_JS_OPTIONS_PREFIX PREF_GCZEAL_OPTIONS_PREFIX)) ||
  #endif
          NS_FAILED(Preferences::UnregisterPrefixCallback(
-@@ -2043,25 +2085,29 @@
+@@ -2044,25 +2086,29 @@
  
  void RuntimeService::UpdatePlatformOverridePreference(const nsAString& aValue) {
    AssertIsOnMainThread();

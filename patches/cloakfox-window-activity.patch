@@ -1,15 +1,13 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
-@@ -3268,16 +3268,30 @@
-     if (nsCOMPtr<nsIObserverService> observerService =
-             mozilla::services::GetObserverService()) {
+@@ -3349,6 +3349,20 @@
        observerService->NotifyObservers(
            ToSupports(this), "browsing-context-active-change", nullptr);
      }
-   }
- }
- 
++  }
++}
++
 +void BrowsingContext::DidSet(FieldIndex<IDX_CloakfoxLogicalFocusedContextId>) {
 +  // SyncedContext delivers this in each process in parent-resolved order.
 +  // Only update logical CSS state; native focus, IME and stored elements stay
@@ -21,21 +19,13 @@ diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.c
 +        fm->RefreshCloakfoxFocusState(*doc);
 +      }
 +    });
-+  }
-+}
-+
- void BrowsingContext::DidSet(FieldIndex<IDX_SessionStoreEpoch>,
-                              uint32_t aOldValue) {
-   if (!mCurrentWindowContext) {
-     return;
    }
-   SessionStoreChild* sessionStoreChild =
-       SessionStoreChild::From(mCurrentWindowContext->GetWindowGlobalChild());
-   if (!sessionStoreChild) {
+ }
+ 
 diff --git a/docshell/base/BrowsingContext.h b/docshell/base/BrowsingContext.h
 --- a/docshell/base/BrowsingContext.h
 +++ b/docshell/base/BrowsingContext.h
-@@ -130,6 +130,9 @@
+@@ -132,6 +132,9 @@
     * top BrowsingContext. */                                                   \
    FIELD(IsActiveBrowserWindowInternal, bool,                                   \
          {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
@@ -45,7 +35,7 @@ diff --git a/docshell/base/BrowsingContext.h b/docshell/base/BrowsingContext.h
    FIELD(OpenerPolicy, nsILoadInfo::CrossOriginOpenerPolicy,                    \
          {.mCanSet = CanSet::Custom})                                           \
    /* Current opener for the BrowsingContext. Weak reference */                 \
-@@ -1349,6 +1352,26 @@
+@@ -1367,6 +1370,26 @@
    // Update dependents if the activeness of this BC was explicitly changed.
    void ActivenessChanged(bool aIsActive);
  
@@ -83,10 +73,10 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
  #include "MaskConfig.hpp"
  
  #include <inttypes.h>
-@@ -1656,6 +1657,10 @@
- 
-   mPreloadReferrerInfo = new dom::ReferrerInfo(nullptr);
-   mReferrerInfo = new dom::ReferrerInfo(nullptr);
+@@ -1691,6 +1692,10 @@
+   // Bug 2072122: Trusted Types readiness experiment only, to be removed.
+   mRecordTrustedTypesReadiness =
+       StaticPrefs::dom_security_trusted_types_readiness_telemetry_enabled();
 +  Preferences::RegisterCallback(CloakfoxActivityPrefChanged,
 +                                "cloakfox.opt.focus_masking", this);
 +  Preferences::RegisterCallback(CloakfoxActivityPrefChanged,
@@ -94,7 +84,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
  }
  
  #ifndef ANDROID
-@@ -2527,6 +2532,10 @@
+@@ -2591,6 +2596,10 @@
  }
  
  Document::~Document() {
@@ -105,7 +95,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    MOZ_LOG(gDocumentLeakPRLog, LogLevel::Debug, ("DOCUMENT %p destroyed", this));
    MOZ_ASSERT(!IsTopLevelContentDocument() || !IsResourceDoc(),
               "Can't be top-level and a resource doc at the same time");
-@@ -5058,6 +5067,79 @@
+@@ -5122,8 +5131,81 @@
    }
  
    return fm->IsSameOrAncestor(bc, fm->GetFocusedBrowsingContext());
@@ -117,8 +107,8 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 +  // checks attachment/BFCache membership, independently of tab visibility.
 +  return ShouldMaskWindowActivityForStyle() && IsCurrentActiveDocument() &&
 +         IsActive();
-+}
-+
+ }
+ 
 +bool Document::ShouldMaskWindowActivityForStyle() const {
 +  return StaticPrefs::cloakfox_enabled() &&
 +         StaticPrefs::cloakfox_opt_focus_masking() && IsContentDocument() &&
@@ -182,10 +172,12 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 +    mPresShell->GetPresContext()->RefreshDriver()->RefreshCloakfoxActivityMask();
 +    MaybeScheduleFrameRequestCallbacks();
 +  }
- }
- 
++}
++
  bool Document::ThisDocumentHasFocus() const {
-@@ -7919,6 +8001,9 @@
+   nsFocusManager* fm = nsFocusManager::GetFocusManager();
+   return fm && fm->GetFocusedWindow() &&
+@@ -7985,6 +8067,9 @@
  }
  
  bool Document::ShouldThrottleFrameRequests() const {
@@ -195,7 +187,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    if (mStaticCloneCount > 0) {
      // Even if we're not visible, a static clone may be, so run at full speed.
      return false;
-@@ -13012,6 +13097,10 @@
+@@ -13163,6 +13248,10 @@
      mVisible = true;
  
      UpdateVisibilityState();
@@ -206,7 +198,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    }
  
    NotifyActivityChanged();
-@@ -13728,7 +13817,8 @@
+@@ -13924,7 +14013,8 @@
  
    if (aMaybeChangedStates.HasState(DocumentState::WINDOW_INACTIVE)) {
      BrowsingContext* bc = GetBrowsingContext();
@@ -216,7 +208,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
        mState |= DocumentState::WINDOW_INACTIVE;
      } else {
        mState &= ~DocumentState::WINDOW_INACTIVE;
-@@ -17706,8 +17796,11 @@
+@@ -17931,8 +18021,11 @@
    if (aDispatchEvent == DispatchVisibilityChange::Yes) {
      // 3. Fire an event named visibilitychange at document, with its bubbles
      // attribute initialized to true.
@@ -233,7 +225,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 diff --git a/dom/base/Document.h b/dom/base/Document.h
 --- a/dom/base/Document.h
 +++ b/dom/base/Document.h
-@@ -3680,16 +3680,25 @@
+@@ -3783,16 +3783,25 @@
    // they could want the IncludeChromeOnly::Yes version.
    nsIContent* GetUnretargetedFocusedContent(
        IncludeChromeOnly = IncludeChromeOnly::No) const;
@@ -259,7 +251,7 @@ diff --git a/dom/base/Document.h b/dom/base/Document.h
    void GetDesignMode(nsAString& aDesignMode);
    void SetDesignMode(const nsAString& aDesignMode,
                       nsIPrincipal& aSubjectPrincipal, mozilla::ErrorResult& rv);
-@@ -4668,16 +4677,19 @@
+@@ -4813,16 +4822,19 @@
     */
    Element* GetTitleElement();
  
@@ -353,12 +345,7 @@ diff --git a/dom/base/DocumentOrShadowRoot.h b/dom/base/DocumentOrShadowRoot.h
 diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
 --- a/dom/base/nsFocusManager.cpp
 +++ b/dom/base/nsFocusManager.cpp
-@@ -105,34 +105,38 @@
- 
- #define LOGCONTENT(format, content) LOGTAG(gFocusLog, format, content)
- #define LOGCONTENTNAVIGATION(format, content) \
-   LOGTAG(gFocusNavigationLog, format, content)
- 
+@@ -111,24 +111,28 @@
  struct nsDelayedBlurOrFocusEvent {
    nsDelayedBlurOrFocusEvent(EventMessage aEventMessage, PresShell* aPresShell,
                              Document* aDocument, EventTarget* aTarget,
@@ -390,17 +377,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  };
  
  inline void ImplCycleCollectionUnlink(nsDelayedBlurOrFocusEvent& aField) {
-   aField.mPresShell = nullptr;
-   aField.mDocument = nullptr;
-   aField.mTarget = nullptr;
-   aField.mRelatedTarget = nullptr;
- }
-@@ -605,17 +609,39 @@
-         // Blur() will clear the focus of the ancestors of focusedBC, and
-         // this Focus() call might need to update the focus of those ancestors,
-         // so it needs to have a newer actionId to make that happen.
-         Focus(window, nullptr, 0, true, false, false, true,
-               GenerateFocusActionId());
+@@ -618,7 +622,29 @@
        }
      }
    } else {
@@ -430,17 +407,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
    }
  
    LOGFOCUS(("<<ClearFocus end>>"));
- 
-   return NS_OK;
- }
- 
- NS_IMETHODIMP
-@@ -1442,20 +1468,22 @@
-         mDelayedBlurFocusEvents.RemoveElementAt(i);
-         --i;
-       } else if (!aDocument->EventHandlingSuppressed()) {
-         EventMessage message = mDelayedBlurFocusEvents[i].mEventMessage;
-         nsCOMPtr<EventTarget> target = mDelayedBlurFocusEvents[i].mTarget;
+@@ -1455,10 +1481,12 @@
          RefPtr<PresShell> presShell = mDelayedBlurFocusEvents[i].mPresShell;
          nsCOMPtr<EventTarget> relatedTarget =
              mDelayedBlurFocusEvents[i].mRelatedTarget;
@@ -454,17 +421,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
          --i;
        }
      }
-   }
- }
- 
- void nsFocusManager::WasNuked(nsPIDOMWindowOuter* aWindow) {
-   MOZ_ASSERT(aWindow, "Expected non-null window.");
-@@ -2012,22 +2040,73 @@
-     // otherwise, for inactive windows and when the caller cannot steal the
-     // focus, update the node in the window, and  raise the window if desired.
-     if (allowFrameSwitch) {
-       AdjustWindowFocus(newBrowsingContext, true, IsWindowVisible(newWindow),
-                         actionId, false /* aShouldClearAncestorFocus */,
+@@ -2025,12 +2053,63 @@
                          nullptr /* aAncestorBrowsingContextToFocus */);
      }
  
@@ -528,17 +485,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
      if (aFocusChanged) {
        if (nsCOMPtr<nsIDocShell> docShell = newWindow->GetDocShell()) {
          RefPtr<PresShell> presShell = docShell->GetPresShell();
-         if (presShell && presShell->DidInitialize()) {
-           ScrollIntoView(presShell, elementToFocus, aFlags);
-         }
-       }
-     }
-@@ -2242,22 +2321,62 @@
- 
-     if (aShouldClearAncestorFocus) {
-       // This is the BrowsingContext that receives the focus, no need to clear
-       // its focused element and the rest of the ancestors.
-       if (window->GetBrowsingContext() == aAncestorBrowsingContextToFocus) {
+@@ -2255,12 +2334,52 @@
          break;
        }
  
@@ -591,17 +538,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  
        RefPtr<nsFrameLoaderOwner> loaderOwner = do_QueryObject(frameElement);
        MOZ_ASSERT(loaderOwner);
-       RefPtr<nsFrameLoader> loader = loaderOwner->GetFrameLoader();
-       if (loader && loader->IsRemoteFrame() &&
-           GetFocusedBrowsingContext() == bc) {
-         Blur(nullptr, nullptr, true, true, false, aActionId);
-       }
-@@ -2539,24 +2658,28 @@
-     }
-   }
- 
-   LOGCONTENT("Element %s has been blurred", element.get());
- 
+@@ -2552,6 +2671,10 @@
    // Don't fire blur event on the root content which isn't editable.
    bool sendBlurEvent =
        element && element->IsInComposedDoc() && !IsNonFocusableRoot(element);
@@ -612,7 +549,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
    if (element) {
      if (!aIsLeavingDocument) {
        // Ensure that focus navigation still continues from element.
-       // If we're leaving the document, we will refocus the element
+@@ -2559,7 +2682,7 @@
        // when the document is refocused, so we don't need to do this.
        element->OwnerDoc()->SetPreviouslyFocusedContent(element);
      }
@@ -621,17 +558,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
        NotifyFocusStateChange(element, aElementToFocus, 0, false, false);
      }
  
-     if (!aRemainActive) {
-       bool windowBeingLowered = !aBrowsingContextToClear &&
-                                 !aAncestorBrowsingContextToFocus &&
-                                 aIsLeavingDocument && aAdjustWidget;
-       // If the object being blurred is a remote browser, deactivate remote
-@@ -2827,16 +2950,19 @@
-   }
- 
-   // indicate that the window has taken focus.
-   if (aWindow->TakeFocus(true, focusMethod)) {
-     aIsNewDocument = true;
+@@ -2840,6 +2963,9 @@
    }
  
    SetFocusedWindowInternal(aWindow, aActionId);
@@ -641,17 +568,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  
    if (aAdjustWidget && !sTestMode) {
      if (nsCOMPtr<nsIWidget> widget = presShell->GetRootWidget()) {
-       widget->SetFocus(nsIWidget::Raise::No, aFlags & FLAG_NONSYSTEMCALLER
-                                                  ? CallerType::NonSystem
-                                                  : CallerType::System);
-     }
-   }
-@@ -3026,190 +3152,233 @@
-                 focusedElement);
-   }
- }
- 
- class FocusBlurEvent : public Runnable {
+@@ -3039,23 +3165,37 @@
   public:
    FocusBlurEvent(EventTarget* aTarget, EventMessage aEventMessage,
                   nsPresContext* aContext, bool aWindowRaised, bool aIsRefocus,
@@ -691,9 +608,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
      return EventDispatcher::Dispatch(mTarget, mContext, &event);
    }
  
-   const nsCOMPtr<EventTarget> mTarget;
-   const RefPtr<nsPresContext> mContext;
-   EventMessage mEventMessage;
+@@ -3065,6 +3205,7 @@
    bool mWindowRaised;
    bool mIsRefocus;
    nsCOMPtr<EventTarget> mRelatedTarget;
@@ -701,8 +616,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  };
  
  class FocusInOutEvent : public Runnable {
-  public:
-   FocusInOutEvent(EventTarget* aTarget, EventMessage aEventMessage,
+@@ -3073,14 +3214,15 @@
                    nsPresContext* aContext,
                    nsPIDOMWindowOuter* aOriginalFocusedWindow,
                    nsIContent* aOriginalFocusedContent,
@@ -720,14 +634,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  
    // TODO: Convert this to MOZ_CAN_RUN_SCRIPT (bug 1415230, bug 1535398)
    MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHOD Run() override {
-     nsCOMPtr<nsIContent> originalWindowFocus =
-         mOriginalFocusedWindow ? mOriginalFocusedWindow->GetFocusedElement()
-                                : nullptr;
-     // Blink does not check that focus is the same after blur, but WebKit does.
-     // Opt to follow Blink's behavior (see bug 687787).
-     if (mEventMessage == eFocusOut ||
-         originalWindowFocus == mOriginalFocusedContent) {
-       InternalFocusEvent event(true, mEventMessage);
+@@ -3095,6 +3237,9 @@
        event.mFlags.mBubbles = true;
        event.mFlags.mCancelable = false;
        event.mRelatedTarget = mRelatedTarget;
@@ -737,11 +644,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
        return EventDispatcher::Dispatch(mTarget, mContext, &event);
      }
      return NS_OK;
-   }
- 
-   const nsCOMPtr<EventTarget> mTarget;
-   const RefPtr<nsPresContext> mContext;
-   EventMessage mEventMessage;
+@@ -3106,6 +3251,7 @@
    nsCOMPtr<nsPIDOMWindowOuter> mOriginalFocusedWindow;
    nsCOMPtr<nsIContent> mOriginalFocusedContent;
    nsCOMPtr<EventTarget> mRelatedTarget;
@@ -749,16 +652,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  };
  
  static Document* GetDocumentHelper(EventTarget* aTarget) {
-   if (!aTarget) {
-     return nullptr;
-   }
-   if (const nsINode* node = nsINode::FromEventTarget(aTarget)) {
-     return node->OwnerDoc();
-   }
-   nsPIDOMWindowInner* win = nsPIDOMWindowInner::FromEventTarget(aTarget);
-   return win ? win->GetExtantDoc() : nullptr;
- }
- 
+@@ -3122,13 +3268,15 @@
  void nsFocusManager::FireFocusInOrOutEvent(
      EventMessage aEventMessage, PresShell* aPresShell, EventTarget* aTarget,
      nsPIDOMWindowOuter* aCurrentFocusedWindow,
@@ -776,7 +670,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  }
  
  void nsFocusManager::SendFocusOrBlurEvent(EventMessage aEventMessage,
-                                           PresShell* aPresShell,
+@@ -3136,12 +3284,17 @@
                                            Document* aDocument,
                                            EventTarget* aTarget,
                                            bool aWindowRaised, bool aIsRefocus,
@@ -795,15 +689,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  
    // set aRelatedTarget to null if it's not in the same document as aTarget
    if (eventTargetDoc != relatedTargetDoc) {
-     aRelatedTarget = nullptr;
-   }
- 
-   if (aDocument && aDocument->EventHandlingSuppressed()) {
-     // if this event was already queued, remove it and append it to the end
-     mDelayedBlurFocusEvents.RemoveElementsBy([&](const auto& event) {
-       return event.mEventMessage == aEventMessage &&
-              event.mPresShell == aPresShell && event.mDocument == aDocument &&
-              event.mTarget == aTarget && event.mRelatedTarget == aRelatedTarget;
+@@ -3157,7 +3310,8 @@
      });
  
      mDelayedBlurFocusEvents.EmplaceBack(aEventMessage, aPresShell, aDocument,
@@ -813,11 +699,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
      return;
    }
  
-   // If mDelayedBlurFocusEvents queue is not empty, check if there are events
-   // that belongs to this doc, if yes, fire them first.
-   if (aDocument && !aDocument->EventHandlingSuppressed() &&
-       mDelayedBlurFocusEvents.Length()) {
-     FireDelayedEvents(aDocument);
+@@ -3169,23 +3323,37 @@
    }
  
    FireFocusOrBlurEvent(aEventMessage, aPresShell, aTarget, aWindowRaised,
@@ -858,13 +740,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
      if (aEventMessage == eFocus) {
        accService->NotifyOfDOMFocus(aTarget);
      } else {
-       accService->NotifyOfDOMBlur(aTarget);
-     }
-   }
- #endif
- 
-   aPresShell->ScheduleContentRelevancyUpdate(
-       ContentRelevancyReason::FocusInSubtree);
+@@ -3199,7 +3367,7 @@
  
    nsContentUtils::AddScriptRunner(MakeAndAddRef<FocusBlurEvent>(
        aTarget, aEventMessage, aPresShell->GetPresContext(), aWindowRaised,
@@ -873,12 +749,7 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
  
    // Check that the target is not a window or document before firing
    // focusin/focusout. Other browsers do not fire focusin/focusout on window,
-   // despite being required in the spec, so follow their behavior.
-   //
-   // As for document, we should not even fire focus/blur, but until then, we
-   // need this check. targetDocument should be removed once bug 1228802 is
-   // resolved.
-   if (!targetWindow && !targetDocument) {
+@@ -3212,7 +3380,8 @@
      EventMessage focusInOrOutMessage =
          aEventMessage == eFocus ? eFocusIn : eFocusOut;
      FireFocusInOrOutEvent(focusInOrOutMessage, aPresShell, aTarget,
@@ -888,20 +759,12 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
    }
  }
  
- void nsFocusManager::ScrollIntoView(PresShell* aPresShell, nsIContent* aContent,
-                                     uint32_t aFlags) {
-   if (aFlags & FLAG_NOSCROLL) {
-     return;
-   }
-@@ -5998,12 +6167,50 @@
-   }
-   // HTML areas do not have their own frame, and the img frame we get from
-   // GetPrimaryFrame() is not relevant as to whether it is focusable or
-   // not, so we have to do all the relevant checks manually for them.
+@@ -6023,6 +6192,44 @@
+   // relevant checks manually for them.
    return frame->IsVisibleConsideringAncestors() &&
           aArea.IsFocusableWithoutStyle();
- }
- 
++}
++
 +void nsFocusManager::RefreshCloakfoxFocusState(Document& aDocument) {
 +  nsPIDOMWindowOuter* window = aDocument.GetWindow();
 +  RefPtr<Element> element = window ? window->GetFocusedElement() : nullptr;
@@ -938,12 +801,9 @@ diff --git a/dom/base/nsFocusManager.cpp b/dom/base/nsFocusManager.cpp
 +          }
 +        }));
 +  }
-+}
-+
- nsresult NS_NewFocusManager(nsIFocusManager** aResult) {
-   NS_IF_ADDREF(*aResult = nsFocusManager::GetFocusManager());
-   return NS_OK;
  }
+ 
+ nsresult NS_NewFocusManager(nsIFocusManager** aResult) {
 diff --git a/dom/base/nsFocusManager.h b/dom/base/nsFocusManager.h
 --- a/dom/base/nsFocusManager.h
 +++ b/dom/base/nsFocusManager.h
@@ -1023,7 +883,7 @@ diff --git a/dom/base/nsFocusManager.h b/dom/base/nsFocusManager.h
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -664,17 +664,17 @@
+@@ -665,17 +665,17 @@
    // executor either.
    if (mDispatched || IsCancelled()) {
      return;
@@ -1042,7 +902,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
    }
  
    TimeStamp now = TimeStamp::Now();
-@@ -875,16 +875,21 @@
+@@ -876,16 +876,21 @@
  
    while (!mIdleRequestCallbacks.isEmpty()) {
      RefPtr<IdleRequest> request = mIdleRequestCallbacks.getFirst();
@@ -1064,7 +924,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
    PromiseDocumentFlushedResolver(Promise* aPromise,
                                   PromiseDocumentFlushedCallback& aCallback)
        : mPromise(aPromise), mCallback(&aCallback) {}
-@@ -4071,16 +4076,20 @@
+@@ -4103,16 +4108,20 @@
  
  bool nsGlobalWindowInner::GetFullScreen(CallerType aCallerType,
                                          ErrorResult& aError) {
@@ -1088,7 +948,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 --- a/dom/base/nsGlobalWindowInner.h
 +++ b/dom/base/nsGlobalWindowInner.h
-@@ -338,16 +338,17 @@
+@@ -339,16 +339,17 @@
    // decision making of timeout-throttling.
    virtual void UpdateActiveIndexedDBDatabaseCount(int32_t aDelta) override;
  
@@ -1135,7 +995,7 @@ diff --git a/dom/events/PendingFullscreenEvent.h b/dom/events/PendingFullscreenE
 diff --git a/dom/webidl/Document.webidl b/dom/webidl/Document.webidl
 --- a/dom/webidl/Document.webidl
 +++ b/dom/webidl/Document.webidl
-@@ -168,17 +168,17 @@
+@@ -174,17 +174,17 @@
    [CEReactions, Throws, NeedsSubjectPrincipal=NonSystem]
    undefined write((TrustedHTML or DOMString)... text);
    [CEReactions, Throws, NeedsSubjectPrincipal=NonSystem]
@@ -1154,7 +1014,7 @@ diff --git a/dom/webidl/Document.webidl b/dom/webidl/Document.webidl
                        optional (TrustedHTML or DOMString) value = "");
    [Throws, NeedsSubjectPrincipal]
    boolean queryCommandEnabled(DOMString commandId);
-@@ -293,19 +293,19 @@
+@@ -299,19 +299,19 @@
  
    [SameObject] readonly attribute HTMLAllCollection all;
  };
@@ -1176,7 +1036,7 @@ diff --git a/dom/webidl/Document.webidl b/dom/webidl/Document.webidl
  
    [NewObject]
    Promise<undefined> exitFullscreen();
-@@ -348,17 +348,19 @@
+@@ -354,17 +354,19 @@
    FailedCertSecurityInfo getFailedCertSecurityInfo();
  
    [Func="Document::CallerIsTrustedAboutNetError", Throws]
@@ -1224,7 +1084,7 @@ diff --git a/dom/webidl/DocumentOrShadowRoot.webidl b/dom/webidl/DocumentOrShado
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -3068,17 +3068,17 @@
+@@ -3045,17 +3045,17 @@
      }
  
      if (mLoadInfo.mWindow &&
@@ -1246,7 +1106,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 diff --git a/layout/base/nsRefreshDriver.cpp b/layout/base/nsRefreshDriver.cpp
 --- a/layout/base/nsRefreshDriver.cpp
 +++ b/layout/base/nsRefreshDriver.cpp
-@@ -1372,16 +1372,25 @@
+@@ -1380,16 +1380,25 @@
  
  /* static */
  TimeDuration nsRefreshDriver::GetMinRecomputeVisibilityInterval() {
@@ -1272,7 +1132,7 @@ diff --git a/layout/base/nsRefreshDriver.cpp b/layout/base/nsRefreshDriver.cpp
      }
      return sThrottledRateTimer;
    }
-@@ -2919,24 +2928,38 @@
+@@ -2927,24 +2936,38 @@
          return true;
        }
      }
@@ -1315,7 +1175,7 @@ diff --git a/layout/base/nsRefreshDriver.cpp b/layout/base/nsRefreshDriver.cpp
 diff --git a/layout/base/nsRefreshDriver.h b/layout/base/nsRefreshDriver.h
 --- a/layout/base/nsRefreshDriver.h
 +++ b/layout/base/nsRefreshDriver.h
-@@ -193,16 +193,17 @@
+@@ -191,16 +191,17 @@
     */
    void Thaw();
  
@@ -1363,7 +1223,7 @@ diff --git a/layout/style/GeckoBindings.cpp b/layout/style/GeckoBindings.cpp
 diff --git a/layout/style/GeckoBindings.h b/layout/style/GeckoBindings.h
 --- a/layout/style/GeckoBindings.h
 +++ b/layout/style/GeckoBindings.h
-@@ -134,16 +134,17 @@
+@@ -137,16 +137,17 @@
  void Gecko_LoadStyleSheetAsync(
      mozilla::css::SheetLoadDataHolder* parent_data,
      const mozilla::StyleCssUrl* url,
@@ -1384,12 +1244,7 @@ diff --git a/layout/style/GeckoBindings.h b/layout/style/GeckoBindings.h
 diff --git a/layout/style/res/html.css b/layout/style/res/html.css
 --- a/layout/style/res/html.css
 +++ b/layout/style/res/html.css
-@@ -804,17 +804,17 @@
-   display: none;
- }
- 
- area {
-   /* Don't give it frames other than its imageframe */
+@@ -816,7 +816,7 @@
    display: none !important;
  }
  
@@ -1398,15 +1253,10 @@ diff --git a/layout/style/res/html.css b/layout/style/res/html.css
    /* iframes in full-screen mode don't show a border. */
    border: none !important;
    padding: unset !important;
- }
- 
- /* Details and summary
-  * https://html.spec.whatwg.org/#the-details-and-summary-elements
-  *
 diff --git a/layout/style/res/ua.css b/layout/style/res/ua.css
 --- a/layout/style/res/ua.css
 +++ b/layout/style/res/ua.css
-@@ -357,17 +357,17 @@
+@@ -352,17 +352,17 @@
  /* Printing */
  
  @media print {
@@ -1425,7 +1275,7 @@ diff --git a/layout/style/res/ua.css b/layout/style/res/ua.css
    margin: 0 !important;
    min-width: 0 !important;
    max-width: none !important;
-@@ -410,17 +410,17 @@
+@@ -405,17 +405,17 @@
    -moz-top-layer: auto !important;
    display: block;
    position: fixed;
@@ -1447,7 +1297,7 @@ diff --git a/layout/style/res/ua.css b/layout/style/res/ua.css
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2419,16 +2419,22 @@
+@@ -2453,16 +2453,22 @@
    value: false
    mirror: always
  
@@ -1494,7 +1344,7 @@ diff --git a/servo/components/style/gecko/non_ts_pseudo_class_list.rs b/servo/co
 diff --git a/servo/components/style/gecko/wrapper.rs b/servo/components/style/gecko/wrapper.rs
 --- a/servo/components/style/gecko/wrapper.rs
 +++ b/servo/components/style/gecko/wrapper.rs
-@@ -1993,17 +1993,17 @@
+@@ -1903,17 +1903,17 @@
          use selectors::matching::*;
          match *pseudo_class {
              NonTSPseudoClass::Autofill
@@ -1513,7 +1363,7 @@ diff --git a/servo/components/style/gecko/wrapper.rs b/servo/components/style/ge
              | NonTSPseudoClass::Valid
              | NonTSPseudoClass::Invalid
              | NonTSPseudoClass::MozBroken
-@@ -2040,16 +2040,21 @@
+@@ -1950,16 +1950,21 @@
              | NonTSPseudoClass::ActiveViewTransition
              | NonTSPseudoClass::MozValueEmpty
              | NonTSPseudoClass::MozSuppressForPrintSelection

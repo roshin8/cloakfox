@@ -1,7 +1,7 @@
 diff --git a/toolkit/components/remote/nsDBusRemoteClient.cpp b/toolkit/components/remote/nsDBusRemoteClient.cpp
 --- a/toolkit/components/remote/nsDBusRemoteClient.cpp
 +++ b/toolkit/components/remote/nsDBusRemoteClient.cpp
-@@ -68,24 +68,24 @@
+@@ -69,24 +69,24 @@
    // characters so adjust the profile string properly.
    nsAutoCString profileName;
    nsresult rv = mozilla::Base64Encode(nsAutoCString(aProfile), profileName);
@@ -28,7 +28,7 @@ diff --git a/toolkit/components/remote/nsDBusRemoteClient.cpp b/toolkit/componen
    }
  
    return true;
-@@ -105,25 +105,25 @@
+@@ -106,25 +106,25 @@
  
    nsAutoCString destinationName;
    if (!GetRemoteDestinationName(appName.get(), aProfile, destinationName)) {
@@ -89,7 +89,7 @@ diff --git a/toolkit/components/remote/nsDBusRemoteServer.cpp b/toolkit/componen
    }
  
    HandleCommandLine(aParam, gtk_get_current_event_time());
-@@ -123,17 +123,17 @@
+@@ -124,17 +124,17 @@
                "%s:%s setting is not supported", aInterfaceName, aPropertyName);
    return false;
  }
@@ -108,7 +108,7 @@ diff --git a/toolkit/components/remote/nsDBusRemoteServer.cpp b/toolkit/componen
    GUniquePtr<GError> error;
    mIntrospectionData = dont_AddRef(g_dbus_node_info_new_for_xml(
        nsPrintfCString(introspect_template, mAppName.get()).get(),
-@@ -194,25 +194,24 @@
+@@ -177,25 +177,24 @@
    gAppData->GetDBusAppName(mAppName);
  
    nsAutoCString profileName;

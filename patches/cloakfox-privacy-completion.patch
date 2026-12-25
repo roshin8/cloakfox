@@ -310,16 +310,12 @@ diff --git a/dom/base/RoverfoxStorageManager.h b/dom/base/RoverfoxStorageManager
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -3265,52 +3265,53 @@
-   if (runtimeService->IsShuttingDown()) {
-     aRv.Throw(NS_ERROR_UNEXPECTED);
-     return nullptr;
-   }
+@@ -3261,25 +3261,7 @@
  
    AgentClusterIdAndCoop idAndCoop = ComputeAgentClusterIdAndCoop(
        parent, aWorkerKind, aLoadInfo, aIsChromeWorker);
- 
--  RefPtr<WorkerPrivate> worker = new WorkerPrivate(
+-
+-  worker = new WorkerPrivate(
 -      parent, aScriptURL, aIsChromeWorker, aWorkerKind, aRequestCredentials,
 -      aWorkerType, aWorkerName, aServiceWorkerScope, *aLoadInfo, std::move(aId),
 -      idAndCoop.mId, idAndCoop.mCoop, std::move(aCancellationCallback),
@@ -334,20 +330,13 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 -    aRv.Throw(NS_ERROR_UNEXPECTED);
 -    return nullptr;
 -  }
--
+ 
 -  worker->mDefaultLocale = std::move(defaultLocale);
 -
    // Cloakfox: warm this container's cloak_cfg into RoverfoxStorageManager's
    // mutex-protected cache while we are still on the main thread.
    //
-   // The worker's navigator getters resolve their persona with an EXPLICIT
-   // userContextId (they cannot use CloakConfigOverlay_CurrentUserContextId(),
-   // which returns 0 off the main thread). That lookup ultimately reads
-   // Preferences, which is main-thread-only, so off-thread reads are served
-   // from the cache instead — but only if something populated it first.
-   // Without this warm-up the worker silently fell back to container 0 and
-   // reported a DIFFERENT persona than its own window: a self-contradiction,
-   // and cross-container correlation since it exposed ctx 0's identity.
+@@ -3294,11 +3276,30 @@
    if (NS_IsMainThread()) {
      nsAutoString cfgKey;
      cfgKey.AppendPrintf("cloak_cfg_%u",
@@ -356,9 +345,9 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
      nsAutoString ignored;
      (void)RoverfoxStorageManager::GetString(cfgKey, ignored);
    }
+ 
 +
-+
-+  RefPtr<WorkerPrivate> worker = new WorkerPrivate(
++  worker = new WorkerPrivate(
 +      parent, aScriptURL, aIsChromeWorker, aWorkerKind, aRequestCredentials,
 +      aWorkerType, aWorkerName, aServiceWorkerScope, *aLoadInfo, std::move(aId),
 +      idAndCoop.mId, idAndCoop.mCoop, std::move(aCancellationCallback),
@@ -375,18 +364,14 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 +  }
 +
 +  worker->mDefaultLocale = std::move(defaultLocale);
- 
++
    // Create the remote debugger endpoints here so the child endpoint can be
    // bound in WorkerThreadPrimaryRunnable. Self-gates on UseRemoteDebugger().
    worker->CreateRemoteDebuggerEndpoints();
- 
-   if (!runtimeService->RegisterWorker(*worker)) {
-     aRv.Throw(NS_ERROR_UNEXPECTED);
-     return nullptr;
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
-@@ -7357,16 +7357,17 @@
+@@ -7402,16 +7402,17 @@
      PREF_LIST_ENTRY("Test.IPC."),
      PREF_LIST_ENTRY("exists.thenDoesNot"),
      PREF_LIST_ENTRY("type.String."),
@@ -407,7 +392,7 @@ diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2408,16 +2408,22 @@
+@@ -2442,16 +2442,22 @@
  #---------------------------------------------------------------------------
  # Prefs starting with "cloakfox."
  #---------------------------------------------------------------------------
@@ -433,7 +418,7 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 diff --git a/netwerk/base/nsIOService.cpp b/netwerk/base/nsIOService.cpp
 --- a/netwerk/base/nsIOService.cpp
 +++ b/netwerk/base/nsIOService.cpp
-@@ -2161,16 +2161,26 @@
+@@ -1775,16 +1775,26 @@
  };
  
  NS_IMPL_ISUPPORTS(IOServiceProxyCallback, nsIProtocolProxyCallback)
@@ -463,12 +448,7 @@ diff --git a/netwerk/base/nsIOService.cpp b/netwerk/base/nsIOService.cpp
 diff --git a/netwerk/dns/GetAddrInfo.cpp b/netwerk/dns/GetAddrInfo.cpp
 --- a/netwerk/dns/GetAddrInfo.cpp
 +++ b/netwerk/dns/GetAddrInfo.cpp
-@@ -17,16 +17,17 @@
- 
- #include <algorithm>
- 
- #include "NativeDNSResolverOverrideParent.h"
- #include "mozilla/ClearOnShutdown.h"
+@@ -21,6 +21,7 @@
  #include "mozilla/Logging.h"
  #include "mozilla/StaticMutex.h"
  #include "mozilla/StaticPrefs_network.h"
@@ -476,17 +456,7 @@ diff --git a/netwerk/dns/GetAddrInfo.cpp b/netwerk/dns/GetAddrInfo.cpp
  #include "mozilla/net/DNS.h"
  #include "mozilla/net/DNSPacket.h"
  #include "nsError.h"
- #include "nsHostResolver.h"
- #include "nsIDNSService.h"
- #include "nsINetworkLinkService.h"
- #include "nsIOService.h"
- #include "prerror.h"
-@@ -375,17 +376,18 @@
- nsresult GetAddrInfo(const nsACString& aHost, uint16_t aAddressFamily,
-                      nsIDNSService::DNSFlags aFlags, AddrInfo** aAddrInfo,
-                      bool aGetTtl) {
-   if (NS_WARN_IF(aHost.IsEmpty()) || NS_WARN_IF(!aAddrInfo)) {
-     return NS_ERROR_NULL_POINTER;
+@@ -383,7 +384,8 @@
    }
    *aAddrInfo = nullptr;
  
@@ -496,17 +466,7 @@ diff --git a/netwerk/dns/GetAddrInfo.cpp b/netwerk/dns/GetAddrInfo.cpp
      return NS_ERROR_UNKNOWN_HOST;
    }
  
- #ifdef DNSQUERY_AVAILABLE
-   // The GetTTLData needs the canonical name to function properly
-   if (aGetTtl) {
-     aFlags |= nsIDNSService::RESOLVE_CANONICAL_NAME;
-   }
-@@ -407,16 +409,22 @@
-   }
- 
-   if (StaticPrefs::network_dns_native_is_localhost()) {
-     // pretend we use the given host but use IPv4 localhost instead!
-     host = "localhost"_ns;
+@@ -415,6 +417,12 @@
      aAddressFamily = PR_AF_INET;
    }
  
@@ -519,17 +479,7 @@ diff --git a/netwerk/dns/GetAddrInfo.cpp b/netwerk/dns/GetAddrInfo.cpp
    RefPtr<AddrInfo> info;
    nsresult rv =
        _GetAddrInfo_Portable(host, aAddressFamily, aFlags, getter_AddRefs(info));
- 
- #ifdef DNSQUERY_AVAILABLE
-   if (aGetTtl && NS_SUCCEEDED(rv)) {
-     // Figure out the canonical name, or if that fails, just use the host name
-     // we have.
-@@ -424,17 +432,20 @@
-     if (info && !info->CanonicalHostname().IsEmpty()) {
-       name = info->CanonicalHostname();
-     } else {
-       name = host;
-     }
+@@ -432,7 +440,10 @@
  
      LOG("Getting TTL for %s (cname = %s).", host.get(), name.get());
      uint32_t ttl = 0;
@@ -541,17 +491,7 @@ diff --git a/netwerk/dns/GetAddrInfo.cpp b/netwerk/dns/GetAddrInfo.cpp
      if (NS_SUCCEEDED(ttlRv)) {
        auto builder = info->Build();
        builder.SetTTL(ttl);
-       info = builder.Finish();
-       LOG("Got TTL %u for %s (name = %s).", ttl, host.get(), name.get());
-     } else {
-       LOG_WARNING("Could not get TTL for %s (cname = %s).", host.get(),
-                   name.get());
-@@ -562,16 +573,21 @@
-   nsAutoCString aliasTarget;
- 
-   // Follow HTTPS AliasMode (SvcPriority 0) targets across separate lookups.
-   // Recursive resolvers do not chase the alias for us, so we re-query the
-   // TargetName until we get a ServiceMode RRSet or run out of aliases.
+@@ -573,6 +584,11 @@
    constexpr uint32_t kMaxHTTPSAliasChain = 8;
    for (uint32_t i = 0; i < kMaxHTTPSAliasChain; i++) {
      aResult = AsVariant(Nothing());
@@ -561,13 +501,8 @@ diff --git a/netwerk/dns/GetAddrInfo.cpp b/netwerk/dns/GetAddrInfo.cpp
 +      return NS_ERROR_UNKNOWN_HOST;
 +    }
      HTTPSAliasTarget alias;
-     nsresult rv;
-     if (gOverrideServiceUsed && FindHTTPSRecordOverride(host, aResult, alias)) {
-       // The host has an override entry; treat it as authoritative.
-       rv = NS_OK;
-     } else {
-       rv = ResolveHTTPSRecordImpl(host, aFlags, aResult, aTTL, alias);
-     }
+     // Once an alias was followed, "." refers to the alias target instead.
+     Maybe<nsCString> originHost =
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
@@ -589,7 +524,7 @@ diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
  #include "nsHostResolver.h"
  #include "nsIOService.h"
  #include "nsISupports.h"
-@@ -1087,17 +1088,21 @@
+@@ -1089,17 +1090,21 @@
  
    rec->mResolving++;
    rec->mTrrAttempts++;
@@ -615,7 +550,7 @@ diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
 diff --git a/toolkit/components/antitracking/URLQueryStrippingListService.sys.mjs b/toolkit/components/antitracking/URLQueryStrippingListService.sys.mjs
 --- a/toolkit/components/antitracking/URLQueryStrippingListService.sys.mjs
 +++ b/toolkit/components/antitracking/URLQueryStrippingListService.sys.mjs
-@@ -1,484 +1,488 @@
+@@ -1,499 +1,502 @@
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -638,7 +573,7 @@ diff --git a/toolkit/components/antitracking/URLQueryStrippingListService.sys.mj
  
  ChromeUtils.defineLazyGetter(lazy, "logger", () => {
    return console.createInstance({
-     prefix: "URLQueryStrippingListService",
+     logModule: "URLQueryStrippingListService",
      maxLogLevelPref: "privacy.query_stripping.listService.logLevel",
    });
  });
@@ -1028,11 +963,14 @@ diff --git a/toolkit/components/antitracking/URLQueryStrippingListService.sys.mj
        pendingInit: this.#pendingInit,
      });
  
--    await this.#init();
+     // Add the observer before awaiting init so that an unregisterObserver call
+     // arriving while init is pending removes it and shuts the service down.
+     // The observer also gets the partial list updates made during init.
      this.observers.add(observer);
-+    const initialized = this.#init();
-     this._notifyObservers(observer);
-+    await initialized;
+     await this.#init();
+     if (this.observers.has(observer)) {
+       this._notifyObservers(observer);
+     }
    }
  
    async registerAndRunObserverStripOnShare(observer) {
@@ -1041,13 +979,19 @@ diff --git a/toolkit/components/antitracking/URLQueryStrippingListService.sys.mj
        pendingInit: this.#pendingInit,
      });
  
-     await this.#init();
      this.stripOnShareObservers.add(observer);
-     await this._notifyStripOnShareObservers(observer);
+     await this.#init();
+     if (this.stripOnShareObservers.has(observer)) {
+       await this._notifyStripOnShareObservers(observer);
+     }
    }
  
    async unregisterObserver(observer) {
      this.observers.delete(observer);
+     // An observer may register again while init is pending.
+     if (this.#pendingInit) {
+       await this.#pendingInit;
+     }
  
      if (this.hasObservers) {
        lazy.logger.debug("Last observer unregistered, shutting down...");
@@ -1057,6 +1001,10 @@ diff --git a/toolkit/components/antitracking/URLQueryStrippingListService.sys.mj
  
    async unregisterStripOnShareObserver(observer) {
      this.stripOnShareObservers.delete(observer);
+     // An observer may register again while init is pending.
+     if (this.#pendingInit) {
+       await this.#pendingInit;
+     }
  
      if (this.hasObservers) {
        lazy.logger.debug("Last observer unregistered, shutting down...");

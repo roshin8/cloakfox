@@ -1,7 +1,7 @@
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -4364,38 +4364,35 @@
+@@ -4484,38 +4484,35 @@
      InitPermissionsPolicy(AsVariant(embedderElement));
    } else if (Maybe<PermissionsPolicyInfo> permissionsPolicyContainer =
                   loadInfo->GetContainerPermissionsPolicyInfo()) {
@@ -143,30 +143,17 @@ diff --git a/dom/permission/Permissions.cpp b/dom/permission/Permissions.cpp
 diff --git a/dom/security/permissionspolicy/PermissionsPolicy.cpp b/dom/security/permissionspolicy/PermissionsPolicy.cpp
 --- a/dom/security/permissionspolicy/PermissionsPolicy.cpp
 +++ b/dom/security/permissionspolicy/PermissionsPolicy.cpp
-@@ -92,18 +92,21 @@
-   for (const auto& featureName :
-        aContainerPermissionsPolicyInfo.mAttributeEnabledFeatureNames) {
-     permissionsPolicy->MaybeSetAllowedPolicy(featureName);
+@@ -134,6 +134,10 @@
    }
  
    InheritPolicy(permissionsPolicy);
- }
- 
--void PermissionsPolicy::SetInheritedDeniedFeature(
--    const nsAString& aFeatureName) {
-+void PermissionsPolicy::DenyFeatureByHeader(const nsAString& aName) {
-+  if (!HasInheritedDeniedFeature(aName)) SetInheritedDeniedFeature(aName);
 +}
 +
-+void PermissionsPolicy::SetInheritedDeniedFeature(const nsAString& aFeatureName) {
-   MOZ_ASSERT(!HasInheritedDeniedFeature(aFeatureName));
-   mInheritedDeniedFeatureNames.AppendElement(aFeatureName);
++void PermissionsPolicy::DenyFeatureByHeader(const nsAString& aName) {
++  if (!HasInheritedDeniedFeature(aName)) SetInheritedDeniedFeature(aName);
  }
  
- bool PermissionsPolicy::HasInheritedDeniedFeature(
-     const nsAString& aFeatureName) const {
-   return mInheritedDeniedFeatureNames.Contains(aFeatureName);
- }
+ // https://www.w3.org/TR/permissions-policy/#get-feature-value-for-origin
 diff --git a/dom/security/permissionspolicy/PermissionsPolicy.h b/dom/security/permissionspolicy/PermissionsPolicy.h
 --- a/dom/security/permissionspolicy/PermissionsPolicy.h
 +++ b/dom/security/permissionspolicy/PermissionsPolicy.h

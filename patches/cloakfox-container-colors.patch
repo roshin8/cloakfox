@@ -1,205 +1,221 @@
---- a/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
-+++ b/toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs
-@@ -28,2 +28,2 @@
--    code: "#7c7c7d",
--    codeNova: "#949297",
-+    code: "#e2a16b",
-+    codeNova: "#e2a16b",
-@@ -35 +35 @@
--    codeNova: "#db820e",
-+    codeNova: "#e29a3c",
-@@ -41 +41 @@
--    codeNova: "#f4682c",
-+    codeNova: "#f78c5f",
-@@ -46,2 +46,2 @@
--    code: "#ff613d",
--    codeNova: "#ed566e",
-+    code: "#ff876c",
-+    codeNova: "#f38a9b",
-@@ -52,2 +52,2 @@
--    code: "#ff4bda",
--    codeNova: "#db54bf",
-+    code: "#ff74e3",
-+    codeNova: "#e689d3",
-@@ -58,2 +58,2 @@
--    code: "#af51f5",
--    codeNova: "#b864ee",
-+    code: "#cc90f9",
-+    codeNova: "#cd91f3",
-@@ -64,2 +64,2 @@
--    code: "#764edd",
--    codeNova: "#9871ff",
-+    code: "#b29cec",
-+    codeNova: "#b599ff",
-@@ -70,2 +70,2 @@
--    code: "#37adff",
--    codeNova: "#5a87fd",
-+    code: "#3fb0ff",
-+    codeNova: "#85a6fe",
-@@ -77 +77 @@
--    codeNova: "#10a4ca",
-+    codeNova: "#40b6d5",
-@@ -83 +83 @@
--    codeNova: "#11ae84",
-+    codeNova: "#39bc99",
-@@ -84,0 +85,84 @@
-+  },
-+  {
-+    name: "navy",
-+    code: "#99a8cd",
-+    codeNova: "#99a8cd",
-+    l10nId: "user-context-color-navy",
-+  },
-+  {
-+    name: "teal",
-+    code: "#6eb5b3",
-+    codeNova: "#6eb5b3",
-+    l10nId: "user-context-color-teal",
-+  },
-+  {
-+    name: "olive",
-+    code: "#9eb14e",
-+    codeNova: "#9eb14e",
-+    l10nId: "user-context-color-olive",
-+  },
-+  {
-+    name: "burgundy",
-+    code: "#d797ab",
-+    codeNova: "#d797ab",
-+    l10nId: "user-context-color-burgundy",
-+  },
-+  {
-+    name: "brown",
-+    code: "#c8a27b",
-+    codeNova: "#c8a27b",
-+    l10nId: "user-context-color-brown",
-+  },
-+  {
-+    name: "slate",
-+    code: "#91aeb7",
-+    codeNova: "#91aeb7",
-+    l10nId: "user-context-color-slate",
-+  },
-+  {
-+    name: "coral",
-+    code: "#ee917e",
-+    codeNova: "#ee917e",
-+    l10nId: "user-context-color-coral",
-+  },
-+  {
-+    name: "apricot",
-+    code: "#e8b673",
-+    codeNova: "#e8b673",
-+    l10nId: "user-context-color-apricot",
-+  },
-+  {
-+    name: "mint",
-+    code: "#79c7a3",
-+    codeNova: "#79c7a3",
-+    l10nId: "user-context-color-mint",
-+  },
-+  {
-+    name: "ice",
-+    code: "#9ad4df",
-+    codeNova: "#9ad4df",
-+    l10nId: "user-context-color-ice",
-+  },
-+  {
-+    name: "lavender",
-+    code: "#b6a6db",
-+    codeNova: "#b6a6db",
-+    l10nId: "user-context-color-lavender",
-+  },
-+  {
-+    name: "blush",
-+    code: "#e8a8cb",
-+    codeNova: "#e8a8cb",
-+    l10nId: "user-context-color-blush",
-+  },
-+  {
-+    name: "sand",
-+    code: "#c7b38c",
-+    codeNova: "#c7b38c",
-+    l10nId: "user-context-color-sand",
-+  },
-+  {
-+    name: "charcoal",
-+    code: "#ed9ad7",
-+    codeNova: "#ed9ad7",
-+    l10nId: "user-context-color-charcoal",
+diff --git a/third_party/application-services/components/fxcontainers/src/definitions.rs b/third_party/application-services/components/fxcontainers/src/definitions.rs
+--- a/third_party/application-services/components/fxcontainers/src/definitions.rs
++++ b/third_party/application-services/components/fxcontainers/src/definitions.rs
+@@ -31,6 +31,20 @@
+     Blue,
+     Cyan,
+     Green,
++    Navy,
++    Teal,
++    Olive,
++    Burgundy,
++    Brown,
++    Slate,
++    Coral,
++    Apricot,
++    Mint,
++    Ice,
++    Lavender,
++    Blush,
++    Sand,
++    Charcoal,
+ }
+ 
+ impl ContainerColor {
+@@ -46,6 +60,20 @@
+         Self::Blue,
+         Self::Cyan,
+         Self::Green,
++        Self::Navy,
++        Self::Teal,
++        Self::Olive,
++        Self::Burgundy,
++        Self::Brown,
++        Self::Slate,
++        Self::Coral,
++        Self::Apricot,
++        Self::Mint,
++        Self::Ice,
++        Self::Lavender,
++        Self::Blush,
++        Self::Sand,
++        Self::Charcoal,
+     ];
+ 
+     fn def(self) -> ColorDef {
+@@ -64,16 +92,30 @@
+         }
+ 
+         match self {
+-            Self::Gray => def!("gray", "#7c7c7d", "#949297", "user-context-color-gray"),
+-            Self::Yellow => def!("yellow", "#ffcb00", "#f3a81e", "user-context-color-yellow"),
+-            Self::Orange => def!("orange", "#ff9f00", "#f4682c", "user-context-color-orange"),
+-            Self::Red => def!("red", "#ff613d", "#ed566e", "user-context-color-red"),
+-            Self::Pink => def!("pink", "#ff4bda", "#db54bf", "user-context-color-pink"),
+-            Self::Purple => def!("purple", "#af51f5", "#b864ee", "user-context-color-purple"),
+-            Self::Violet => def!("violet", "#764edd", "#764edd", "user-context-color-violet"),
+-            Self::Blue => def!("blue", "#37adff", "#455fe7", "user-context-color-blue"),
+-            Self::Cyan => def!("cyan", "#00c79a", "#10a4ca", "user-context-color-cyan"),
+-            Self::Green => def!("green", "#51cd00", "#008865", "user-context-color-green"),
++            Self::Gray => def!("gray", "#e2a16b", "#e2a16b", "user-context-color-gray"),
++            Self::Yellow => def!("yellow", "#ffcb00", "#e29a3c", "user-context-color-yellow"),
++            Self::Orange => def!("orange", "#ff9f00", "#f78c5f", "user-context-color-orange"),
++            Self::Red => def!("red", "#ff876c", "#f38a9b", "user-context-color-red"),
++            Self::Pink => def!("pink", "#ff74e3", "#e689d3", "user-context-color-pink"),
++            Self::Purple => def!("purple", "#cc90f9", "#cd91f3", "user-context-color-purple"),
++            Self::Violet => def!("violet", "#b29cec", "#b599ff", "user-context-color-violet"),
++            Self::Blue => def!("blue", "#3fb0ff", "#85a6fe", "user-context-color-blue"),
++            Self::Cyan => def!("cyan", "#00c79a", "#40b6d5", "user-context-color-cyan"),
++            Self::Green => def!("green", "#51cd00", "#39bc99", "user-context-color-green"),
++            Self::Navy => def!("navy", "#99a8cd", "#99a8cd", "user-context-color-navy"),
++            Self::Teal => def!("teal", "#6eb5b3", "#6eb5b3", "user-context-color-teal"),
++            Self::Olive => def!("olive", "#9eb14e", "#9eb14e", "user-context-color-olive"),
++            Self::Burgundy => def!("burgundy", "#d797ab", "#d797ab", "user-context-color-burgundy"),
++            Self::Brown => def!("brown", "#c8a27b", "#c8a27b", "user-context-color-brown"),
++            Self::Slate => def!("slate", "#91aeb7", "#91aeb7", "user-context-color-slate"),
++            Self::Coral => def!("coral", "#ee917e", "#ee917e", "user-context-color-coral"),
++            Self::Apricot => def!("apricot", "#e8b673", "#e8b673", "user-context-color-apricot"),
++            Self::Mint => def!("mint", "#79c7a3", "#79c7a3", "user-context-color-mint"),
++            Self::Ice => def!("ice", "#9ad4df", "#9ad4df", "user-context-color-ice"),
++            Self::Lavender => def!("lavender", "#b6a6db", "#b6a6db", "user-context-color-lavender"),
++            Self::Blush => def!("blush", "#e8a8cb", "#e8a8cb", "user-context-color-blush"),
++            Self::Sand => def!("sand", "#c7b38c", "#c7b38c", "user-context-color-sand"),
++            Self::Charcoal => def!("charcoal", "#ed9ad7", "#ed9ad7", "user-context-color-charcoal"),
+         }
+     }
+ 
+diff --git a/browser/components/contextualidentity/content/usercontext.css b/browser/components/contextualidentity/content/usercontext.css
 --- a/browser/components/contextualidentity/content/usercontext.css
 +++ b/browser/components/contextualidentity/content/usercontext.css
-@@ -15,2 +15,2 @@
+@@ -2,20 +2,14 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-/* Each container color carries a legacy literal (used when browser.nova.enabled
+-   is off) and, when nova is on, refreshed design-system tokens. Kept in sync
+-   with CONTAINER_COLORS in ContextualIdentityService: `code` matches the legacy
+-   literal.
+-
+-   Under nova every container surface (tab stroke, selected tab outline, icons,
+-   URL-bar button, container editor color swatches) uses --identity-color,
+-   a per-color light/dark shade. */
++/* The Rust fxcontainers palette supplies the same colors to the editor.
++   Tab accents stay independent of the readable label and icon colors. */
+ .identity-color-blue {
 -  --identity-tab-color: #37adff;
 -  --identity-icon-color: #37adff;
 +  --identity-tab-color: #3fb0ff;
 +  --identity-icon-color: #3fb0ff;
-@@ -20 +20 @@
--    --identity-stroke-color: var(--color-blue-40);
-+    --identity-stroke-color: #85a6fe;
-@@ -30 +30 @@
--    --identity-stroke-color: var(--color-cyan-40);
-+    --identity-stroke-color: #40b6d5;
-@@ -40 +40 @@
--    --identity-stroke-color: var(--color-green-40);
-+    --identity-stroke-color: #39bc99;
-@@ -50 +50 @@
--    --identity-stroke-color: var(--color-yellow-40);
-+    --identity-stroke-color: #e29a3c;
-@@ -60 +60 @@
--    --identity-stroke-color: var(--color-orange-40);
-+    --identity-stroke-color: #f78c5f;
-@@ -65,2 +65,2 @@
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: light-dark(var(--color-blue-50), var(--color-blue-40));
++    --identity-color: light-dark(var(--color-blue-60), var(--color-blue-20));
+   }
+ }
+ 
+@@ -24,7 +18,7 @@
+   --identity-icon-color: #00c79a;
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-cyan-40);
++    --identity-color: light-dark(var(--color-cyan-60), var(--color-cyan-20));
+   }
+ }
+ 
+@@ -33,7 +27,7 @@
+   --identity-icon-color: #51cd00;
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: light-dark(var(--color-green-50), var(--color-green-40));
++    --identity-color: light-dark(var(--color-green-60), var(--color-green-20));
+   }
+ }
+ 
+@@ -42,7 +36,7 @@
+   --identity-icon-color: #ffcb00;
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-yellow-30);
++    --identity-color: light-dark(var(--color-yellow-60), var(--color-yellow-20));
+   }
+ }
+ 
+@@ -51,55 +45,182 @@
+   --identity-icon-color: #ff9f00;
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-orange-40);
++    --identity-color: light-dark(var(--color-orange-60), var(--color-orange-20));
+   }
+ }
+ 
+ .identity-color-red {
 -  --identity-tab-color: #ff613d;
 -  --identity-icon-color: #ff613d;
 +  --identity-tab-color: #ff876c;
 +  --identity-icon-color: #ff876c;
-@@ -70 +70 @@
--    --identity-stroke-color: var(--color-red-40);
-+    --identity-stroke-color: #f38a9b;
-@@ -75,2 +75,2 @@
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-red-40);
++    --identity-color: light-dark(var(--color-red-60), var(--color-red-20));
+   }
+ }
+ 
+ .identity-color-pink {
 -  --identity-tab-color: #ff4bda;
 -  --identity-icon-color: #ff4bda;
 +  --identity-tab-color: #ff74e3;
 +  --identity-icon-color: #ff74e3;
-@@ -80 +80 @@
--    --identity-stroke-color: var(--color-pink-40);
-+    --identity-stroke-color: #e689d3;
-@@ -85,2 +85,2 @@
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-pink-40);
++    --identity-color: light-dark(var(--color-pink-60), var(--color-pink-20));
+   }
+ }
+ 
+ .identity-color-purple {
 -  --identity-tab-color: #af51f5;
 -  --identity-icon-color: #af51f5;
 +  --identity-tab-color: #cc90f9;
 +  --identity-icon-color: #cc90f9;
-@@ -90 +90 @@
--    --identity-stroke-color: var(--color-purple-40);
-+    --identity-stroke-color: #cd91f3;
-@@ -95,2 +95,2 @@
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-purple-40);
++    --identity-color: light-dark(var(--color-purple-60), var(--color-purple-20));
+   }
+ }
+ 
+ .identity-color-violet {
 -  --identity-tab-color: #764edd;
 -  --identity-icon-color: #764edd;
 +  --identity-tab-color: #b29cec;
 +  --identity-icon-color: #b29cec;
-@@ -100 +100 @@
--    --identity-stroke-color: var(--color-violet-40);
-+    --identity-stroke-color: #b599ff;
-@@ -105,2 +105,2 @@
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: var(--color-violet-50);
++    --identity-color: light-dark(var(--color-violet-60), var(--color-violet-20));
+   }
+ }
+ 
+ .identity-color-gray {
 -  --identity-tab-color: currentColor;
 -  --identity-icon-color: currentColor;
 +  --identity-tab-color: #e2a16b;
 +  --identity-icon-color: #e2a16b;
-@@ -110 +110,142 @@
--    --identity-stroke-color: var(--color-gray-40);
-+    --identity-stroke-color: #e2a16b;
-+  }
-+}
-+
+ 
+   @media -moz-pref("browser.nova.enabled") {
+-    --identity-color: light-dark(var(--color-gray-40), var(--color-gray-15));
++    --identity-color: light-dark(var(--color-gray-60), var(--color-gray-20));
+   }
+ }
+ 
 +/* Additional Cloakfox colors keep separate hues and lightness levels. */
 +.identity-color-navy {
 +  --identity-tab-color: #99a8cd;
 +  --identity-icon-color: #99a8cd;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #526caa;
-+    --identity-stroke-color: #99a8cd;
++    --identity-color: #526caa;
 +  }
 +}
 +
@@ -208,8 +224,7 @@
 +  --identity-icon-color: #6eb5b3;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #007d79;
-+    --identity-stroke-color: #6eb5b3;
++    --identity-color: #007d79;
 +  }
 +}
 +
@@ -218,8 +233,7 @@
 +  --identity-icon-color: #9eb14e;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #879f24;
-+    --identity-stroke-color: #9eb14e;
++    --identity-color: #879f24;
 +  }
 +}
 +
@@ -228,8 +242,7 @@
 +  --identity-icon-color: #d797ab;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #b74669;
-+    --identity-stroke-color: #d797ab;
++    --identity-color: #b74669;
 +  }
 +}
 +
@@ -238,8 +251,7 @@
 +  --identity-icon-color: #c8a27b;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #b07a43;
-+    --identity-stroke-color: #c8a27b;
++    --identity-color: #b07a43;
 +  }
 +}
 +
@@ -248,8 +260,7 @@
 +  --identity-icon-color: #91aeb7;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #608996;
-+    --identity-stroke-color: #91aeb7;
++    --identity-color: #608996;
 +  }
 +}
 +
@@ -258,8 +269,7 @@
 +  --identity-icon-color: #ee917e;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #ee917e;
-+    --identity-stroke-color: #ee917e;
++    --identity-color: #ee917e;
 +  }
 +}
 +
@@ -268,8 +278,7 @@
 +  --identity-icon-color: #e8b673;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #e8b673;
-+    --identity-stroke-color: #e8b673;
++    --identity-color: #e8b673;
 +  }
 +}
 +
@@ -278,8 +287,7 @@
 +  --identity-icon-color: #79c7a3;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #79c7a3;
-+    --identity-stroke-color: #79c7a3;
++    --identity-color: #79c7a3;
 +  }
 +}
 +
@@ -288,8 +296,7 @@
 +  --identity-icon-color: #9ad4df;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #9ad4df;
-+    --identity-stroke-color: #9ad4df;
++    --identity-color: #9ad4df;
 +  }
 +}
 +
@@ -298,8 +305,7 @@
 +  --identity-icon-color: #b6a6db;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #b6a6db;
-+    --identity-stroke-color: #b6a6db;
++    --identity-color: #b6a6db;
 +  }
 +}
 +
@@ -308,8 +314,7 @@
 +  --identity-icon-color: #e8a8cb;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #e8a8cb;
-+    --identity-stroke-color: #e8a8cb;
++    --identity-color: #e8a8cb;
 +  }
 +}
 +
@@ -318,8 +323,7 @@
 +  --identity-icon-color: #c7b38c;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #c7b38c;
-+    --identity-stroke-color: #c7b38c;
++    --identity-color: #c7b38c;
 +  }
 +}
 +
@@ -328,11 +332,20 @@
 +  --identity-icon-color: #ed9ad7;
 +
 +  @media -moz-pref("browser.nova.enabled") {
-+    --identity-fill-color: #525660;
-+    --identity-stroke-color: #ed9ad7;
++    --identity-color: #525660;
++  }
++}
++
+ .identity-icon-fence {
+   --identity-icon: url("resource://usercontext-content/fence.svg");
+ }
+diff --git a/toolkit/locales/en-US/toolkit/global/contextual-identity.ftl b/toolkit/locales/en-US/toolkit/global/contextual-identity.ftl
 --- a/toolkit/locales/en-US/toolkit/global/contextual-identity.ftl
 +++ b/toolkit/locales/en-US/toolkit/global/contextual-identity.ftl
-@@ -55,0 +56,30 @@
+@@ -53,6 +53,36 @@
+ user-context-color-gray =
+     .label = Gray
+ 
 +user-context-color-navy =
 +    .label = Navy
 +user-context-color-teal =
@@ -363,9 +376,12 @@
 +user-context-color-charcoal =
 +    .label = Charcoal
 +
+ ## Container icons, shown as selectable swatches in the container
+ ## creation/edit dialog.
+ 
 --- a/browser/components/enterprisepolicies/schemas/policies-schema.json
 +++ b/browser/components/enterprisepolicies/schemas/policies-schema.json
-@@ -797 +797,15 @@
+@@ -827 +827,15 @@
 -                  { "const": "gray", "title": "Gray" }
 +                  { "const": "gray", "title": "Gray" },
 +                  { "const": "navy", "title": "Navy" },
@@ -382,3 +398,125 @@
 +                  { "const": "blush", "title": "Blush" },
 +                  { "const": "sand", "title": "Sand" },
 +                  { "const": "charcoal", "title": "Charcoal" }
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustFxcontainers.sys.mjs b/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustFxcontainers.sys.mjs
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustFxcontainers.sys.mjs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustFxcontainers.sys.mjs
+@@ -588,6 +588,20 @@
+      * GREEN
+      */
+     GREEN: 9,
++    NAVY: 10,
++    TEAL: 11,
++    OLIVE: 12,
++    BURGUNDY: 13,
++    BROWN: 14,
++    SLATE: 15,
++    CORAL: 16,
++    APRICOT: 17,
++    MINT: 18,
++    ICE: 19,
++    LAVENDER: 20,
++    BLUSH: 21,
++    SAND: 22,
++    CHARCOAL: 23,
+ });
+ 
+ // Export the FFIConverter object to make external types work.
+@@ -617,6 +631,34 @@
+                 return ContainerColor.CYAN
+             case 10:
+                 return ContainerColor.GREEN
++            case 11:
++                return ContainerColor.NAVY
++            case 12:
++                return ContainerColor.TEAL
++            case 13:
++                return ContainerColor.OLIVE
++            case 14:
++                return ContainerColor.BURGUNDY
++            case 15:
++                return ContainerColor.BROWN
++            case 16:
++                return ContainerColor.SLATE
++            case 17:
++                return ContainerColor.CORAL
++            case 18:
++                return ContainerColor.APRICOT
++            case 19:
++                return ContainerColor.MINT
++            case 20:
++                return ContainerColor.ICE
++            case 21:
++                return ContainerColor.LAVENDER
++            case 22:
++                return ContainerColor.BLUSH
++            case 23:
++                return ContainerColor.SAND
++            case 24:
++                return ContainerColor.CHARCOAL
+             default:
+                 throw new UniFFITypeError("Unknown ContainerColor variant");
+         }
+@@ -662,6 +704,62 @@
+         }
+         if (value === ContainerColor.GREEN) {
+             dataStream.writeInt32(10);
++            return;
++        }
++        if (value === ContainerColor.NAVY) {
++            dataStream.writeInt32(11);
++            return;
++        }
++        if (value === ContainerColor.TEAL) {
++            dataStream.writeInt32(12);
++            return;
++        }
++        if (value === ContainerColor.OLIVE) {
++            dataStream.writeInt32(13);
++            return;
++        }
++        if (value === ContainerColor.BURGUNDY) {
++            dataStream.writeInt32(14);
++            return;
++        }
++        if (value === ContainerColor.BROWN) {
++            dataStream.writeInt32(15);
++            return;
++        }
++        if (value === ContainerColor.SLATE) {
++            dataStream.writeInt32(16);
++            return;
++        }
++        if (value === ContainerColor.CORAL) {
++            dataStream.writeInt32(17);
++            return;
++        }
++        if (value === ContainerColor.APRICOT) {
++            dataStream.writeInt32(18);
++            return;
++        }
++        if (value === ContainerColor.MINT) {
++            dataStream.writeInt32(19);
++            return;
++        }
++        if (value === ContainerColor.ICE) {
++            dataStream.writeInt32(20);
++            return;
++        }
++        if (value === ContainerColor.LAVENDER) {
++            dataStream.writeInt32(21);
++            return;
++        }
++        if (value === ContainerColor.BLUSH) {
++            dataStream.writeInt32(22);
++            return;
++        }
++        if (value === ContainerColor.SAND) {
++            dataStream.writeInt32(23);
++            return;
++        }
++        if (value === ContainerColor.CHARCOAL) {
++            dataStream.writeInt32(24);
+             return;
+         }
+         throw new UniFFITypeError("Unknown ContainerColor variant");

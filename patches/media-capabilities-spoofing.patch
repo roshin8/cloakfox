@@ -1,30 +1,15 @@
 diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/mediacapabilities/MediaCapabilities.cpp
 --- a/dom/media/mediacapabilities/MediaCapabilities.cpp
 +++ b/dom/media/mediacapabilities/MediaCapabilities.cpp
-@@ -1,16 +1,17 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
- #include "MediaCapabilities.h"
- 
+@@ -8,6 +8,7 @@
  #include <utility>
  
+ #include "AOMDecoder.h"
 +#include "MaskConfig.hpp"
  #include "AllocationPolicy.h"
  #include "DecoderTraits.h"
- #include "MP4Decoder.h"
- #include "MediaCapabilitiesValidation.h"
- #include "MediaInfo.h"
- #include "MediaRecorder.h"
- #include "PDMFactorySupport.h"
- #include "VPXDecoder.h"
-@@ -861,16 +862,27 @@
-           "key system configuration is not allowed in a non-secure context");
-       return promise.forget();
-     }
-   }
- 
+ #include "H265.h"
+@@ -927,6 +928,17 @@
    // Step 3: Let p be a new Promise (already have it!)
    // Step 4: In parallel, run the Create a MediaCapabilitiesDecodingInfo
    //         algorithm with configuration and resolve p with its result.
@@ -42,20 +27,13 @@ diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/media
    CreateMediaCapabilitiesDecodingInfo(aConfiguration, aRv, promise, behavior);
    return promise.forget();
  }
- 
- // https://w3c.github.io/media-capabilities/#create-media-capabilities-decoding-info
- void MediaCapabilities::CreateMediaCapabilitiesDecodingInfo(
-     const MediaDecodingConfiguration& aConfiguration, ErrorResult& aRv,
-     Promise* aPromise, const mediacaps::BehaviorConfig& aBehavior) {
-@@ -1424,16 +1436,26 @@
-   // rejected with a TypeError.
-   if (auto configCheck =
+@@ -1566,6 +1578,16 @@
            IsValidMediaEncodingConfiguration(aConfiguration, behavior);
        configCheck.isErr()) {
      RejectWithValidationResult(encodePromise, configCheck.unwrapErr());
-     return encodePromise.forget();
-   }
- 
++    return encodePromise.forget();
++  }
++
 +  // Cloakfox: spoof encoding support after native argument validation.
 +  if (MaskConfig::GetBool("mediaCapabilities:spoof").value_or(false)) {
 +    MediaCapabilitiesInfo info;
@@ -63,29 +41,16 @@ diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/media
 +    info.mSmooth = true;
 +    info.mPowerEfficient = true;
 +    encodePromise->MaybeResolve(info);
-+    return encodePromise.forget();
-+  }
-+
-   LOG("Processing EncodingInfo for: {}", aConfiguration);
- 
-   // Step 1: Let info be a new MediaCapabilitiesEncodingInfo instance.
-   // Step 2: Set configuration to be a new MediaEncodingConfiguration.
-   // For every property in configuration create a new property with the same
-   // name and value in configuration.
-   // (Both steps handled when object created during async support check)
+     return encodePromise.forget();
+   }
  
 diff --git a/dom/media/mediacapabilities/moz.build b/dom/media/mediacapabilities/moz.build
 --- a/dom/media/mediacapabilities/moz.build
 +++ b/dom/media/mediacapabilities/moz.build
-@@ -9,8 +9,12 @@
- UNIFIED_SOURCES += [
-     "MediaCapabilities.cpp",
-     "MediaCapabilitiesValidation.cpp",
+@@ -18,3 +18,7 @@
+ SOURCE_HEADERS += [
+     "MediaCapabilitiesValidation.h",
  ]
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
- FINAL_LIBRARY = "xul"
 +
 +LOCAL_INCLUDES += [
 +    "/cloakcfg",

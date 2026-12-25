@@ -195,31 +195,41 @@ struct nsIFrame;struct ScrollContainerFrame;struct PresShell{Context context;Scr
  bool IsVisualViewportSizeSet(){return visual;}nsPoint GetVisualViewportOffsetRelativeToLayoutViewport(){return offset;}nsSize GetVisualViewportSize(){return size;}ScrollContainerFrame*GetRootScrollContainerFrame(){return root;}
  struct Doc{bool IsContentDocument(){return true;}}doc;Doc*GetDocument(){return &doc;}
 };
-struct nsIFrame{nsIFrame*parent=nullptr;::PresShell*shell=nullptr;nsPoint position;nsSize size{1600,900};nsRect overflow{0,0,5,10};Content content;
- nsIFrame*GetParent(){return parent;}nsSize GetSize(){return size;}::PresShell*PresShell(){return shell;}Context*PresContext(){return &shell->context;}Content*GetContent(){return &content;}
+template<class T> using DebugOnly=T;
+#define MOZ_ASSERT(cond,...) assert(cond)
+struct ViewportFrame{static bool cover;static bool ShouldCoverScrollbars(nsIFrame*){return cover;}};
+bool ViewportFrame::cover=false;
+struct nsIFrame{bool IsViewportFrame(){return !parent;} nsRect GetRectRelativeToSelf(){return {0,0,size.width,size.height};}
+nsIFrame*parent=nullptr;::PresShell*shell=nullptr;nsPoint position;nsSize size{1600,900};nsRect overflow{0,0,5,10};Content content;
+ nsIFrame*GetParent(){return parent;}nsSize GetSize(){return size;}::PresShell*PresShell(){return shell;}Context*PresContext(){return &shell->context;}Content*GetContent()const{return const_cast<Content*>(&content);}
  nsPoint GetPosition(){return position;}nsRect InkOverflowRect(){return overflow;}bool IsTransformed(){return false;}
 };
 struct ScrollContainerFrame:nsIFrame{nsRect port{17,0,1583,900};nsRect GetScrollPortRect(){return port;}};
 struct nsDisplayListBuilder{bool retaining=false,partial=false,painting=true;bool IsRetainingDisplayList(){return retaining;}bool IsPartialUpdate(){return partial;}bool IsPaintingToWindow(){return painting;}
  struct OutOfFlowDisplayData{static nsRect ComputeVisibleRectForFrame(nsDisplayListBuilder*,nsIFrame*,const nsRect&,const nsRect&,nsRect*);};};
 namespace StaticPrefs{bool apz_allow_zooming(){return true;}bool apz_test_logging_enabled(){return false;}}
-enum class ContentGeometryType{Fixed};struct DisplayPortOptions{DisplayPortOptions With(ContentGeometryType){return *this;}};
-namespace DisplayPortUtils{bool fixed=true,hasPort=false;nsRect port;
- bool IsFixedPosFrameInDisplayPort(nsIFrame*){return fixed;}bool GetDisplayPort(Content*,nsRect*out,DisplayPortOptions){*out=port;return hasPort;}}
+enum class ContentGeometryType{Fixed};enum class DisplayportRelativeTo{ScrollFrame};
+struct DisplayPortOptions{
+ bool relative=false, fixed=false;
+ DisplayPortOptions With(DisplayportRelativeTo){relative=true;return *this;}
+ DisplayPortOptions With(ContentGeometryType){fixed=true;return *this;}
+};
+namespace DisplayPortUtils{nsRect port{17,0,1583,900};
+ bool IsFixedPosFrameInDisplayPort(nsIFrame*){return true;}
+ bool GetDisplayPort(Content*,nsRect*out,DisplayPortOptions opts){assert(opts.relative&&opts.fixed);*out=port;return true;}}
 namespace CSSSize{nsRect FromAppUnits(nsRect r){return r;}}const char*ToString(nsRect){return "";}
 namespace nsLayoutUtils{void LogAdditionalTestData(nsDisplayListBuilder*,const char*,const char*){}}
 enum class DisplayItemType{TYPE_TRANSFORM};namespace EffectCompositor{bool HasAnimationsForCompositor(nsIFrame*,DisplayItemType){return false;}}
 """+function+r"""
 int main(){PresShell shell;ScrollContainerFrame scroll;scroll.shell=&shell;shell.root=&scroll;nsIFrame viewport;viewport.shell=&shell;nsIFrame fixed;fixed.parent=&viewport;fixed.shell=&shell;fixed.position={1595,5};nsDisplayListBuilder builder;nsRect dirty;nsRect full{0,0,1600,900};
  auto compute=[&](){return nsDisplayListBuilder::OutOfFlowDisplayData::ComputeVisibleRectForFrame(&builder,&fixed,full,full,&dirty);};
- auto r=compute();assert(r.width==5&&r.height==10&&dirty.width==5); // Right edge is inside left-gutter scrollport.
- fixed.position={12,5};r=compute();assert(r.width==0); // Gutter itself stays excluded.
- fixed.position={1595,5};shell.context.canonical=false;r=compute();assert(r.width==0); // Preserve native/off semantics.
- shell.context.canonical=true;shell.context.root=false;r=compute();assert(r.width==0);shell.context.root=true;
- scroll.port.x=0;r=compute();assert(r.width==0);scroll.port.x=17;
- DisplayPortUtils::hasPort=true;DisplayPortUtils::port={0,0,1583,900};r=compute();assert(r.width==5&&dirty.width==5); // Fixed displayport also relative to scrollport.
- DisplayPortUtils::port={-100,0,1783,900};r=compute();assert(r.width==5); // Preserve pre-render margins.
- DisplayPortUtils::hasPort=false;builder.partial=true;r=compute();assert(r.width==5);builder.partial=false;
+ // Firefox 162 already includes the gutter in scroll-frame coordinates.
+ auto r=compute();assert(r.width==5&&dirty.width==5);
+ fixed.position={12,5};r=compute();assert(r.width==0);
+ ViewportFrame::cover=true;r=compute();assert(r.width==5);ViewportFrame::cover=false;
+ fixed.position={1595,5};DisplayPortUtils::port={0,0,1583,900};r=compute();assert(r.width==0);
+ DisplayPortUtils::port={-83,0,1783,900};r=compute();assert(r.width==5);
+ DisplayPortUtils::port={0,0,1583,900};
  shell.visual=false;r=compute();assert(r.width==5); // Whole-parent fallback must not acquire a gutter offset.
 }
 """

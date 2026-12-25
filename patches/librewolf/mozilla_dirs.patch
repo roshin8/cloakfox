@@ -23,7 +23,7 @@ diff --git a/toolkit/components/extensions/NativeManifests.sys.mjs b/toolkit/com
 diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
 --- a/toolkit/xre/nsXREDirProvider.cpp
 +++ b/toolkit/xre/nsXREDirProvider.cpp
-@@ -327,33 +327,35 @@
+@@ -328,33 +328,35 @@
  /**
   * Get the directory that is the parent of the system-wide directories
   * for extensions and native manifests.
@@ -65,7 +65,7 @@ diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
    if (NS_SUCCEEDED(rv)) {
      localDir.forget(aFile);
    }
-@@ -411,18 +413,29 @@
+@@ -412,18 +414,29 @@
  #endif  // !defined(MOZ_WIDGET_ANDROID)
    } else if (!strcmp(aProperty, NS_APP_APPLICATION_REGISTRY_DIR) ||
               !strcmp(aProperty, XRE_USER_APP_DATA_DIR)) {
@@ -95,7 +95,7 @@ diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
  #  else   // defined(XP_MACOSX)
      rv = file->AppendNative(".mozilla"_ns);
  #  endif  // defined(XP_MACOSX)
-@@ -449,19 +462,20 @@
+@@ -450,19 +463,20 @@
      rv = GetSystemExtensionsDirectory(getter_AddRefs(file));
  #  endif
    }
@@ -118,7 +118,7 @@ diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
  #endif  // defined(XP_UNIX) && !defined(XP_MACOSX)
    else if (!strcmp(aProperty, XRE_USER_SYS_EXTENSION_DIR)) {
  #ifdef ENABLE_SYSTEM_EXTENSION_DIRS
-@@ -975,23 +989,17 @@
+@@ -990,23 +1004,17 @@
    }
  
    int32_t dotIndex = appDirPath.RFind(u".app");
@@ -143,7 +143,7 @@ diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
      return NS_ERROR_FAILURE;
    }
  
-@@ -1279,27 +1287,27 @@
+@@ -1293,27 +1301,27 @@
  
  nsresult nsXREDirProvider::AppendSysUserExtensionPath(nsIFile* aFile) {
    NS_ASSERTION(aFile, "Null pointer!");
@@ -173,7 +173,7 @@ diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
    NS_ENSURE_SUCCESS(rv, rv);
  
  #else
-@@ -1594,20 +1602,16 @@
+@@ -1608,20 +1616,16 @@
      rv = aFile->AppendNative(appName);
    }
    NS_ENSURE_SUCCESS(rv, rv);
@@ -194,7 +194,7 @@ diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
    // The directory used for storing profiles
    // The parent of this directory is set in GetUserDataDirectoryHome
    // XXX: handle gAppData->profile properly
-@@ -1635,26 +1639,16 @@
+@@ -1649,26 +1653,16 @@
      // let it become ".."
      if (*profileStart == '.' && !aLocal) profileStart++;
  

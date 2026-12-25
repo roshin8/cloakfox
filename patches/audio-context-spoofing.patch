@@ -19,7 +19,7 @@ diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
  
  #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
  
-@@ -496,16 +497,18 @@
+@@ -486,16 +487,18 @@
    return true;
  }
  
@@ -41,7 +41,7 @@ diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
 diff --git a/dom/media/moz.build b/dom/media/moz.build
 --- a/dom/media/moz.build
 +++ b/dom/media/moz.build
-@@ -433,10 +433,12 @@
+@@ -438,10 +438,12 @@
  if CONFIG["CC_TYPE"] in ("clang", "gcc"):
      CXXFLAGS += [
          "-Wno-error=attributes",
@@ -57,28 +57,15 @@ diff --git a/dom/media/moz.build b/dom/media/moz.build
 diff --git a/dom/media/webaudio/AudioContext.cpp b/dom/media/webaudio/AudioContext.cpp
 --- a/dom/media/webaudio/AudioContext.cpp
 +++ b/dom/media/webaudio/AudioContext.cpp
-@@ -1,14 +1,15 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+@@ -6,6 +6,7 @@
  
- #include "AudioContext.h"
+ #include <memory>
  
 +#include "MaskConfig.hpp"
  #include "AudioBuffer.h"
  #include "AudioBufferSourceNode.h"
  #include "AudioChannelService.h"
- #include "AudioDestinationNode.h"
- #include "AudioListener.h"
- #include "AudioNodeTrack.h"
- #include "AudioStream.h"
- #include "AudioWorkletImpl.h"
-@@ -556,16 +557,18 @@
- }
- 
- double AudioContext::OutputLatency() {
-   if (mIsShutDown) {
-     return 0.0;
+@@ -563,6 +564,8 @@
    }
    // When reduceFingerprinting is enabled, return a latency figure that is
    // fixed, but plausible for the platform.
@@ -87,17 +74,7 @@ diff --git a/dom/media/webaudio/AudioContext.cpp b/dom/media/webaudio/AudioConte
    double latency_s = 0.0;
    if (mShouldResistFingerprinting) {
  #ifdef XP_MACOSX
-     latency_s = 512. / mSampleRate;
- #elif MOZ_WIDGET_ANDROID
-     latency_s = 0.020;
- #elif XP_WIN
-     latency_s = 0.04;
-@@ -709,16 +712,18 @@
-   }
- }
- 
- void AudioContext::UnregisterActiveNode(AudioNode* aNode) {
-   mActiveNodes.Remove(aNode);
+@@ -716,6 +719,8 @@
  }
  
  uint32_t AudioContext::MaxChannelCount() const {
@@ -106,23 +83,13 @@ diff --git a/dom/media/webaudio/AudioContext.cpp b/dom/media/webaudio/AudioConte
    if (mShouldResistFingerprinting) {
      return 2;
    }
-   return std::min<uint32_t>(
-       WebAudioUtils::MaxChannelCount,
-       mIsOffline ? mNumberOfChannels : CubebUtils::MaxNumberOfChannels());
- }
- 
 diff --git a/dom/media/webaudio/moz.build b/dom/media/webaudio/moz.build
 --- a/dom/media/webaudio/moz.build
 +++ b/dom/media/webaudio/moz.build
-@@ -144,8 +144,11 @@
- 
- if CONFIG["MOZ_SYSTEM_AV1"]:
-     CXXFLAGS += CONFIG["MOZ_SYSTEM_LIBAOM_CFLAGS"]
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
- FINAL_LIBRARY = "xul"
- LOCAL_INCLUDES += [".."]
+@@ -160,3 +160,6 @@
+     "PanningUtils.h",
+     "PlayingRefChangeHandler.h",
+ ]
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]

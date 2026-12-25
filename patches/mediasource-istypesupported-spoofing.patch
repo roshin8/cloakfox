@@ -17,7 +17,7 @@ diff --git a/dom/media/mediasource/MediaSource.cpp b/dom/media/mediasource/Media
  #include "MediaResult.h"
  #include "MediaSourceDemuxer.h"
  #include "SourceBuffer.h"
-@@ -419,16 +420,26 @@
+@@ -426,16 +427,26 @@
    mSourceBuffers->SetEnded(Optional(MediaSourceEndOfStreamError::Decode));
    mDecoder->DecodeError(aError);
  }
@@ -47,15 +47,10 @@ diff --git a/dom/media/mediasource/MediaSource.cpp b/dom/media/mediasource/Media
 diff --git a/dom/media/mediasource/moz.build b/dom/media/mediasource/moz.build
 --- a/dom/media/mediasource/moz.build
 +++ b/dom/media/mediasource/moz.build
-@@ -37,8 +37,12 @@
- 
- TEST_DIRS += [
-     "gtest",
+@@ -53,3 +53,7 @@
+     "ResourceQueue.h",
+     "SourceBufferResource.h",
  ]
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
- FINAL_LIBRARY = "xul"
 +
 +LOCAL_INCLUDES += [
 +    "/cloakcfg",

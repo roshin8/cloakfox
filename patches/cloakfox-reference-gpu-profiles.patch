@@ -1,6 +1,6 @@
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
-@@ -2537,10 +2537,22 @@
+@@ -2604,10 +2604,22 @@
      }
    }
  
@@ -24,7 +24,7 @@
      switch (pname) {
        case LOCAL_GL_MAX_TEXTURE_SIZE:
        case LOCAL_GL_MAX_CUBE_MAP_TEXTURE_SIZE:
-@@ -2570,7 +2582,7 @@
+@@ -2637,7 +2649,7 @@
        default:
          return false;
      }
@@ -33,7 +33,7 @@
    // Keep the existing bounded mask for uncontrolled capabilities. Selecting
    // this cohort must not restore richer native samples/UBO/TF/texel surfaces.
    const bool fromTable = !profileControlled && [&]() {
-@@ -2929,7 +2941,7 @@
+@@ -2996,7 +3008,7 @@
            state.mCompressedTextureFormats.end());
        retval.set(Create<dom::Uint32Array>(
            cx, this,
@@ -71,7 +71,7 @@
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
-@@ -65,6 +66,10 @@
+@@ -64,6 +65,10 @@
                               LOCAL_GL_SAMPLES, ret.size(), ret.data());
    }
  
@@ -89,7 +89,7 @@
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
-@@ -21,6 +22,10 @@
+@@ -20,6 +21,10 @@
    //     case LOCAL_GL_DRAW_BUFFERi:
  
    if (IsContextLost()) return Nothing();
@@ -107,7 +107,7 @@
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
-@@ -479,8 +480,15 @@
+@@ -480,8 +481,15 @@
      [&]() {
        if (mOptions.antialias) {
          MOZ_ASSERT(!mDefaultFB);
@@ -124,7 +124,7 @@
          if (mDefaultFB) return;
          if (mOptionsFrozen) return;
        }
-@@ -691,6 +699,22 @@
+@@ -692,6 +700,22 @@
            out->error = std::string{"Backend cannot support the protected shader precision baseline"};
            return nullptr;
          }
@@ -149,7 +149,7 @@
      }
 --- a/dom/canvas/WebGLContextValidate.cpp
 +++ b/dom/canvas/WebGLContextValidate.cpp
-@@ -86,6 +86,8 @@
+@@ -85,6 +85,8 @@
  
  namespace mozilla {
  
@@ -158,7 +158,7 @@
  bool WebGLContext::ValidateBlendEquationEnum(GLenum mode, const char* info) {
    switch (mode) {
      case LOCAL_GL_FUNC_ADD:
-@@ -188,7 +190,9 @@
+@@ -187,7 +189,9 @@
    for (const auto i : IntegerRange(UnderlyingValue(WebGLExtensionID::Max))) {
      const auto ext = WebGLExtensionID(i);
      limits.supportedExtensions[ext] = webgl.IsExtensionSupported(ext);
@@ -169,7 +169,7 @@
        // Conservative allowlist, intersected with real support above. Exclude
        // debug shader sources, timers and vendor compressed texture formats.
        bool allowed = ext == WebGLExtensionID::WEBGL_debug_renderer_info ||
-@@ -419,20 +423,23 @@
+@@ -418,20 +422,23 @@
    // shader translator resources, not only reported getters. Unsupported whole
    // baselines fail creation; never raise a backend capacity to meet this table.
    if (mOptions.cloakfoxBackendProfile) {
@@ -197,7 +197,7 @@
      ok &= RestrictCap(&limits.maxVertexAttribs, persona ? persona->vertexAttribs : uint32_t{16u});
      ok &= RestrictCap(&limits.maxTexUnits, persona ? persona->combinedTexUnits : uint32_t{32u});
      ok &= RestrictCap(&mGLMaxVertexTextureImageUnits, persona ? persona->vertexTexUnits : uint32_t{16u});
-@@ -447,15 +454,45 @@
+@@ -446,15 +453,45 @@
        ok &= RestrictCap(&limits.maxUniformBufferBindings, persona ? persona->uniformBufferBindings : uint32_t{24});
        ok &= RestrictCap(&limits.maxColorDrawBuffers, persona ? persona->drawBuffers : uint32_t{4});
      }

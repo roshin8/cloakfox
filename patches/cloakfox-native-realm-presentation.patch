@@ -1,7 +1,7 @@
 diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
 --- a/dom/base/Navigator.cpp
 +++ b/dom/base/Navigator.cpp
-@@ -2491,25 +2491,38 @@
+@@ -2509,25 +2509,38 @@
      if (aRv.Failed()) {
        return nullptr;
      }
@@ -45,7 +45,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
    }
    return mLocks;
  }
-@@ -2523,21 +2536,27 @@
+@@ -2541,21 +2554,27 @@
  
  dom::ModelContext* Navigator::ModelContext() {
    if (!mModelContext) {

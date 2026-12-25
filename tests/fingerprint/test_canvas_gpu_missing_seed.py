@@ -48,7 +48,7 @@ def test_missing_seed_guards_run_before_pixels_or_ipc_and_reuse_capture():
     start=source.index('bool ClientWebGLContext::DoReadPixels(')
     synchronous=source[start:source.index('ClientWebGLContext::DoReadPixelsAsync()',start)]
     assert 'LOCAL_GL_INVALID_OPERATION' in synchronous
-    assert 'CloakfoxNoiseReadPixels(desc, res, dest, noiseSeed)' in synchronous
+    assert 'CloakfoxNoiseReadPixels(desc, res, dest, noiseSeed, maskImageReadback)' in synchronous
     asynchronous=source[source.index('ClientWebGLContext::DoReadPixelsAsync()'):]
     guard=asynchronous.index('CloakfoxRejectUnprotectedCanonicalReadback(')
     assert asynchronous.index('promise->Reject(NS_ERROR_NOT_AVAILABLE',guard)<asynchronous.index('child->SendReadPixelsAsync')

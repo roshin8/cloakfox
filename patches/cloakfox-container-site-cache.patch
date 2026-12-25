@@ -1,6 +1,6 @@
 --- a/toolkit/components/cleardata/ClearDataService.sys.mjs
 +++ b/toolkit/components/cleardata/ClearDataService.sys.mjs
-@@ -479,9 +479,61 @@
+@@ -469,9 +469,61 @@
      Services.cache2.clearOriginsByPrincipal(httpsPrincipal);
    },
  
@@ -100,7 +100,7 @@
              : resolve()
 --- a/browser/base/content/browser-trustPanel.js
 +++ b/browser/base/content/browser-trustPanel.js
-@@ -1176,15 +1176,18 @@
+@@ -1423,15 +1423,18 @@
        if (scope === "all") {
          await SiteDataManager.remove(target.baseDomain);
        } else {
@@ -124,7 +124,7 @@
                  reject(new Error(`Site data clearing failed: ${failedFlags}`));
 --- a/browser/components/controlcenter/content/trustPanel.inc.xhtml
 +++ b/browser/components/controlcenter/content/trustPanel.inc.xhtml
-@@ -135,7 +135,7 @@
+@@ -141,7 +141,7 @@
                      aria-label="Where to clear website data" style="margin-block: 12px;">
            <radio id="trustpanel-clear-cookie-current" value="container" label="This container"/>
            <description style="margin-inline-start: 28px; margin-block: 4px 12px; opacity: 0.8;">

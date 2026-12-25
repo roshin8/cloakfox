@@ -55,7 +55,7 @@ int main() {
         self.assertTrue('CaptureGlyphPrivacyPolicy();' in body,
                         'unused contexts must capture policy during initialization')
         self.assertLess(body.index('CaptureGlyphPrivacyPolicy();'),
-                        body.index('if (aOptions.isNullOrUndefined())'))
+                        body.index('if (!aOptions.is<CanvasRenderingContext2DSettings>())'))
 
     def test_rendering_addition_does_not_replace_extraction_or_metrics(self):
         source = (ROOT / 'firefox-src/dom/canvas/CanvasRenderingContext2D.cpp').read_text()

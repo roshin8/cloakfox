@@ -157,8 +157,8 @@ int main() {
 '''
         with tempfile.TemporaryDirectory() as temporary:
             cpp=Path(temporary)/"readback.cpp"; exe=Path(temporary)/"readback"
-            cpp.write_text("#include <algorithm>\n#include <cstdint>\n#include <vector>\n#include <cassert>\n#include <cstdlib>\n"+stubs+apply+function+harness)
-            subprocess.run([os.environ.get("CXX","c++"),"-std=c++17",str(cpp),"-o",str(exe)],check=True)
+            cpp.write_text('#include "CloakfoxImageReadback.hpp"\n'+"#include <algorithm>\n#include <cstdint>\n#include <vector>\n#include <cassert>\n#include <cstdlib>\n"+stubs+apply+function+harness)
+            subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-I",str(ROOT/"additions/cloakcfg"),str(cpp),"-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
 
 

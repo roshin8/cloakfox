@@ -336,12 +336,7 @@ diff --git a/dom/base/ScreenOrientation.cpp b/dom/base/ScreenOrientation.cpp
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -156,16 +156,17 @@
-     "CharacterData.h",
-     "CharacterDataBuffer.h",
-     "ChildIterator.h",
-     "ChildProcessMessageManager.h",
-     "ChromeMessageBroadcaster.h",
+@@ -160,6 +160,7 @@
      "ChromeMessageSender.h",
      "ChromeNodeList.h",
      "ChromeUtils.h",
@@ -349,17 +344,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "Comment.h",
      "ContentFrameMessageManager.h",
      "ContentList.h",
-     "ContentProcessMessageManager.h",
-     "CrossShadowBoundaryRange.h",
-     "CustomElementRegistry.h",
-     "DirectionalityUtils.h",
-     "DocGroup.h",
-@@ -572,17 +573,17 @@
-     # Because of OS X headers.
-     "nsObjectLoadingContent.cpp",
-     # nsPluginArray.cpp includes npapi.h indirectly, and that includes a lot of system headers
-     "nsPluginArray.cpp",
- ]
+@@ -583,7 +584,7 @@
  
  # NavigatorManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
@@ -368,15 +353,10 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
  
  # CanvasFingerprintManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
- SOURCES += ["CanvasFingerprintManager.cpp"]
- 
- EXPORTS.mozilla.dom += [
-     "CanvasFingerprintManager.h",
- ]
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -951,16 +951,18 @@
+@@ -952,16 +952,18 @@
  #endif
        mFocusMethod(0),
        mIdleRequestCallbackCounter(1),
@@ -395,7 +375,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  
    // Initialize the PRCList (this).
    PR_INIT_CLIST(this);
-@@ -3891,16 +3893,19 @@
+@@ -3918,16 +3920,19 @@
      }
    }
    return nullptr;
@@ -437,7 +417,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
                mozilla::dom::CallerType aCallerType,
                mozilla::ErrorResult& aError);
    void ResizeTo(int32_t aWidth, int32_t aHeight,
-@@ -1447,16 +1449,17 @@
+@@ -1451,16 +1453,17 @@
  
    bool mScrollMarksOnHScrollbar : 1;
  

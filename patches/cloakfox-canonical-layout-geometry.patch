@@ -1,7 +1,7 @@
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -11661,8 +11661,15 @@
+@@ -11769,8 +11769,15 @@
    CSSToLayoutDeviceScale layoutDeviceScale =
        context ? context->CSSToDevPixelScale() : CSSToLayoutDeviceScale(1);
  
@@ -16,9 +16,9 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 -      layoutDeviceScale * LayoutDeviceToScreenScale(1.0);
 +      layoutDeviceScale * LayoutDeviceToScreenScale(1.0f);
  
-   auto* bc = GetBrowsingContext();
-   const bool inRDM = bc && bc->InRDMPane();
-@@ -21120,6 +21127,9 @@
+   if (HasViewportSizeOverrideForMiniWindow()) {
+     // Lay out at exactly the overridden size, ignoring any meta viewport. Start
+@@ -21873,6 +21880,9 @@
  
  const LangGroupFontPrefs* Document::GetFontPrefsForLang(
      nsAtom* aLanguage) const {
@@ -57,7 +57,7 @@ diff --git a/gfx/src/nsDeviceContext.cpp b/gfx/src/nsDeviceContext.cpp
    NS_ASSERTION(dpi != -1.0, "no dpi set");
  
    mAppUnitsPerPhysicalInch =
-@@ -391,11 +398,13 @@
+@@ -392,11 +399,13 @@
  bool nsDeviceContext::CheckDPIChange() {
    int32_t oldDevPixels = mAppUnitsPerDevPixelAtUnitFullZoom;
    int32_t oldInches = mAppUnitsPerPhysicalInch;
@@ -222,7 +222,7 @@ diff --git a/layout/base/MobileViewportManager.cpp b/layout/base/MobileViewportM
    return compositionSize;
  }
  
-@@ -747,7 +756,7 @@
+@@ -750,7 +759,7 @@
    // TODO: Should we use GetDisplaySizeForVisualViewport() for computing the
    // intrinsic composition size?
    ScreenIntSize displaySize = GetLayoutDisplaySize();
@@ -231,7 +231,7 @@ diff --git a/layout/base/MobileViewportManager.cpp b/layout/base/MobileViewportM
    CSSToScreenScale intrinsicScale =
        ComputeIntrinsicScale(mContext->GetViewportInfo(displaySize),
                              compositionSize, mMobileViewportSize);
-@@ -758,7 +767,7 @@
+@@ -761,7 +770,7 @@
  CSSToScreenScale MobileViewportManager::GetIntrinsicScaleForFixedViewport()
      const {
    const ScreenIntSize displaySize = GetLayoutDisplaySize();
@@ -262,7 +262,7 @@ diff --git a/layout/base/MobileViewportManager.h b/layout/base/MobileViewportMan
 diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
 --- a/layout/base/PresShell.cpp
 +++ b/layout/base/PresShell.cpp
-@@ -10677,6 +10677,7 @@
+@@ -10708,6 +10708,7 @@
    auto clearPendingDidDoReflow =
        MakeScopeExit([&] { mPendingDidDoReflow = false; });
  
@@ -270,7 +270,7 @@ diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
    mHiddenContentInForcedLayout.Clear();
  
    HandlePostedReflowCallbacks(aInterruptible);
-@@ -12573,7 +12574,7 @@
+@@ -12623,7 +12624,7 @@
  
  bool PresShell::DetermineFontSizeInflationState() {
    MOZ_ASSERT(mPresContext, "our pres context should not be null");
@@ -322,7 +322,7 @@ diff --git a/layout/base/StaticPresData.cpp b/layout/base/StaticPresData.cpp
  
  StaticPresData::StaticPresData() {
    mLangService = nsLanguageAtomService::GetService();
-+  mCanonicalFontPrefs = MakeUnique<LangGroupFontPrefs>(nsGkAtoms::x_western, true);
++  mCanonicalFontPrefs = std::make_unique<LangGroupFontPrefs>(nsGkAtoms::x_western, true);
  }
  
  #define MAKE_FONT_PREF_KEY(_pref, _s0, _s1) \
@@ -391,7 +391,7 @@ diff --git a/layout/base/StaticPresData.h b/layout/base/StaticPresData.h
 diff --git a/layout/base/ViewportUtils.cpp b/layout/base/ViewportUtils.cpp
 --- a/layout/base/ViewportUtils.cpp
 +++ b/layout/base/ViewportUtils.cpp
-@@ -235,6 +235,15 @@
+@@ -242,6 +242,15 @@
  const nsIFrame* ViewportUtils::IsZoomedContentRoot(const nsIFrame* aFrame) {
    if (!aFrame) {
      return nullptr;
@@ -450,7 +450,7 @@ diff --git a/layout/base/nsDocumentViewer.cpp b/layout/base/nsDocumentViewer.cpp
 diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
 --- a/layout/base/nsLayoutUtils.cpp
 +++ b/layout/base/nsLayoutUtils.cpp
-@@ -8290,6 +8290,7 @@
+@@ -8307,6 +8307,7 @@
  
  /* static */
  bool nsLayoutUtils::FontSizeInflationEnabled(nsPresContext* aPresContext) {
@@ -458,7 +458,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
    PresShell* presShell = aPresContext->GetPresShell();
    if (!presShell) {
      return false;
-@@ -8469,9 +8470,18 @@
+@@ -8486,9 +8487,18 @@
    if (scrollContainerFrame->UseOverlayScrollbars()) {
      return nsMargin();
    }
@@ -497,7 +497,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
 +}
 +
 +void nsPresContext::CaptureCloakfoxCanonicalLayout() {
-+  mCloakfoxGeometry = MakeUnique<CloakfoxCanonicalGeometry::Lifecycle>();
++  mCloakfoxGeometry = std::make_unique<CloakfoxCanonicalGeometry::Lifecycle>();
 +  auto* bc = mDocument->GetBrowsingContext();
 +  auto systemZoom = LookAndFeel::SystemZoomSettings();
 +  const uint32_t ucid = mDocument->NodePrincipal()->OriginAttributesRef().mUserContextId;
@@ -640,7 +640,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    if (prefName.EqualsLiteral("cloakfox.enabled") ||
        prefName.EqualsLiteral("cloakfox.font_identity_epoch") ||
        prefName.EqualsLiteral("cloakfox.experimental.canvas_pipeline")) {
-@@ -690,6 +830,7 @@
+@@ -691,6 +831,7 @@
    MOZ_ASSERT(aDeviceContext);
  
    mDeviceContext = aDeviceContext;
@@ -648,7 +648,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    RefreshCloakfoxFontIdentity();
  
    // In certain rare cases (such as changing page mode), we tear down layout
-@@ -1432,6 +1573,7 @@
+@@ -1416,6 +1557,7 @@
      return;
    }
  
@@ -656,7 +656,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    mTextZoom = newZoom;
  
    // Media queries could have changed, since we changed the meaning
-@@ -1446,6 +1588,7 @@
+@@ -1430,6 +1572,7 @@
    if (mInRDMPane == aInRDMPane) {
      return;
    }
@@ -664,7 +664,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    mInRDMPane = aInRDMPane;
    RecomputeTheme();
    if (mPresShell) {
-@@ -1483,6 +1626,7 @@
+@@ -1469,6 +1612,7 @@
    RefPtr ps = mPresShell;
    const auto oldSizeDevPixels = LayoutDeviceSize::FromAppUnits(
        ps->MaybePendingLayoutViewportSize(), mCurAppUnitsPerDevPixel);
@@ -672,7 +672,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    mDeviceContext->SetFullZoom(aZoom);
  
    mFullZoom = aZoom;
-@@ -1502,6 +1646,7 @@
+@@ -1488,6 +1632,7 @@
      return;
    }
  
@@ -680,7 +680,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    mMediaEmulationData.mDPPX = aDPPX;
    MediaFeatureValuesChanged({MediaFeatureChangeReason::ResolutionChange},
                              MediaFeatureChangePropagation::JustThisDocument);
-@@ -1825,7 +1970,9 @@
+@@ -1811,7 +1956,9 @@
  
  void nsPresContext::EnsureTheme() {
    MOZ_ASSERT(!mTheme);
@@ -691,7 +691,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
      if (mInRDMPane) {
        mTheme = do_GetRDMThemeDoNotUseDirectly();
      } else {
-@@ -1859,6 +2006,7 @@
+@@ -1845,6 +1992,7 @@
  }
  
  bool nsPresContext::UseOverlayScrollbars() const {
@@ -699,7 +699,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    return LookAndFeel::GetInt(LookAndFeel::IntID::UseOverlayScrollbars) ||
           mInRDMPane;
  }
-@@ -1961,6 +2109,27 @@
+@@ -1947,6 +2095,27 @@
    }
  
    if (mPresShell) {
@@ -756,7 +756,7 @@ diff --git a/layout/base/nsPresContext.h b/layout/base/nsPresContext.h
    enum nsPresContextType : uint8_t {
      eContext_Galley,        // unpaginated screen presentation
      eContext_PrintPreview,  // paginated screen presentation
-@@ -1223,6 +1235,15 @@
+@@ -1238,6 +1250,15 @@
    // the PresShell owns a strong reference to the nsPresContext, and is
    // responsible for nulling this pointer before it is destroyed
    mozilla::PresShell* MOZ_NON_OWNING_REF mPresShell;  // [WEAK]
@@ -775,7 +775,7 @@ diff --git a/layout/base/nsPresContext.h b/layout/base/nsPresContext.h
 diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollContainerFrame.cpp
 --- a/layout/generic/ScrollContainerFrame.cpp
 +++ b/layout/generic/ScrollContainerFrame.cpp
-@@ -3518,8 +3518,14 @@
+@@ -3519,8 +3519,14 @@
    // We can't check will-change budget during display list building phase.
    // This means that we will build scroll bar layers for out of budget
    // will-change: scroll position.
@@ -791,7 +791,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
            ? nsLayoutUtils::FindOrCreateIDFor(mScrolledFrame->GetContent())
            : mozilla::layers::ScrollableLayerGuid::NULL_SCROLL_ID;
  
-@@ -3568,9 +3574,9 @@
+@@ -3569,9 +3575,9 @@
      // giant layer covering the whole scrollport if both scrollbars are visible.
      const bool isOverlayScrollbar =
          scrollDirection.isSome() && overlayScrollbars;
@@ -804,7 +804,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
  
      nsDisplayListCollection partList(aBuilder);
      {
-@@ -4050,7 +4056,16 @@
+@@ -4052,7 +4058,16 @@
    // Note that this does not apply for overlay scrollbars; those are drawn
    // in the positioned-elements layer on top of everything else by the call
    // to AppendScrollPartsTo(..., true) further down.
@@ -822,37 +822,34 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
  
    mScrollParentID = aBuilder->GetCurrentScrollParentId();
  
-@@ -4068,8 +4083,14 @@
-   nsRectCornerRadii radii;
-   const bool haveRadii = GetPaddingBoxBorderRadii(radii);
-   if (mIsRoot) {
-+    if (canonicalOutput) {
-+      // Include a left-side authored RTL gutter too. The wrapper's physical
-+      // composition clip starts at the outer frame origin; only its content
-+      // children retain the inset scrollPortClip in canonical layout units.
-+      clipRect.MoveTo(aBuilder->ToReferenceFrame(this));
+@@ -4089,8 +4104,10 @@
+     // layout viewport so that zoomed-in content can be seen under non-opaque
+     // scrollbars, but content outside of it can't.
+     clipRect = nsRect(aBuilder->ToReferenceFrame(this), compositionSize);
+-    clipRect = clipRect.Intersect(
+-        ViewportUtils::LayoutToVisual(scrollPortClip, PresShell()));
++    if (!canonicalOutput) {
++      clipRect = clipRect.Intersect(
++          ViewportUtils::LayoutToVisual(scrollPortClip, PresShell()));
 +    }
-     clipRect.SizeTo(nsLayoutUtils::CalculateCompositionSizeForFrame(
--        this, true /* aSubtractScrollbars */,
-+        this, !canonicalOutput /* aSubtractScrollbars */,
-         nullptr /* aOverrideScrollPortSize */,
-         // With the dynamic toolbar, this CalculateCompositionSizeForFrame call
-         // basically expands the region being covered up by the dynamic toolbar,
-@@ -4302,6 +4323,13 @@
-     aBuilder->ForceLayerForScrollParent();
-   }
  
+     // The composition size is essentially in visual coordinates.
+     // If we are hit-testing in layout coordinates, transform the clip rect
+@@ -4309,6 +4326,13 @@
+ 
+   if (mWillBuildScrollableLayer && aBuilder->IsPaintingToWindow()) {
+     aBuilder->ForceLayerForScrollParent();
++  }
++
 +  // Root positioned scrollparts include classic scrollbars: scrollbars.css
 +  // gives them position:relative. Canonical bars must join the output container
 +  // here too, after content clipping and before that container is serialized.
 +  if (canonicalOutput) {
 +    AppendScrollPartsTo(aBuilder, set, createLayersForScrollbars, true);
-+  }
-+
+   }
+ 
    MaybeCreateTopLayerAndWrapRootItems(
-       aBuilder, set, willBuildAsyncZoomContainer, capturedByViewTransition,
-       &blendCapture, clipRect, haveRadii ? &radii : nullptr);
-@@ -4315,7 +4343,7 @@
+@@ -4324,7 +4348,7 @@
      if (mZoomableByAPZ ||
          !GetContent()->GetProperty(nsGkAtoms::MinimalDisplayPort)) {
        MOZ_ASSERT(DisplayPortUtils::HasNonMinimalDisplayPort(GetContent()) ||
@@ -861,7 +858,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
        aBuilder->SetContainsNonMinimalDisplayPort();
      }
    }
-@@ -4377,7 +4405,9 @@
+@@ -4386,7 +4410,9 @@
    }
  
    // Now display overlay scrollbars and the resizer, if we have one.
@@ -872,7 +869,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
  
    set.MoveTo(aLists);
  
-@@ -4560,7 +4590,8 @@
+@@ -4569,7 +4595,8 @@
      hasDisplayPort = true;
    }
  
@@ -882,7 +879,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
    return mWillBuildScrollableLayer;
  }
  
-@@ -4686,7 +4717,8 @@
+@@ -4695,7 +4722,8 @@
    // the compositor can find the scrollable layer for async scrolling.
    // If the element is marked 'scrollgrab', also force building of a layer
    // so that APZ can implement scroll grabbing.
@@ -892,7 +889,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
  
  #ifdef DEBUG
    // A scroll frame that was painted previously without a displayport and gains
-@@ -6202,7 +6234,10 @@
+@@ -6214,7 +6242,10 @@
    // The position of the scrollbar in top-level windows depends on the pref
    // layout.scrollbar.side. For non-top-level elements, it depends only on the
    // directionaliy of the element (equivalent to a value of "1" for the pref).
@@ -904,7 +901,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
      return IsPhysicalLTR();
    }
    switch (StaticPrefs::layout_scrollbar_side()) {
-@@ -6949,6 +6984,9 @@
+@@ -6971,6 +7002,9 @@
  
  nsMargin ScrollContainerFrame::ScrollbarInsets() const {
    if (mIsRoot) {
@@ -917,7 +914,7 @@ diff --git a/layout/generic/ScrollContainerFrame.cpp b/layout/generic/ScrollCont
 diff --git a/layout/generic/nsIFrame.cpp b/layout/generic/nsIFrame.cpp
 --- a/layout/generic/nsIFrame.cpp
 +++ b/layout/generic/nsIFrame.cpp
-@@ -4218,6 +4218,17 @@
+@@ -4300,6 +4300,17 @@
  
    nsRect overflow = aChild->InkOverflowRect();
  
@@ -938,32 +935,7 @@ diff --git a/layout/generic/nsIFrame.cpp b/layout/generic/nsIFrame.cpp
 diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.cpp
 --- a/layout/painting/nsDisplayList.cpp
 +++ b/layout/painting/nsDisplayList.cpp
-@@ -700,7 +700,7 @@
-       // But if we have a displayport, expand it to the displayport, so
-       // that async-scrolling the visual viewport within the layout viewport
-       // will not checkerboard.
--      if (nsIFrame* rootScrollContainerFrame =
-+      if (auto* rootScrollContainerFrame =
-               presShell->GetRootScrollContainerFrame()) {
-         nsRect displayport;
-         // Note that the displayport here is already in the right coordinate
-@@ -711,6 +711,15 @@
-                 rootScrollContainerFrame->GetContent(), &displayport,
-                 DisplayPortOptions().With(ContentGeometryType::Fixed))) {
-           dirtyRectRelativeToDirtyFrame = displayport;
-+        }
-+        if (aFrame->PresContext()->CloakfoxCanonicalLayout() &&
-+            aFrame->PresContext()->IsRootContentDocumentCrossProcess()) {
-+          // Visual viewport and fixed displayport coordinates start at the
-+          // scrollport. Fixed frames are positioned relative to the viewport
-+          // frame, so include a canonical classic scrollbar's left/top gutter
-+          // before testing their overflow against this culling rectangle.
-+          dirtyRectRelativeToDirtyFrame +=
-+              rootScrollContainerFrame->GetScrollPortRect().TopLeft();
-         }
-       }
-     }
-@@ -1016,8 +1025,8 @@
+@@ -1074,8 +1074,8 @@
  void nsDisplayListBuilder::UpdateShouldBuildAsyncZoomContainer() {
    const Document* document = mReferenceFrame->PresContext()->Document();
    mBuildAsyncZoomContainer = !mIsRelativeToLayoutViewport &&
@@ -974,7 +946,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
  
    // If mIsRelativeToLayoutViewport == false, hit-testing on this
    // display list will take into account the pres shell resolution.
-@@ -4892,6 +4901,18 @@
+@@ -4962,6 +4962,18 @@
  nsRect nsDisplayWrapList::GetBounds(nsDisplayListBuilder* aBuilder,
                                      bool* aSnap) const {
    *aSnap = false;
@@ -996,7 +968,7 @@ diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.c
 diff --git a/layout/style/GeckoBindings.cpp b/layout/style/GeckoBindings.cpp
 --- a/layout/style/GeckoBindings.cpp
 +++ b/layout/style/GeckoBindings.cpp
-@@ -988,6 +988,11 @@
+@@ -985,6 +985,11 @@
    // itself, so this will do.
    new (aDest) nsFont(defaultVariableFont);
  
@@ -1011,7 +983,7 @@ diff --git a/layout/style/GeckoBindings.cpp b/layout/style/GeckoBindings.cpp
 diff --git a/layout/style/GeckoBindings.h b/layout/style/GeckoBindings.h
 --- a/layout/style/GeckoBindings.h
 +++ b/layout/style/GeckoBindings.h
-@@ -623,7 +623,8 @@
+@@ -576,7 +576,8 @@
  
  bool Gecko_MediaFeatures_IsResourceDocument(const mozilla::dom::Document*);
  bool Gecko_MediaFeatures_InAndroidPipMode(const mozilla::dom::Document*);
@@ -1117,7 +1089,7 @@ diff --git a/servo/components/style/gecko/media_features.rs b/servo/components/s
 diff --git a/widget/Theme.cpp b/widget/Theme.cpp
 --- a/widget/Theme.cpp
 +++ b/widget/Theme.cpp
-@@ -111,6 +111,16 @@
+@@ -112,6 +112,16 @@
  static StaticRefPtr<Theme> gNativeInstance;
  static StaticRefPtr<Theme> gNonNativeInstance;
  static StaticRefPtr<Theme> gRDMInstance;
@@ -1134,7 +1106,7 @@ diff --git a/widget/Theme.cpp b/widget/Theme.cpp
  
  }  // namespace
  
-@@ -132,6 +142,14 @@
+@@ -133,6 +143,14 @@
      ClearOnShutdown(&gNonNativeInstance);
    }
    return do_AddRef(gNonNativeInstance);
@@ -1142,7 +1114,7 @@ diff --git a/widget/Theme.cpp b/widget/Theme.cpp
 +
 +already_AddRefed<nsITheme> do_GetCloakfoxCanonicalThemeDoNotUseDirectly() {
 +  if (MOZ_UNLIKELY(!gCloakfoxCanonicalInstance)) {
-+    gCloakfoxCanonicalInstance = new Theme(MakeUnique<CloakfoxScrollbarDrawing>());
++    gCloakfoxCanonicalInstance = new Theme(std::make_unique<CloakfoxScrollbarDrawing>());
 +    ClearOnShutdown(&gCloakfoxCanonicalInstance);
 +  }
 +  return do_AddRef(gCloakfoxCanonicalInstance);

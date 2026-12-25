@@ -20,7 +20,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
  #include "js/SourceText.h"
  #include "js/friend/ErrorMessages.h"  // JSMSG_OUT_OF_MEMORY
  #include "js/friend/MicroTask.h"
-@@ -6742,16 +6744,97 @@
+@@ -6734,16 +6736,97 @@
      uint32_t ucid = GetOriginAttributes().mUserContextId;
      nsAutoString tz;
      if (mozilla::dom::TimezoneManager::GetTimezone(ucid, tz) && !tz.IsEmpty()) {

@@ -1,7 +1,7 @@
 diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
 --- a/layout/style/nsMediaFeatures.cpp
 +++ b/layout/style/nsMediaFeatures.cpp
-@@ -408,34 +408,20 @@
+@@ -426,34 +426,20 @@
      // that we don't need to care about ResistFingerprinting.
      if (bc->TouchEventsOverride() == dom::TouchEventsOverride::Enabled) {
        return PointerCapabilities::Coarse;

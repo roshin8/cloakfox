@@ -1,12 +1,7 @@
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2401,16 +2401,29 @@
- # hidden from the Async Clipboard read paths (Firefox-authored content read
- # back from the in-process clipboard cache is unaffected).
- - name: clipboard.readCustomFormatsFromClipboard.enabled
-   type: RelaxedAtomicBool
-   value: @IS_NIGHTLY_BUILD@
+@@ -2440,6 +2440,19 @@
    mirror: always
  
  #---------------------------------------------------------------------------
@@ -26,11 +21,6 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
  # Prefs starting with "consoleservice."
  #---------------------------------------------------------------------------
  
- #if defined(ANDROID)
-   # Disable sending console to logcat on release builds.
- -   name: consoleservice.logcat
-     type: RelaxedAtomicBool
-     value: @IS_NOT_RELEASE_OR_BETA@
 diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
 --- a/modules/libpref/moz.build
 +++ b/modules/libpref/moz.build

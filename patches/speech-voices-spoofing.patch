@@ -118,7 +118,7 @@ diff --git a/dom/base/SpeechVoicesManager.h b/dom/base/SpeechVoicesManager.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -581,16 +581,24 @@
+@@ -587,16 +587,24 @@
  
  # FontListManager compiled separately (includes RoverfoxStorageManager.h)
  SOURCES += ["FontListManager.cpp"]
@@ -164,7 +164,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "FontListManager.h"
  #include "Units.h"
  #include "VRManagerChild.h"
-@@ -8041,16 +8042,35 @@
+@@ -7889,16 +7890,35 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setNavigatorUserAgent", undef);
@@ -318,7 +318,7 @@ diff --git a/dom/media/webspeech/synth/moz.build b/dom/media/webspeech/synth/moz
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -968,16 +968,22 @@
+@@ -971,16 +971,22 @@
  };
  
  // Per-context font list

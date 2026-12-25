@@ -96,7 +96,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
  #include "mozilla/StaticPrefs_cloakfox.h"
  #include "MaskConfig.hpp"
  
-@@ -4640,11 +4641,10 @@
+@@ -4709,11 +4710,10 @@
    }
  }
  
@@ -110,7 +110,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    // "MM/DD/YYYY hh:mm:ss"
    char formatedTime[24];
    if (SprintfLiteral(formatedTime, "%02d/%02d/%04d %02d:%02d:%02d",
-@@ -4669,9 +4669,7 @@
+@@ -4738,9 +4738,7 @@
    if (!mLastModified.IsEmpty()) {
      aLastModified.Assign(mLastModified);
    } else {
@@ -121,7 +121,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    }
  }
  
-@@ -12374,9 +12372,7 @@
+@@ -12518,9 +12516,7 @@
  
    mLastModified.Truncate();
    if (modDate != 0) {

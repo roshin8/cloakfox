@@ -1,7 +1,7 @@
 diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
 --- a/dom/media/MediaManager.cpp
 +++ b/dom/media/MediaManager.cpp
-@@ -3482,6 +3482,27 @@
+@@ -3490,6 +3490,27 @@
    if (!cameraLabels.is_object() || cameraLabels.size() > 64) {
      cameraLabels = nlohmann::json::object();
    }
@@ -29,7 +29,7 @@ diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
    bool persist =
        IsActivelyCapturingOrHasAPermission(windowId) && !resistFingerprinting;
    return media::GetPrincipalKey(principalInfo, persist)
-@@ -3490,10 +3511,10 @@
+@@ -3498,10 +3519,10 @@
            [rawDevices = std::move(aDevices), windowId,
             resistFingerprinting, maskLabels,
             cameraLabelStyle, cameraCustomLabel, cameraLabels,
@@ -42,7 +42,7 @@ diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
              for (const RefPtr<MediaDevice>& device : *rawDevices) {
                nsString name = device->mRawName;
                if (name.Find(u"AirPods"_ns) != -1) {
-@@ -3550,6 +3571,39 @@
+@@ -3558,6 +3579,39 @@
                        nsDependentCSubstring(value.data(), value.size()));
                    normalizeCameraLabel(deviceLabel);
                    if (!deviceLabel.IsEmpty()) name = deviceLabel;

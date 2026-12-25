@@ -1,13 +1,8 @@
 diff --git a/dom/performance/LargestContentfulPaint.cpp b/dom/performance/LargestContentfulPaint.cpp
 --- a/dom/performance/LargestContentfulPaint.cpp
 +++ b/dom/performance/LargestContentfulPaint.cpp
-@@ -280,33 +280,56 @@
-         "reported so far, return",
-         entry->Size(), performance->GetLargestContentfulPaintSize());
-     return;
-   }
- 
-   entry->QueueEntry();
+@@ -285,14 +285,22 @@
+   performance->SetPendingLCPCandidate(entry);
  }
  
 -DOMHighResTimeStamp LargestContentfulPaint::RenderTime() const {
@@ -31,7 +26,7 @@ diff --git a/dom/performance/LargestContentfulPaint.cpp b/dom/performance/Larges
    if (mLoadTime.isNothing()) {
      return 0;
    }
- 
+@@ -300,10 +308,25 @@
    return mPerformance->GetReducedTimePrecisionDOMHighRes(mLoadTime.ref());
  }
  
@@ -48,18 +43,15 @@ diff --git a/dom/performance/LargestContentfulPaint.cpp b/dom/performance/Larges
 +
  DOMHighResTimeStamp LargestContentfulPaint::StartTime() const {
    return mShouldExposeRenderTime ? RenderTime() : LoadTime();
-+}
-+
-+DOMHighResTimeStamp LargestContentfulPaint::RawStartTime() const {
-+  return mShouldExposeRenderTime ? RawRenderTime() : RawLoadTime();
  }
  
++DOMHighResTimeStamp LargestContentfulPaint::RawStartTime() const {
++  return mShouldExposeRenderTime ? RawRenderTime() : RawLoadTime();
++}
++
  /* static */
  Element* LargestContentfulPaint::GetContainingBlockForTextFrame(
      const nsTextFrame* aTextFrame) {
-   nsIFrame* containingFrame = aTextFrame->GetContainingBlock();
-   MOZ_ASSERT(containingFrame);
-   return Element::FromNodeOrNull(containingFrame->GetContent());
 diff --git a/dom/performance/LargestContentfulPaint.h b/dom/performance/LargestContentfulPaint.h
 --- a/dom/performance/LargestContentfulPaint.h
 +++ b/dom/performance/LargestContentfulPaint.h
@@ -921,12 +913,7 @@ diff --git a/dom/performance/PerformanceResourceTiming.h b/dom/performance/Perfo
 diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/PerformanceTiming.cpp
 --- a/dom/performance/PerformanceTiming.cpp
 +++ b/dom/performance/PerformanceTiming.cpp
-@@ -105,17 +105,17 @@
-           aPerformance->GetRTPCallerType())));
- 
-   // Non-null aHttpChannel implies that this PerformanceTiming object is being
-   // used for subresources, which is irrelevant to this probe.
-   if (!aHttpChannel && StaticPrefs::dom_enable_performance() &&
+@@ -112,7 +112,7 @@
        IsTopLevelContentDocument()) {
      glean::performance_time::response_start.AccumulateRawDuration(
          TimeDuration::FromMilliseconds(
@@ -935,17 +922,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
              mTimingData->ZeroTime()));
    }
  }
- 
- CacheablePerformanceTimingData::CacheablePerformanceTimingData(
-     nsITimedChannel* aChannel, nsIHttpChannel* aHttpChannel)
-     : mEncodedBodySize(0),
-       mDecodedBodySize(0),
-@@ -413,17 +413,17 @@
-     return;
-   }
-   mServedFromCache = disposition == nsICacheInfoChannel::kCacheHit ||
-                      disposition == nsICacheInfoChannel::kCacheHitViaReval;
- }
+@@ -424,7 +424,7 @@
  
  PerformanceTiming::~PerformanceTiming() = default;
  
@@ -954,17 +931,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!mFetchStart) {
-     if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-       return mZeroTime;
-     }
-     MOZ_ASSERT(!mAsyncOpen.IsNull(),
-@@ -520,32 +520,32 @@
- 
-   // If the redirect count is 0, or if one of the cross-origin
-   // redirects doesn't have the proper Timing-Allow-Origin header,
-   // then RedirectStart and RedirectEnd will be set to zero
-   return aEnsureSameOriginAndIgnoreTAO ? mAllRedirectsSameOrigin
+@@ -531,7 +531,7 @@
                                         : mAllRedirectsPassTAO;
  }
  
@@ -973,14 +940,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized() ||
-       mAsyncOpen.IsNull()) {
-     return mZeroTime;
-   }
-   DOMHighResTimeStamp rawValue =
-       TimeStampToDOMHighRes(aPerformance, mAsyncOpen);
-   return nsRFPService::ReduceTimePrecisionAsMSecs(
-       rawValue, aPerformance->GetRandomTimelineSeed(),
+@@ -546,7 +546,7 @@
        aPerformance->GetRTPCallerType());
  }
  
@@ -989,17 +949,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized() ||
-       mWorkerStart.IsNull()) {
-     return mZeroTime;
-   }
-   DOMHighResTimeStamp rawValue =
-@@ -560,17 +560,17 @@
-  * resource timing. Since, navigation timing and resource timing check and
-  * interpret cross-domain redirects in a different manner,
-  * RedirectStartHighRes() will make no checks for cross-domain redirect.
-  * It's up to the consumers of this method (PerformanceTiming::RedirectStart()
-  * and PerformanceResourceTiming::RedirectStart() to make such verifications.
+@@ -571,7 +571,7 @@
   *
   * @return a valid timing if the Performance Timing is enabled
   */
@@ -1008,17 +958,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
-   return TimeStampToReducedDOMHighResOrFetchStart(aPerformance, mRedirectStart);
- }
-@@ -594,17 +594,17 @@
-  * timing. Since, navigation timing and resource timing check and interpret
-  * cross-domain redirects in a different manner, RedirectEndHighRes() will make
-  * no checks for cross-domain redirect. It's up to the consumers of this method
-  * (PerformanceTiming::RedirectEnd() and
-  * PerformanceResourceTiming::RedirectEnd() to make such verifications.
+@@ -605,7 +605,7 @@
   *
   * @return a valid timing if the Performance Timing is enabled
   */
@@ -1027,17 +967,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
-   return TimeStampToReducedDOMHighResOrFetchStart(aPerformance, mRedirectEnd);
- }
-@@ -617,133 +617,133 @@
-   // is no check in RedirectEndHighRes())
-   if (mTimingData->AllRedirectsSameOrigin() &&
-       mTimingData->RedirectCountReal()) {
-     return static_cast<int64_t>(mTimingData->RedirectEndHighRes(mPerformance));
-   }
+@@ -628,7 +628,7 @@
    return 0;
  }
  
@@ -1046,8 +976,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
+@@ -637,7 +637,7 @@
    }
    // Bug 1637985 - DomainLookup information may be useful for fingerprinting.
    if (aPerformance->ShouldResistFingerprinting()) {
@@ -1056,10 +985,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
    }
    return TimeStampToReducedDOMHighResOrFetchStart(aPerformance,
                                                    mDomainLookupStart);
- }
- 
- DOMTimeMilliSec PerformanceTiming::DomainLookupStart() {
-   return static_cast<int64_t>(
+@@ -648,7 +648,7 @@
        mTimingData->DomainLookupStartHighRes(mPerformance));
  }
  
@@ -1068,8 +994,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
+@@ -657,11 +657,11 @@
    }
    // Bug 1637985 - DomainLookup information may be useful for fingerprinting.
    if (aPerformance->ShouldResistFingerprinting()) {
@@ -1083,13 +1008,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
    }
    DOMHighResTimeStamp rawValue =
        TimeStampToDOMHighRes(aPerformance, mDomainLookupEnd);
-   return nsRFPService::ReduceTimePrecisionAsMSecs(
-       rawValue, aPerformance->GetRandomTimelineSeed(),
-       aPerformance->GetRTPCallerType());
- }
- 
- DOMTimeMilliSec PerformanceTiming::DomainLookupEnd() {
-   return static_cast<int64_t>(
+@@ -675,7 +675,7 @@
        mTimingData->DomainLookupEndHighRes(mPerformance));
  }
  
@@ -1098,7 +1017,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
+@@ -683,7 +683,7 @@
      return mZeroTime;
    }
    if (mConnectStart.IsNull()) {
@@ -1107,12 +1026,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
    }
    DOMHighResTimeStamp rawValue =
        TimeStampToDOMHighRes(aPerformance, mConnectStart);
-   return nsRFPService::ReduceTimePrecisionAsMSecs(
-       rawValue, aPerformance->GetRandomTimelineSeed(),
-       aPerformance->GetRTPCallerType());
- }
- 
- DOMTimeMilliSec PerformanceTiming::ConnectStart() {
+@@ -696,7 +696,7 @@
    return static_cast<int64_t>(mTimingData->ConnectStartHighRes(mPerformance));
  }
  
@@ -1121,11 +1035,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
-   if (!mSecureConnection) {
-     return 0;  // We use 0 here, because mZeroTime is sometimes set to the
+@@ -708,7 +708,7 @@
                 // navigation start time.
    }
    if (mSecureConnectionStart.IsNull()) {
@@ -1134,13 +1044,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
    }
    DOMHighResTimeStamp rawValue =
        TimeStampToDOMHighRes(aPerformance, mSecureConnectionStart);
-   return nsRFPService::ReduceTimePrecisionAsMSecs(
-       rawValue, aPerformance->GetRandomTimelineSeed(),
-       aPerformance->GetRTPCallerType());
- }
- 
- DOMTimeMilliSec PerformanceTiming::SecureConnectionStart() {
-   return static_cast<int64_t>(
+@@ -722,7 +722,7 @@
        mTimingData->SecureConnectionStartHighRes(mPerformance));
  }
  
@@ -1149,8 +1053,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
+@@ -731,7 +731,7 @@
    }
    // Bug 1155008 - nsHttpTransaction is racy. Return ConnectStart when null
    if (mConnectEnd.IsNull()) {
@@ -1159,12 +1062,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
    }
    DOMHighResTimeStamp rawValue =
        TimeStampToDOMHighRes(aPerformance, mConnectEnd);
-   return nsRFPService::ReduceTimePrecisionAsMSecs(
-       rawValue, aPerformance->GetRandomTimelineSeed(),
-       aPerformance->GetRTPCallerType());
- }
- 
- DOMTimeMilliSec PerformanceTiming::ConnectEnd() {
+@@ -744,7 +744,7 @@
    return static_cast<int64_t>(mTimingData->ConnectEndHighRes(mPerformance));
  }
  
@@ -1173,17 +1071,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
- 
-   if (mRequestStart.IsNull()) {
-@@ -752,17 +752,17 @@
- 
-   return TimeStampToReducedDOMHighResOrFetchStart(aPerformance, mRequestStart);
- }
- 
- DOMTimeMilliSec PerformanceTiming::RequestStart() {
+@@ -763,7 +763,7 @@
    return static_cast<int64_t>(mTimingData->RequestStartHighRes(mPerformance));
  }
  
@@ -1192,17 +1080,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
- 
-   if (mResponseStart.IsNull() ||
-@@ -776,69 +776,106 @@
-   }
-   return TimeStampToReducedDOMHighResOrFetchStart(aPerformance, mResponseStart);
- }
- 
- DOMTimeMilliSec PerformanceTiming::ResponseStart() {
+@@ -787,7 +787,7 @@
    return static_cast<int64_t>(mTimingData->ResponseStartHighRes(mPerformance));
  }
  
@@ -1211,13 +1089,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
-   if (mFirstInterimResponseStart.IsNull()) {
-     return 0;
-   }
-   return TimeStampToReducedDOMHighResOrFetchStart(aPerformance,
+@@ -801,7 +801,7 @@
                                                    mFirstInterimResponseStart);
  }
  
@@ -1226,13 +1098,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
-   if (mFinalResponseHeadersStart.IsNull()) {
-     return 0;
-   }
-   return TimeStampToReducedDOMHighResOrFetchStart(aPerformance,
+@@ -815,7 +815,7 @@
                                                    mFinalResponseHeadersStart);
  }
  
@@ -1241,15 +1107,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
      Performance* aPerformance) {
    MOZ_ASSERT(aPerformance);
  
-   if (!StaticPrefs::dom_enable_performance() || !IsInitialized()) {
-     return mZeroTime;
-   }
-   if (mResponseEnd.IsNull() ||
-       (!mCacheReadEnd.IsNull() && mCacheReadEnd < mResponseEnd)) {
-     mResponseEnd = mCacheReadEnd;
-   }
-   if (mResponseEnd.IsNull()) {
-     mResponseEnd = mWorkerResponseEnd;
+@@ -831,7 +831,7 @@
    }
    // Bug 1155008 - nsHttpTransaction is racy. Return ResponseStart when null
    if (mResponseEnd.IsNull()) {
@@ -1258,8 +1116,7 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
    }
    DOMHighResTimeStamp rawValue =
        TimeStampToDOMHighRes(aPerformance, mResponseEnd);
-   return nsRFPService::ReduceTimePrecisionAsMSecs(
-       rawValue, aPerformance->GetRandomTimelineSeed(),
+@@ -840,6 +840,43 @@
        aPerformance->GetRTPCallerType());
  }
  
@@ -1302,11 +1159,6 @@ diff --git a/dom/performance/PerformanceTiming.cpp b/dom/performance/Performance
 +
  DOMTimeMilliSec PerformanceTiming::ResponseEnd() {
    return static_cast<int64_t>(mTimingData->ResponseEndHighRes(mPerformance));
- }
- 
- JSObject* PerformanceTiming::WrapObject(JSContext* cx,
-                                         JS::Handle<JSObject*> aGivenProto) {
-   return PerformanceTiming_Binding::Wrap(cx, this, aGivenProto);
  }
 diff --git a/dom/performance/PerformanceTiming.h b/dom/performance/PerformanceTiming.h
 --- a/dom/performance/PerformanceTiming.h
@@ -1451,7 +1303,7 @@ diff --git a/dom/performance/moz.build b/dom/performance/moz.build
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2438,16 +2438,23 @@
+@@ -2472,16 +2472,23 @@
  
  # Optional log/pow fingerprint noise. Atomic so worker realm creation can
  # read it safely; native precision is the default for data correctness.
@@ -1478,7 +1330,7 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 diff --git a/moz.build b/moz.build
 --- a/moz.build
 +++ b/moz.build
-@@ -397,4 +397,4 @@
+@@ -407,4 +407,4 @@
          force=True,
      )
  

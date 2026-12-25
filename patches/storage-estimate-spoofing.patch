@@ -75,15 +75,11 @@ diff --git a/dom/quota/StorageManager.cpp b/dom/quota/StorageManager.cpp
 diff --git a/dom/quota/moz.build b/dom/quota/moz.build
 --- a/dom/quota/moz.build
 +++ b/dom/quota/moz.build
-@@ -195,10 +195,11 @@
- ]
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
- FINAL_LIBRARY = "xul"
+@@ -206,6 +206,7 @@
  
  LOCAL_INCLUDES += [
      "/caps",
 +    "/cloakcfg",
      "/dom/fs/include",
+     "/security/lockstore",
  ]

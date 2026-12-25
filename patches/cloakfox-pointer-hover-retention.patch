@@ -1,7 +1,7 @@
 diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
 --- a/dom/events/EventStateManager.cpp
 +++ b/dom/events/EventStateManager.cpp
-@@ -5695,18 +5695,20 @@
+@@ -5725,18 +5725,20 @@
      }
    }
    // That could have caused DOM events which could wreak havoc. Reverify
@@ -23,7 +23,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
  
    // Don't touch hover state if aMovingInto is non-null.  Caller will update
    // hover state itself, and we have optimizations for hover switching between
-@@ -5742,17 +5744,19 @@
+@@ -5772,17 +5774,19 @@
             wrapper->GetDeepestLeaveEventTarget()
                 ? ToString(*wrapper->GetDeepestLeaveEventTarget()).c_str()
                 : "nullptr",
@@ -44,7 +44,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
        mMouseEnterLeaveHelper->GetDeepestLeaveEventTarget() != &aElement) {
      return;
    }
-@@ -5765,18 +5769,21 @@
+@@ -5795,18 +5799,21 @@
  void EventStateManager::NotifyMouseOver(WidgetMouseEvent* aMouseEvent,
                                          nsIContent* aContent) {
    NS_ASSERTION(aContent, "Mouse must be over something");

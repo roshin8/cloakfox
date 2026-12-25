@@ -28,7 +28,7 @@ diff --git a/dom/base/CloakfoxScreenPresentation.cpp b/dom/base/CloakfoxScreenPr
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
-@@ -797,17 +797,17 @@
+@@ -866,17 +866,17 @@
    if (mCanvasElement) {
      return mCanvasElement->NodePrincipal()->OriginAttributesRef().mUserContextId;
    }
@@ -47,7 +47,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  }
  
  void ClientWebGLContext::GetContextAttributes(
-@@ -1426,17 +1426,17 @@
+@@ -1493,17 +1493,17 @@
    if (buffer) {
      const uint32_t seed = CloakfoxSiteSeed::Derive(GetUserContextId(), "canvas:seed",
            GetCookieJarSettings());
@@ -66,7 +66,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  }
  
  NS_IMETHODIMP
-@@ -2643,17 +2643,17 @@
+@@ -2710,17 +2710,17 @@
        case LOCAL_GL_RENDERER: {
          bool allowRenderer = StaticPrefs::webgl_enable_renderer_query();
          if (ShouldResistFingerprinting(RFPTarget::WebGLRenderInfo) ||
@@ -85,7 +85,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
              }
            }
          }
-@@ -2685,17 +2685,17 @@
+@@ -2752,17 +2752,17 @@
            EnqueueError_ArgEnum("pname", pname);
            return;
          }
@@ -104,7 +104,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
                ret = Some(value.value());
                break;
              }
-@@ -2708,17 +2708,17 @@
+@@ -2775,17 +2775,17 @@
                  ret = Some(webgl::SanitizeRenderer(*ret));
                }
              }

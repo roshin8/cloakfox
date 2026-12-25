@@ -1,7 +1,7 @@
 diff --git a/browser/app/moz.build b/browser/app/moz.build
 --- a/browser/app/moz.build
 +++ b/browser/app/moz.build
-@@ -285,12 +285,15 @@
+@@ -297,12 +297,15 @@
      # Hyphens aren't valid in the C macro name, so map e.g. minimal-dark ->
      # CUSTOM_MINIMAL_DARK_ICO.
      macro = "CUSTOM_" + icon.upper().replace("-", "_") + "_ICO"
@@ -20,34 +20,20 @@ diff --git a/browser/app/moz.build b/browser/app/moz.build
 diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
 --- a/dom/base/Element.cpp
 +++ b/dom/base/Element.cpp
-@@ -4,16 +4,18 @@
- 
- /*
-  * Base class for all element classes; this provides an implementation
-  * of DOM Core's Element, implements nsIContent, provides
-  * utility methods for subclasses, and so forth.
-  */
+@@ -10,6 +10,8 @@
  
  #include "Element.h"
-+
-+#include "MaskConfig.hpp"
  
++#include "MaskConfig.hpp"
++
  #include <inttypes.h>
  
  #include <cstddef>
- #include <utility>
- 
- #include "DOMMatrix.h"
- #include "ExpandedPrincipal.h"
-@@ -1113,16 +1115,28 @@
- int32_t Element::ScrollWidth() {
-   return nsPresContext::AppUnitsToIntCSSPixels(GetScrollSize().width);
- }
- 
+@@ -1118,6 +1120,18 @@
  nsRect Element::GetClientAreaRect() {
    Document* doc = OwnerDoc();
    nsPresContext* presContext = doc->GetPresContext();
- 
++
 +  if (doc->GetBodyElement() == this) {
 +    if (auto conf = MaskConfig::GetInt32Rect(
 +            "document.body.clientLeft", "document.body.clientTop",
@@ -59,31 +45,19 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
 +      }
 +    }
 +  }
-+
+ 
    // We can avoid a layout flush if this is the scrolling element of the
    // document, we have overlay scrollbars, and we aren't embedded in another
-   // document
-   if (presContext && presContext->UseOverlayScrollbars() &&
-       !doc->StyleOrLayoutObservablyDependsOnParentDocumentLayout() &&
-       doc->IsScrollingElement(this)) {
-     if (RefPtr ps = doc->GetPresShell()) {
-       return nsRect(nsPoint(), ps->MaybePendingLayoutViewportSize());
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -670,8 +670,11 @@
-         "nsDeprecatedOperationList.inc",
-         "/servo/components/style/properties/counted_unknown_properties.py",
-         "/servo/components/style/properties/data.py",
-         "/servo/components/style/properties/longhands.toml",
-         "/servo/components/style/properties/shorthands.toml",
-         "/servo/components/style/properties/counted_unknown_properties.py",
-     ],
- )
+@@ -721,3 +721,6 @@
+     "WindowDestroyedEvent.h",
+     "WindowNamedPropertiesHandler.h",
+ ]
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]
-\ No newline at end of file
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
@@ -102,7 +76,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  
  #include <cstdint>
  #include <new>
-@@ -3711,77 +3712,112 @@
+@@ -3738,77 +3739,112 @@
  
  void nsGlobalWindowInner::SetName(const nsAString& aName,
                                    mozilla::ErrorResult& aError) {
@@ -215,7 +189,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
      return presContext;
    }
    // We're in an undisplayed subdocument... There's not really an awesome way
-@@ -3795,16 +3831,18 @@
+@@ -3822,16 +3858,18 @@
      }
    }
    return nullptr;
@@ -234,7 +208,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
    }
  
    if (nsIGlobalObject::ShouldResistFingerprinting(
-@@ -3865,36 +3903,48 @@
+@@ -3892,36 +3930,48 @@
  already_AddRefed<MediaQueryList> nsGlobalWindowInner::MatchMedia(
      const nsACString& aMediaQueryList, CallerType aCallerType,
      ErrorResult& aError) {
@@ -482,19 +456,13 @@ diff --git a/dom/battery/BatteryManager.cpp b/dom/battery/BatteryManager.cpp
 diff --git a/dom/battery/moz.build b/dom/battery/moz.build
 --- a/dom/battery/moz.build
 +++ b/dom/battery/moz.build
-@@ -14,8 +14,11 @@
+@@ -23,3 +23,6 @@
+ SOURCE_HEADERS += [
+     "BatteryManager.h",
  ]
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
- FINAL_LIBRARY = "xul"
- 
- MOCHITEST_CHROME_MANIFESTS += ["test/chrome.toml"]
- MOCHITEST_MANIFESTS += ["test/mochitest.toml"]
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]
-\ No newline at end of file
 diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 --- a/dom/workers/WorkerNavigator.cpp
 +++ b/dom/workers/WorkerNavigator.cpp
@@ -606,16 +574,10 @@ diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 diff --git a/dom/workers/moz.build b/dom/workers/moz.build
 --- a/dom/workers/moz.build
 +++ b/dom/workers/moz.build
-@@ -105,8 +105,11 @@
-     "test/chrome.toml",
+@@ -118,3 +118,6 @@
+     "WorkerEventTarget.h",
+     "WorkerThread.h",
  ]
- 
- MARIONETTE_MANIFESTS += ["test/marionette/manifest.toml"]
- 
- XPCSHELL_TESTS_MANIFESTS += ["test/xpcshell/xpcshell.toml"]
- 
- BROWSER_CHROME_MANIFESTS += ["test/browser.toml"]
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]
-\ No newline at end of file

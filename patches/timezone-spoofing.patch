@@ -103,7 +103,7 @@ diff --git a/dom/base/TimezoneManager.h b/dom/base/TimezoneManager.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -287,16 +287,17 @@
+@@ -289,16 +289,17 @@
      "SubtleCrypto.h",
      "SyncMessageSender.h",
      "TestUtils.h",
@@ -121,7 +121,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "UnbindContext.h",
      "UseCounterMetrics.h",
      "UserActivation.h",
-@@ -517,16 +518,17 @@
+@@ -523,16 +524,17 @@
      "TextDirectiveUtil.cpp",
      "TextInputProcessor.cpp",
      "ThirdPartyUtil.cpp",
@@ -161,7 +161,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "nsIDocShellTreeItem.h"
  #include "nsIDocShellTreeOwner.h"
  #include "nsIDocumentLoader.h"
-@@ -7870,16 +7872,63 @@
+@@ -7718,16 +7720,63 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setFontSpacingSeed", undef);
@@ -249,34 +249,21 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 diff --git a/dom/base/nsGlobalWindowOuter.cpp b/dom/base/nsGlobalWindowOuter.cpp
 --- a/dom/base/nsGlobalWindowOuter.cpp
 +++ b/dom/base/nsGlobalWindowOuter.cpp
-@@ -82,16 +82,18 @@
- #include "js/PropertyAndElement.h"  // JS_DefineObject, JS_GetProperty
- #include "js/PropertySpec.h"
- #include "js/RealmIterators.h"
- #include "js/Wrapper.h"
- #include "js/friend/StackLimits.h"  // js::AutoCheckRecursionLimit
+@@ -86,6 +86,8 @@
  #include "js/friend/WindowProxy.h"  // js::IsWindowProxy, js::SetWindowProxy
  #include "jsapi.h"
  #include "jsfriendapi.h"
 +#include "TimezoneManager.h"
 +#include "js/Date.h"
  #include "mozilla/Likely.h"
+ #include "mozilla/LookAndFeel.h"
  #include "mozilla/Preferences.h"
- #include "mozilla/SchedulerGroup.h"
- #include "mozilla/SpinEventLoopUntil.h"
- #include "mozilla/Sprintf.h"
- #include "mozilla/dom/ScriptSettings.h"
- #include "nsJSEnvironment.h"
- #include "nsJSUtils.h"
-@@ -2506,16 +2508,32 @@
- 
-   // Update the current window for our BrowsingContext.
-   RefPtr<BrowsingContext> bc = GetBrowsingContext();
+@@ -2532,6 +2534,22 @@
  
    if (bc->IsOwnedByProcess()) {
      MOZ_ALWAYS_SUCCEEDS(bc->SetCurrentInnerWindowId(mInnerWindow->WindowID()));
-   }
- 
++  }
++
 +  // Cloakfox: Auto-apply stored timezone when navigating to new document
 +  // This ensures timezone persists across page navigations within same context
 +  {
@@ -291,16 +278,9 @@ diff --git a/dom/base/nsGlobalWindowOuter.cpp b/dom/base/nsGlobalWindowOuter.cpp
 +        JS::SetRealmTimeZoneOverride(cx, timezoneASCII.get());
 +      }
 +    }
-+  }
-+
-   // We no longer need the old inner window.  Start its destruction if
-   // its not being reused and clear our reference.
-   if (doomCurrentInner) {
-     currentInner->FreeInnerObjects();
    }
-   currentInner = nullptr;
  
-   // We wait to fire the debugger hook until the window is all set up and hooked
+   // We no longer need the old inner window.  Start its destruction if
 diff --git a/dom/base/nsJSUtils.cpp b/dom/base/nsJSUtils.cpp
 --- a/dom/base/nsJSUtils.cpp
 +++ b/dom/base/nsJSUtils.cpp
@@ -347,7 +327,7 @@ diff --git a/dom/base/nsJSUtils.h b/dom/base/nsJSUtils.h
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -974,16 +974,22 @@
+@@ -977,16 +977,22 @@
  };
  
  // Per-context speech voices
@@ -392,7 +372,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
  #include "js/friend/MicroTask.h"
  #include "js/loader/ModuleLoaderBase.h"
  #include "mozilla/AntiTrackingUtils.h"
-@@ -6727,16 +6729,29 @@
+@@ -6719,16 +6721,29 @@
    }
  
    // Worker has already in "Canceling", let the WorkerGlobalScope start dying.

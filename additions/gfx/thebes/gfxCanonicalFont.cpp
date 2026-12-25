@@ -161,7 +161,8 @@ class CanonicalFont final : public gfxFont {
     mApplySyntheticBold = aStyle->NeedsSyntheticBold(aEntry);
     // All primary and derived metrics originate in the same OpenType tables
     // and variation coordinates as shaping and the outline producer.
-    if (!InitMetricsFromSfntTables() || !mIsValid) return;
+    mIsValid = InitMetricsFromPlatform();
+    if (!mIsValid) return;
     auto face = aEntry->GetHBFace();
     mHBFont = hb_font_create(face);
     hb_ot_font_set_funcs(mHBFont);
@@ -223,7 +224,8 @@ class CanonicalFont final : public gfxFont {
       mAdjustedSize = mStyle.GetAdjustedSize(metric / GetAdjustedSize());
       mFUnitsConvFactor = mAdjustedSize / upem;
       mMetrics = {};
-      if (!InitMetricsFromSfntTables() || !mIsValid) return;
+      mIsValid = InitMetricsFromPlatform();
+      if (!mIsValid) return;
       setWidths();
     }
     mMetrics.emHeight = GetAdjustedSize();
@@ -240,6 +242,7 @@ class CanonicalFont final : public gfxFont {
                        mFUnitsConvFactor * 65536.0,
                    double(INT32_MIN), double(INT32_MAX)));
   }
+  bool InitMetricsFromPlatform() override { return InitMetricsFromSfntTables(); }
   bool ShouldHintMetrics() const override { return false; }
   bool ShouldRoundXOffset(cairo_t*) const override { return false; }
   bool GetGlyphBounds(uint16_t aGlyph, gfxRect* aBounds, bool) override {

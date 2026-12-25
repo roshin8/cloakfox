@@ -17,7 +17,7 @@ diff --git a/dom/base/ChromeUtils.cpp b/dom/base/ChromeUtils.cpp
  #include "WrapperFactory.h"
  #include "imgLoader.h"
  #include "js/CallAndConstruct.h"  // JS::Call
-@@ -2719,16 +2721,34 @@
+@@ -2716,16 +2718,34 @@
  bool ChromeUtils::IsDarkBackground(GlobalObject&, Element& aElement) {
    nsIFrame* f = aElement.GetPrimaryFrame(FlushType::Frames);
    if (!f) {
@@ -52,7 +52,7 @@ diff --git a/dom/base/ChromeUtils.cpp b/dom/base/ChromeUtils.cpp
  }
  
  /* static */
-@@ -2754,16 +2774,87 @@
+@@ -2751,16 +2771,87 @@
  /* static */
  void ChromeUtils::GetAllPossibleUtilityActorNames(GlobalObject& aGlobal,
                                                    nsTArray<nsCString>& aNames) {
@@ -143,7 +143,7 @@ diff --git a/dom/base/ChromeUtils.cpp b/dom/base/ChromeUtils.cpp
 diff --git a/dom/base/ChromeUtils.h b/dom/base/ChromeUtils.h
 --- a/dom/base/ChromeUtils.h
 +++ b/dom/base/ChromeUtils.h
-@@ -335,28 +335,50 @@
+@@ -334,28 +334,50 @@
                                                          ErrorResult& aRv);
  
    static void GetFormAutofillConfidences(
@@ -197,7 +197,7 @@ diff --git a/dom/base/ChromeUtils.h b/dom/base/ChromeUtils.h
 diff --git a/dom/chrome-webidl/ChromeUtils.webidl b/dom/chrome-webidl/ChromeUtils.webidl
 --- a/dom/chrome-webidl/ChromeUtils.webidl
 +++ b/dom/chrome-webidl/ChromeUtils.webidl
-@@ -930,25 +930,62 @@
+@@ -926,25 +926,62 @@
    sequence<FormAutofillConfidences> getFormAutofillConfidences(sequence<Element> elements);
  
    /**

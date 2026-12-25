@@ -1,12 +1,7 @@
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
-@@ -1,16 +1,17 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
-  * You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
- #include "PeerConnectionImpl.h"
+@@ -6,6 +6,7 @@
  
  #include <cerrno>
  #include <cstdlib>
@@ -14,17 +9,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
  #include <set>
  #include <sstream>
  #include <vector>
- 
- #include "IPeerConnection.h"
- #include "MediaTrackGraph.h"
- #include "PeerConnectionCtx.h"
- #include "RTCDataChannelDeclarations.h"
-@@ -32,16 +33,21 @@
- #include "mozilla/IntegerPrintfMacros.h"
- #include "mozilla/Sprintf.h"
- #include "mozilla/glean/DomMediaWebrtcMetrics.h"
- #include "mozilla/media/MediaUtils.h"
- #include "nsEffectiveTLDService.h"
+@@ -37,6 +38,11 @@
  #include "nsILoadContext.h"
  #include "nsIPrefBranch.h"
  #include "nsIPrefService.h"
@@ -36,17 +21,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
  #include "nsNetCID.h"
  #include "nsProxyRelease.h"
  #include "nsServiceManagerUtils.h"
- #include "nsThreadUtils.h"
- #include "nspr.h"
- #include "nss.h"
- #include "pk11pub.h"
- #include "prtime.h"
-@@ -2743,18 +2749,31 @@
- nsresult PeerConnectionImpl::SetConfiguration(
-     const RTCConfiguration& aConfiguration) {
-   const int32_t policy = CloakfoxWebRTCMode();
-   if (IsClosed() || policy == 2) {
-     return NS_ERROR_DOM_SECURITY_ERR;
+@@ -2768,8 +2774,21 @@
    }
    // Always constrain the native transport, including later JS calls that
    // request "all" through setConfiguration. Never rely on candidate rewriting.
@@ -67,20 +42,10 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +      icePolicy = dom::RTCIceTransportPolicy::Relay;
 +    }
 +  }
-   nsresult rv = mTransportHandler->SetIceConfig(
-       aConfiguration.mIceServers, icePolicy);
-   if (NS_WARN_IF(NS_FAILED(rv))) {
-     return rv;
-   }
- 
-   JsepBundlePolicy bundlePolicy;
-   switch (aConfiguration.mBundlePolicy) {
-@@ -4652,32 +4671,36 @@
-     isPBM = true;
-   }
- 
-   if (isPBM && Preferences::GetBool(
-                    "media.peerconnection.ice.proxy_only_if_pbmode", false)) {
+   // All ICE servers are administratively prohibited, but they should still be
+   // visible in getConfiguration().
+   nsresult rv =
+@@ -4765,22 +4784,26 @@
      return true;
    }
  
@@ -90,17 +55,17 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +      Preferences::GetBool("cloakfox.webrtc.protect_proxy", true);
 +  if (!protectProxy && !Preferences::GetBool(
            "media.peerconnection.ice.proxy_only_if_behind_proxy", false)) {
-     return false;
-   }
- 
+-    return false;
+-  }
+-
 -  // Ok, we're supposed to be proxy_only, but only if a proxy is configured.
 -  // Let's just see if the document was loaded via a proxy.
 -
 -  nsCOMPtr<nsIHttpChannelInternal> httpChannelInternal = GetChannel();
 -  if (!httpChannelInternal) {
--    return false;
--  }
--
+     return false;
+   }
+ 
 -  bool proxyUsed = false;
 -  (void)httpChannelInternal->GetIsProxyUsed(&proxyUsed);
 -  return proxyUsed;
@@ -119,17 +84,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
  }
  
  void PeerConnectionImpl::EnsureTransports(const JsepSession& aSession) {
-   mJsepSession->ForEachTransceiver([this,
-                                     self = RefPtr<PeerConnectionImpl>(this)](
-                                        const JsepTransceiver& transceiver) {
-     if (transceiver.HasOwnTransport()) {
-       mTransportHandler->EnsureProvisionalTransport(
-@@ -4939,16 +4962,24 @@
-       WrapRunnable(mTransportHandler, &MediaTransportHandler::StartIceChecks,
-                    aSession.IsIceControlling(), attributes));
- 
-   PerformOrEnqueueIceCtxOperation(runnable);
- }
+@@ -5053,6 +5076,14 @@
  
  bool PeerConnectionImpl::GetPrefDefaultAddressOnly() const {
    MOZ_ASSERT(NS_IsMainThread());
@@ -144,17 +99,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
  
    uint64_t winId = mWindow->WindowID();
  
-   bool default_address_only =
-       Preferences::GetBool("media.peerconnection.ice.default_address_only",
-                            false) ||
-       ShouldSpoofCandidateIP();
-   default_address_only |=
-@@ -5047,38 +5078,202 @@
- 
-   if (IsIceCtxReady()) {
-     runnable->Run();
-   } else {
-     mQueuedIceCtxOperations.push_back(runnable);
+@@ -5168,9 +5199,105 @@
    }
  }
  
@@ -252,16 +197,15 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +
  void PeerConnectionImpl::GatherIfReady() {
    MOZ_ASSERT(NS_IsMainThread());
-+
+ 
 +  // Preserve 157's queued ICE checks across re-gathering (bug 2019381).
 +  // Proxy resolution gates the same queue as the local-address request.
 +  mProxyRouteLookupPending = true;
- 
++
    // Init local addrs here so that if we re-gather after an ICE restart
    // resulting from changing WiFi networks, we get new local addrs.
    // Otherwise, we would reuse the addrs from the original WiFi network
-   // and the ICE restart will fail.
-   if (!mStunAddrs.Length()) {
+@@ -5179,17 +5306,85 @@
      InitLocalAddrs();
    }
  
@@ -274,8 +218,6 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 -  nsCOMPtr<nsIRunnable> runnable(WrapRunnable(
 -      RefPtr<PeerConnectionImpl>(this), &PeerConnectionImpl::EnsureIceGathering,
 -      GetPrefDefaultAddressOnly(), GetPrefObfuscateHostAddresses()));
--
--  PerformOrEnqueueIceCtxOperation(runnable);
 +  const uint64_t lookupGeneration = ++mProxyLookupGeneration;
 +  const nsCString proxyPreferences = IceProxyPreferenceSnapshot();
 +  const nsString proxyTargets = IceProxyTargetSnapshot(mJsConfiguration);
@@ -306,7 +248,8 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +    self->mProxyRouteLookupPending = false;
 +    self->FlushIceCtxOperationQueueIfReady();
 +  };
-+
+ 
+-  PerformOrEnqueueIceCtxOperation(runnable);
 +  const bool protectProxy =
 +      Preferences::GetBool("cloakfox.enabled", false) &&
 +      Preferences::GetBool("cloakfox.webrtc.protect_proxy", true);
@@ -358,20 +301,10 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
  }
  
  already_AddRefed<nsIHttpChannelInternal> PeerConnectionImpl::GetChannel()
-     const {
-   Document* doc = mWindow->GetExtantDoc();
-   if (NS_WARN_IF(!doc)) {
-     NS_WARNING("Unable to get document from window");
-     return nullptr;
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsapi/PeerConnectionImpl.h
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.h
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.h
-@@ -810,17 +810,18 @@
-   void PerformOrEnqueueIceCtxOperation(nsIRunnable* runnable);
-   nsresult SetTargetForDefaultLocalAddressLookup();
-   void EnsureIceGathering(bool aDefaultRouteOnly, bool aObfuscateHostAddresses);
- 
-   bool GetPrefDefaultAddressOnly() const;
+@@ -821,7 +821,8 @@
    bool GetPrefObfuscateHostAddresses() const;
  
    bool IsIceCtxReady() const {
@@ -381,17 +314,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsap
    }
  
    // Ensure ICE transports exist that we might need when offer/answer concludes
-   void EnsureTransports(const JsepSession& aSession);
- 
-   void UpdateRTCDtlsTransports();
-   // Creates/updates mSctpTransport based on whether a data section has
-   // appeared in an SDP. May run in have-remote-offer, where the
-@@ -900,16 +901,18 @@
- 
-   // Used whenever we need to dispatch a runnable to STS to tweak something
-   // on our ICE ctx, but are not ready to do so at the moment (eg; we are
-   // waiting to get a callback with our http proxy config before we start
-   // gathering or start checking)
+@@ -915,6 +916,8 @@
    std::vector<nsCOMPtr<nsIRunnable>> mQueuedIceCtxOperations;
  
    // Set if prefs dictate that we should force the use of a web proxy.
@@ -399,21 +322,11 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsap
 +  bool mProxyRouteLookupPending = false;
    bool mForceProxy = false;
  
-   // Used to cancel incoming stun addrs response
-   RefPtr<net::StunAddrsRequestChild> mStunAddrsRequest;
- 
-   enum StunAddrRequestState {
-     STUN_ADDR_REQUEST_NONE,
-     STUN_ADDR_REQUEST_PENDING,
+   // Set if the window's Connection Allowlists block WebRTC, which makes every
 diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
 --- a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
 +++ b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-@@ -222,17 +222,18 @@
-                      nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-                      nsIContentPolicy::TYPE_OTHER);
-   if (NS_WARN_IF(NS_FAILED(rv))) {
-     return rv;
-   }
+@@ -229,7 +229,8 @@
  
    rv = pps->AsyncResolve(channel,
                           nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
@@ -423,17 +336,7 @@ diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webr
                           this, nullptr, getter_AddRefs(mProxyRequest));
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return rv;
-   }
- 
-   // We pick back up in OnProxyAvailable
- 
-   return NS_OK;
-@@ -284,20 +285,25 @@
-   }
- 
-   LOG("WebrtcTCPSocket::OpenWithoutHttpProxy {}\n", fmt::ptr(this));
- 
-   if (mClosed) {
+@@ -291,10 +292,15 @@
      return;
    }
  
@@ -453,17 +356,7 @@ diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webr
    }
  
    nsCString host;
-   int32_t port;
- 
-   nsresult rv = mURI->GetHost(host);
-   if (NS_WARN_IF(NS_FAILED(rv))) {
-     CloseWithReason(rv);
-@@ -418,17 +424,20 @@
-   // -there shouldn't be an opportunity to send cookies, but explicitly disallow
-   // them anyway.
-   // -the previous proxy tunnel didn't support redirects e.g. 307. don't need to
-   // introduce new behavior. can't follow redirects on connect anyway.
-   nsCOMPtr<nsIChannel> localChannel;
+@@ -419,7 +425,10 @@
    rv = ioService->NewChannelFromURIWithProxyFlags(
        mURI, mURI,
        nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
@@ -475,11 +368,6 @@ diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webr
        loadInfo->LoadingNode(), loadInfo->GetLoadingPrincipal(),
        loadInfo->TriggeringPrincipal(),
        // We need this flag to allow loads from any origin since this channel
-       // is being used to CONNECT to an HTTP proxy.
-       nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-       nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA,
-       getter_AddRefs(localChannel));
-   if (NS_FAILED(rv)) {
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
 +++ b/netwerk/protocol/http/nsHttpChannel.cpp
@@ -513,7 +401,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
    kHttpNetOK = 2,
    kHttpNetEarlyFail = 3,
    kHttpNetLateFail = 4,
-@@ -1402,16 +1415,21 @@
+@@ -1428,16 +1441,21 @@
    rv = mCachePump->AsyncRead(this);
    if (NS_FAILED(rv)) return rv;
  
@@ -535,7 +423,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
      nsresult rv = StartRedirectChannelToURI(
          mAPIRedirectTo->first(),
          mAPIRedirectTo->second() ? nsIChannelEventSink::REDIRECT_PERMANENT |
-@@ -4411,16 +4429,20 @@
+@@ -4363,16 +4381,20 @@
  
    return NS_OK;
  }
@@ -556,7 +444,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
    uint32_t flags = nsIChannelEventSink::REDIRECT_INTERNAL;
  
    rv = SetupReplacementChannel(mURI, newChannel, true, flags);
-@@ -6843,16 +6865,24 @@
+@@ -6890,16 +6912,24 @@
          Some(nsDependentCString(contentType.get())), newURI, redirectFlags,
          channelId);
    }
@@ -581,7 +469,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
    //   1. the signal to upgrade all http requests to https,
    //   2. but also downgrading to http on https via redirects.
    // Add to exclude list for that reason
-@@ -8023,17 +8053,18 @@
+@@ -8074,17 +8104,18 @@
    // proxying a non-http protocol like ftp. We don't need to discover proxy
    // settings if we are never going to make a network connection.
    if (!mProxyInfo &&
@@ -601,7 +489,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
    }
  
    if (!gHttpHandler->Active()) {
-@@ -8091,16 +8122,20 @@
+@@ -8142,16 +8173,20 @@
  }
  
  // BeginConnect() SHOULD NOT call AsyncAbort(). AsyncAbort will be called by

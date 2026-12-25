@@ -25,12 +25,18 @@ test('backup read and atomic write failures reject instead of declaring data for
 });
 test('strict SessionFile write rejects original writer failure after removing shutdown blocker', {skip: !existsSync(new URL('../../firefox-src/browser/components/sessionstore/SessionFile.sys.mjs', import.meta.url))}, async()=>{
  const source=readFileSync(new URL('../../firefox-src/browser/components/sessionstore/SessionFile.sys.mjs',import.meta.url),'utf8');
- const begin=source.indexOf('\n  write(aData',source.indexOf('var SessionFileInternal'));
- const method=source.slice(begin,source.indexOf('\n  async wipe()',begin)).trim().replace(/,$/,'');
+ const begin=source.indexOf('  static write(aData');
+ const end=source.indexOf('\n  }',begin);
+ assert.ok(begin>0 && end>begin);
+ const method=source.slice(begin,end+4).replaceAll('SessionFile.#','SessionFile.');
  const events=[];const error=new Error('disk failure');
- const context=vm.createContext({lazy:{RunState:{isClosed:false,isClosing:false},sessionStoreLogger:{error(){}},SessionStore:{willAutoRestore:false}},
+ const context=vm.createContext({lazy:{RunState:{isClosed:false,isClosing:false},SessionStore:{willAutoRestore:false}},
+ Glean:{sessionRestore:{writeAttempts:{add(){}}}},
  IOUtils:{profileBeforeChange:{addBlocker(){events.push('add')},removeBlocker(){events.push('remove')}}},Services:{obs:{notifyObservers(){}}}});
- const owner=vm.runInContext('({'+method+'})',context);owner.getWriter=async()=>({write:async()=>{throw error}});owner._attempts=owner._failures=0;
+ const owner=vm.runInContext('(class SessionFile {'+method+'})',context);
+ owner.getWriter=async()=>({write:async()=>{throw error}});
+ owner.recordWriteFailure=err=>assert.equal(err,error);
+ owner.attempts=owner.failures=0;
  await assert.rejects(owner.write({}, {throwOnFailure:true}),/disk failure/);
  assert.deepEqual(events,['add','remove']);
 });
@@ -38,7 +44,7 @@ test('restore-file pruning uses SessionWriter mutex and releases it after failur
  const source=readFileSync(new URL('../../firefox-src/browser/components/sessionstore/SessionWriter.sys.mjs',import.meta.url),'utf8');
  const events=[];let finish;
  const context=vm.createContext({XPCOMUtils:{declareLazy:()=>({})},ChromeUtils:{defineESModuleGetters(){},importESModule:()=>({pruneContainerRestoreFiles:async id=>{events.push(id);if(id===7) await new Promise((_,reject)=>{finish=()=>reject(new Error('disk failure'))})}})}});
- vm.runInContext(source.replace(/^import .*;\n/gm,'').replace('export const SessionWriter','const SessionWriter')+';globalThis.writer=SessionWriter;',context);
+ vm.runInContext(source.replace(/^import .*;\n/gm,'').replace(/^export /gm,'')+';globalThis.writer=SessionWriter;',context);
  const first=context.writer.pruneContainerRestoreFiles(7);
  const rejected=assert.rejects(first,/disk failure/);
  const second=context.writer.pruneContainerRestoreFiles(0);

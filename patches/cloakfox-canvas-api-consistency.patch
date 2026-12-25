@@ -90,7 +90,7 @@ diff --git a/dom/base/CanvasFingerprintManager.h b/dom/base/CanvasFingerprintMan
 diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
 --- a/dom/canvas/CanvasRenderingContext2D.cpp
 +++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -2345,9 +2345,22 @@
+@@ -2392,9 +2392,22 @@
      uint32_t canvasSeed = CloakfoxSiteSeed::Derive(userContextId, "canvas:seed",
          GetCookieJarSettings());
      if (canvasSeed != 0) {
@@ -116,27 +116,13 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      }
    }
  
-@@ -5442,28 +5455,26 @@
+@@ -5508,28 +5521,26 @@
      // direction, so its sign is reversed from our usual physical coordinates.
      double actualBoundingBoxLeft = offsetX - processor.mBoundingBox.X();
      double actualBoundingBoxRight = processor.mBoundingBox.XMost() - offsetX;
-+    // Scale glyph geometry together, retaining zero ink and advance values.
-+    // Font/em metrics and baseline anchors describe the font coordinate system
-+    // and stay native. Vertical ink is scaled relative to that coordinate
-+    // system before the selected native baseline translation is applied.
-+    double metricScale = 1.0;
-+    if (uint32_t seed = CloakfoxSiteSeed::Geometry(
-+            PrincipalOrNull()
-+                ? PrincipalOrNull()->OriginAttributesRef().mUserContextId
-+                : 0,
-+            "canvas:seed", GetCookieJarSettings())) {
-+      const uint32_t state = seed * 1664525u + 1013904223u;
-+      metricScale += (static_cast<double>(state) / 4294967295.0 - 0.5) * 0.0004;
-+    }
-     double actualBoundingBoxAscent =
+-    double actualBoundingBoxAscent =
 -        -processor.mBoundingBox.Y() - baselineAnchor;
-+        -processor.mBoundingBox.Y() * metricScale - baselineAnchor;
-     double actualBoundingBoxDescent =
+-    double actualBoundingBoxDescent =
 -        processor.mBoundingBox.YMost() + baselineAnchor;
 -    // Cloakfox: add deterministic sub-pixel noise to text metrics using
 -    // canvas:seed so measureText is not a reliable font fingerprint.
@@ -153,16 +139,31 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 -      actualBoundingBoxRight += noise();
 -      actualBoundingBoxAscent += noise();
 -      actualBoundingBoxDescent += noise();
--    }
++    // Scale glyph geometry together, retaining zero ink and advance values.
++    // Font/em metrics and baseline anchors describe the font coordinate system
++    // and stay native. Vertical ink is scaled relative to that coordinate
++    // system before the selected native baseline translation is applied.
++    double metricScale = 1.0;
++    if (uint32_t seed = CloakfoxSiteSeed::Geometry(
++            PrincipalOrNull()
++                ? PrincipalOrNull()->OriginAttributesRef().mUserContextId
++                : 0,
++            "canvas:seed", GetCookieJarSettings())) {
++      const uint32_t state = seed * 1664525u + 1013904223u;
++      metricScale += (static_cast<double>(state) / 4294967295.0 - 0.5) * 0.0004;
+     }
++    double actualBoundingBoxAscent =
++        -processor.mBoundingBox.Y() * metricScale - baselineAnchor;
++    double actualBoundingBoxDescent =
 +        processor.mBoundingBox.YMost() * metricScale + baselineAnchor;
-     return MakeUnique<TextMetrics>(
+     return std::make_unique<TextMetrics>(
 -        totalWidth, actualBoundingBoxLeft, actualBoundingBoxRight,
 +        totalWidth * metricScale, actualBoundingBoxLeft * metricScale,
 +        actualBoundingBoxRight * metricScale,
          fontMetrics.maxAscent - baselineAnchor,   // fontBBAscent
          fontMetrics.maxDescent + baselineAnchor,  // fontBBDescent
          actualBoundingBoxAscent, actualBoundingBoxDescent,
-@@ -6956,8 +6967,11 @@
+@@ -7127,8 +7138,11 @@
        bool isShared2;
        uint8_t* pixelData =
            JS_GetUint8ClampedArrayData(darray, &isShared2, nogc2);

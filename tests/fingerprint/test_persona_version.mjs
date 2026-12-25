@@ -18,6 +18,8 @@ function harness(version = '155.0.1', hostOS = 'WINNT', sampler = () => ({ userA
     sampleFPGenFingerprint: (prng, constraints) => { fpgenFilters.push({...constraints}); if (constraints.hardware === "impossible") throw Error("Unsupported fpgen filters"); return {...sampler(prng), hardwareConcurrency: 24}; },
     samplePersonaFingerprint: (prng, constraints) => { filters.push({...constraints}); return sampler(prng); },
     ContextualIdentityService: { getPublicIdentities: () => [{ userContextId: 7 }] },
+    // Settings sync runs in a separate idle task after persona startup.
+    ChromeUtils: { idleDispatch() {} },
     Services: { appinfo: {OS: hostOS},
       prefs: { getStringPref: get, getIntPref: get, getBoolPref: get,
         getChildList: prefix => [...prefs.keys()].filter(k => k.startsWith(prefix)),

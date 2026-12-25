@@ -1,0 +1,14 @@
+diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
+--- a/dom/workers/WorkerPrivate.cpp
++++ b/dom/workers/WorkerPrivate.cpp
+@@ -7371,6 +7371,10 @@
+   return mInheritedFontVisibility;
+ }
+ 
++// Worker font lookups cannot access a main-thread document. Use the
++// provider's captured worker settings, as for other documentless providers.
++Document* WorkerFontVisibilityProvider::GetDocument() const { return nullptr; }
++
+ void WorkerFontVisibilityProvider::UserFontSetUpdated(gfxUserFontEntry*) {}
+ 
+ // -----------------------------------------------------------------------------

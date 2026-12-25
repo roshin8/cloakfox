@@ -1,7 +1,7 @@
 diff --git a/dom/canvas/WebGLContextValidate.cpp b/dom/canvas/WebGLContextValidate.cpp
 --- a/dom/canvas/WebGLContextValidate.cpp
 +++ b/dom/canvas/WebGLContextValidate.cpp
-@@ -433,19 +433,19 @@
+@@ -432,19 +432,19 @@
      ok &= RestrictCap(&limits.maxTexCubeSize, texture);
      ok &= RestrictCap(&mGLMaxRenderbufferSize, texture);
      ok &= RestrictCap(&limits.maxViewportDim, persona ? texture : uint32_t{4096});
@@ -34,7 +34,7 @@ diff --git a/dom/canvas/WebGLContextValidate.cpp b/dom/canvas/WebGLContextValida
 diff --git a/dom/webgpu/Adapter.cpp b/dom/webgpu/Adapter.cpp
 --- a/dom/webgpu/Adapter.cpp
 +++ b/dom/webgpu/Adapter.cpp
-@@ -325,14 +325,14 @@
+@@ -344,14 +344,14 @@
    if (const auto code = mParent->PersonaProfile()) {
      // Adapter and requestDevice validation use the same captured limit object.
      // All candidate values meet core WebGPU defaults; never raise the backend.

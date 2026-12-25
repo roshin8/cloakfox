@@ -1,6 +1,7 @@
+diff --git a/browser/base/content/browser-trustPanel.js b/browser/base/content/browser-trustPanel.js
 --- a/browser/base/content/browser-trustPanel.js
 +++ b/browser/base/content/browser-trustPanel.js
-@@ -170,6 +170,7 @@
+@@ -217,6 +217,7 @@
     */
    #qwacStatusPromise = null;
  
@@ -8,7 +9,7 @@
    #uri = null;
    #uriHasHost = null;
    #pageExtensionPolicy = null;
-@@ -1011,6 +1012,20 @@
+@@ -1256,6 +1257,20 @@
    }
  
    async #showClearCookiesSubview(event) {
@@ -29,14 +30,15 @@
      document.l10n.setAttributes(
        document.getElementById("trustpanel-clearcookiesView"),
        "trustpanel-clear-cookies-header",
-@@ -1145,10 +1160,51 @@
+@@ -1392,11 +1407,52 @@
      return false;
    }
  
 -  #clearSiteData() {
 -    let baseDomain = SiteDataManager.getBaseDomainFromHost(this.#uri.host);
 -    SiteDataManager.remove(baseDomain);
--    this.#hidePopup();
+-    Glean.trustpanel.clearCookiesConfirmed.record();
+-    this.#hidePopup(CLOSING_REASONS.SITE_DATA_CLEARED);
 +  async #clearSiteData() {
 +    const target = this.#clearSiteDataTarget;
 +    const scope = document.getElementById("trustpanel-clear-cookie-scope").value;
@@ -74,7 +76,8 @@
 +        await SiteDataManager.updateSites();
 +      }
 +      this.#clearSiteDataTarget = null;
-+      this.#hidePopup();
++      Glean.trustpanel.clearCookiesConfirmed.record();
++      this.#hidePopup(CLOSING_REASONS.SITE_DATA_CLEARED);
 +    } catch (error) {
 +      console.error(error);
 +      Services.prompt.alert(window, "Could not clear site data",
@@ -84,10 +87,10 @@
 +    }
    }
  
-   #toggleTrackingProtection() {
+   #cancelClearSiteData() {
 --- a/browser/components/controlcenter/content/trustPanel.inc.xhtml
 +++ b/browser/components/controlcenter/content/trustPanel.inc.xhtml
-@@ -131,6 +131,17 @@
+@@ -137,6 +137,17 @@
        <toolbarseparator></toolbarseparator>
        <vbox class="trustpanel-section">
          <label data-l10n-id="trustpanel-clear-cookies-description"></label>

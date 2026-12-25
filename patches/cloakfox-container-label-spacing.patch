@@ -1,5 +1,11 @@
+diff --git a/browser/components/contextualidentity/content/usercontext.css b/browser/components/contextualidentity/content/usercontext.css
 --- a/browser/components/contextualidentity/content/usercontext.css
 +++ b/browser/components/contextualidentity/content/usercontext.css
-@@ -359,0 +360,2 @@
-+    /* XUL hbox does not apply flex gap between the reordered icon and label. */
+@@ -317,6 +317,7 @@
+ 
+   @media -moz-pref("browser.nova.enabled") {
+     color: var(--identity-color);
 +    margin-inline-start: 6px;
+     /* Reorder hack; fix the DOM order and drop it once nova ships (Bug 2046350). */
+     order: 2;
+   }

@@ -46,7 +46,7 @@ diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
 diff --git a/dom/ipc/ContentParent.h b/dom/ipc/ContentParent.h
 --- a/dom/ipc/ContentParent.h
 +++ b/dom/ipc/ContentParent.h
-@@ -363,16 +363,21 @@
+@@ -375,16 +375,21 @@
    // processes; if false, existing mappings are still valid but the data has
    // been updated and so full reflows are in order.
    static void NotifyUpdatedFonts(bool aFullRebuild);
@@ -71,7 +71,7 @@ diff --git a/dom/ipc/ContentParent.h b/dom/ipc/ContentParent.h
 diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
 --- a/dom/ipc/PContent.ipdl
 +++ b/dom/ipc/PContent.ipdl
-@@ -1162,16 +1162,23 @@
+@@ -1186,16 +1186,23 @@
          nsStructuredCloneContainer aState);
  
      async RemoveFromBFCache(MaybeDiscardedBrowsingContext aContext);
@@ -98,32 +98,23 @@ diff --git a/dom/ipc/PContent.ipdl b/dom/ipc/PContent.ipdl
 diff --git a/ipc/ipdl/sync-messages.ini b/ipc/ipdl/sync-messages.ini
 --- a/ipc/ipdl/sync-messages.ini
 +++ b/ipc/ipdl/sync-messages.ini
-@@ -368,15 +368,21 @@
+@@ -367,6 +367,12 @@
+ description = Reflection is cold code, but synchronous by spec.
  [PWebGL::SyncPing]
  description = Used to throttle a lot of async WebGL command messages.
- # -
- [PIPCClientCerts::FindObjects]
- description = Finds certificates and private keys in the parent process. As this is called from PKCS#11, there is no way to make this asynchronous.
- [PIPCClientCerts::Sign]
- description = Performs a signature on given data with a key corresponding to the given identifier. This is called from PKCS#11, so there is no way to make this asynchronous.
- # -
++# -
 +[PContent::RoverfoxStoragePut]
 +description = Writes a roverfox-namespaced preference to the parent process. Synchronous to ensure the value is available in Firefox Preferences before any worker content process starts.
 +# -
 +[PContent::RoverfoxStorageGet]
 +description = Reads a roverfox-namespaced preference from the parent process for cross-process fingerprint storage synchronization. Only used during initial fingerprint reads in worker processes.
-+# -
+ # -
  [PRemoteQuotaObject::MaybeUpdateSize]
  description = This must be synchronous until quota file streams become non-blocking. The synchronous message is never used on the main thread or the PBackground thread or a DOM worker threed.
- 
- #############################################################
- #          AVOID ADDING NEW MESSAGES TO THIS FILE           #
- #                see comment at top of file                 #
- #############################################################
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
-@@ -7355,16 +7355,18 @@
+@@ -7400,16 +7400,18 @@
      PREF_LIST_ENTRY("spellchecker.dictionary"),
      PREF_LIST_ENTRY("test.char"),
      PREF_LIST_ENTRY("Test.IPC."),

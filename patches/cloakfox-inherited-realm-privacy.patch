@@ -1,7 +1,7 @@
 diff --git a/dom/ipc/WindowGlobalActor.cpp b/dom/ipc/WindowGlobalActor.cpp
 --- a/dom/ipc/WindowGlobalActor.cpp
 +++ b/dom/ipc/WindowGlobalActor.cpp
-@@ -214,17 +214,17 @@
+@@ -209,17 +209,17 @@
        aActorSvc->GetJSWindowActorProtocol(aName);
    if (!proto) {
      aRv.ThrowNotFoundError(nsPrintfCString("No such JSWindowActor '%s'",
@@ -23,7 +23,7 @@ diff --git a/dom/ipc/WindowGlobalActor.cpp b/dom/ipc/WindowGlobalActor.cpp
 diff --git a/dom/ipc/WindowGlobalActor.h b/dom/ipc/WindowGlobalActor.h
 --- a/dom/ipc/WindowGlobalActor.h
 +++ b/dom/ipc/WindowGlobalActor.h
-@@ -41,16 +41,17 @@
+@@ -47,16 +47,17 @@
   protected:
    virtual ~WindowGlobalActor() = default;
  

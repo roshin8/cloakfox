@@ -23,7 +23,7 @@ diff --git a/cloakcfg/MaskConfig.hpp b/cloakcfg/MaskConfig.hpp
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
-@@ -786,38 +786,27 @@
+@@ -855,38 +855,27 @@
  }
  
  void ClientWebGLContext::SetUnpackColorSpace(
@@ -70,7 +70,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  }
  
  void ClientWebGLContext::GetContextAttributes(
-@@ -828,50 +817,25 @@
+@@ -897,50 +886,25 @@
    if (!notLost) {
      return;
    }
@@ -130,7 +130,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  ClientWebGLContext::SetDimensions(const int32_t signedWidth,
                                    const int32_t signedHeight) {
    const FuncScope funcScope(*this, "<SetDimensions>");
-@@ -2270,21 +2234,81 @@
+@@ -2337,21 +2301,81 @@
    retval.setNull();
    RefPtr<webgl::NotLostData> notLost(mNotLost);
    if (!notLost) {
@@ -214,7 +214,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
        return;
      }
      if (std::holds_alternative<double>(value)) {
-@@ -2294,43 +2318,17 @@
+@@ -2361,43 +2385,17 @@
      if (std::holds_alternative<bool>(value)) {
        retval.set(JS::BooleanValue(std::get<bool>(value)));
        return;
@@ -259,7 +259,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    };
    const auto fnSetRetval_Tex = [&](const GLenum texTarget) {
      const auto& texUnit = state.mTexUnits[state.mActiveTexUnit];
-@@ -2429,18 +2427,17 @@
+@@ -2496,18 +2494,17 @@
  
      // -
      // Array returns
@@ -279,7 +279,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
            cx, this,
            MaskConfig::MParamGL<std::array<float, 2UL>>(
                pname, limits.pointSizeRange, mIsWebGL2),
-@@ -2454,26 +2451,24 @@
+@@ -2521,26 +2518,24 @@
                pname, limits.lineWidthRange, mIsWebGL2),
            rv));
        return;
@@ -308,7 +308,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
        auto maxViewportDim = BitwiseCast<int32_t>(limits.maxViewportDim);
        const auto dims = std::array<int32_t, 2>{maxViewportDim, maxViewportDim};
        retval.set(Create<dom::Int32Array>(
-@@ -2483,26 +2478,24 @@
+@@ -2550,26 +2545,24 @@
            rv));
        return;
      }
@@ -337,7 +337,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
            state.mCompressedTextureFormats.begin(),
            state.mCompressedTextureFormats.end());
        retval.set(Create<dom::Uint32Array>(
-@@ -2648,19 +2641,24 @@
+@@ -2715,19 +2708,24 @@
  
        case LOCAL_GL_RENDERER: {
          bool allowRenderer = StaticPrefs::webgl_enable_renderer_query();
@@ -365,7 +365,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
          break;
        }
  
-@@ -2829,19 +2827,17 @@
+@@ -2896,19 +2894,17 @@
          case LOCAL_GL_TRANSFORM_FEEDBACK_PAUSED:
            retval.setBoolean(*maybe);
            return;
@@ -389,7 +389,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
 diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
 --- a/dom/canvas/ClientWebGLContext.h
 +++ b/dom/canvas/ClientWebGLContext.h
-@@ -1085,17 +1085,16 @@
+@@ -1095,17 +1095,16 @@
    void SetUnpackColorSpace(dom::PredefinedColorSpace);
  
    // -

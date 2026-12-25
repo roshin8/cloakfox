@@ -1,7 +1,7 @@
 diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
 --- a/dom/base/Element.cpp
 +++ b/dom/base/Element.cpp
-@@ -1197,32 +1197,67 @@
+@@ -1198,32 +1198,67 @@
  
    nsIFrame* frame = GetPrimaryFrame(FlushType::Layout);
    if (!frame || frame->HasAnyStateBits(NS_FRAME_IS_NONDISPLAY)) {
@@ -69,7 +69,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
  
  // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-loading-attribute
  static constexpr nsAttrValue::EnumTableEntry kLoadingTable[] = {
-@@ -6954,12 +6989,31 @@
+@@ -6998,12 +7033,31 @@
    while (parent && ShouldBeRetargeted(*this, *parent)) {
      OffsetResult result = GetUnretargetedOffsetsFor(*parent);
      rect += result.mRect.TopLeft();

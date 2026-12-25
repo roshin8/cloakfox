@@ -1,12 +1,7 @@
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
-@@ -319,39 +319,44 @@
- 
-   LoadBadUnderlineList();
-   LoadIconFontOverrideList();
- 
-   mFontPrefs = MakeUnique<FontPrefs>();
+@@ -333,8 +333,15 @@
  
    // Retire the persisted whitelist written by earlier Cloakfox builds. It
    // removed native UI fonts from the shared list before any document lookup.
@@ -23,15 +18,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    mFontFamilyWhitelistActive = !mEnabledFontsList.IsEmpty();
  
    // pref changes notification setup
-   NS_ASSERTION(!gFontListPrefObserver,
-                "There has been font list pref observer already");
-   gFontListPrefObserver = new gfxFontListPrefObserver();
-   NS_ADDREF(gFontListPrefObserver);
- 
-   Preferences::RegisterPrefixCallbacks(FontListPrefChanged, kObservedPrefs);
- 
-   nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
-   if (obs) {
+@@ -350,12 +357,10 @@
      obs->AddObserver(gFontListPrefObserver, LOCALES_CHANGED_TOPIC, false);
    }
  
@@ -48,17 +35,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  
    RegisterStrongMemoryReporter(MakeAndAddRef<MemoryReporter>());
  
-   // initialize lang group pref font defaults (i.e. serif/sans-serif)
-   mDefaultGenericsLangGroup.AppendElements(std::size(gPrefLangNames));
-   for (uint32_t i = 0; i < std::size(gPrefLangNames); i++) {
-     nsAutoCString prefDefaultFontType("font.default.");
-     prefDefaultFontType.Append(GetPrefLangName(eFontPrefLang(i)));
-@@ -388,20 +393,18 @@
- 
-   Preferences::UnregisterPrefixCallbacks(FontListPrefChanged, kObservedPrefs);
- 
-   nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
-   if (obs) {
+@@ -402,10 +407,8 @@
      obs->RemoveObserver(gFontListPrefObserver, LOCALES_CHANGED_TOPIC);
    }
  
@@ -71,17 +48,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    NS_RELEASE(gFontListPrefObserver);
  
    delete mSharedFontList.exchange(nullptr);
- }
- 
- FontVisibility gfxPlatformFontList::GetFontVisibility(nsCString& aFont,
-                                                       bool& aFound) {
-   AutoLock lock(mLock);
-@@ -581,20 +584,21 @@
- 
-   missingFonts.Sort();
-   aMissingFonts.Append(StringJoin("|"_ns, missingFonts));
- }
- 
+@@ -595,10 +598,11 @@
  /* static */
  void gfxPlatformFontList::FontWhitelistPrefChanged(const char* aPref,
                                                     void* aClosure) {
@@ -95,17 +62,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  }
  
  void gfxPlatformFontList::ApplyWhitelist() {
-   uint32_t numFonts = mEnabledFontsList.Length();
-   if (!mFontFamilyWhitelistActive) {
-     return;
-   }
-   nsTHashSet<nsCString> familyNamesWhitelist;
-@@ -770,16 +774,19 @@
-     CancelLoader();
- 
-     // Clear cached family records that will no longer be valid.
-     for (auto& f : mReplacementCharFallbackFamily) {
-       f = FontFamily();
+@@ -784,6 +788,9 @@
      }
  
      gfxFontUtils::GetPrefsFontList(kFontSystemWhitelistPref, mEnabledFontsList);
@@ -115,8 +72,3 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
      mFontFamilyWhitelistActive = !mEnabledFontsList.IsEmpty();
  
      LoadIconFontOverrideList();
-   }
- 
-   // From here, gfxPlatformFontList::IsInitialized will return true,
-   // unless InitFontListForPlatform() fails and we reset it below.
-   if (MOZ_UNLIKELY(!++mFontlistInitCount)) {

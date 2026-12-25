@@ -22,7 +22,7 @@ index 2ce03b433c84fd9889c7748c8b92661657dd4ec5..9204b4f9aac5bec63604895e0b902b2f
  #include "AudioWorklet.h"
  #include "AudioWorkletImpl.h"
  #include "PlayingRefChangeHandler.h"
-@@ -55,20 +61,22 @@
+@@ -56,20 +62,22 @@
    nsString mMessage;
  };
  
@@ -47,7 +47,7 @@ index 2ce03b433c84fd9889c7748c8b92661657dd4ec5..9204b4f9aac5bec63604895e0b902b2f
    MOZ_CAN_RUN_SCRIPT
    void ConstructProcessor(AudioWorkletImpl* aWorkletImpl,
                            const nsAString& aName,
-@@ -147,16 +155,51 @@
+@@ -148,16 +156,51 @@
      // This is equivalent to setting [[callable process]] to false.
      mProcessor.reset();
    }
@@ -99,7 +99,7 @@ index 2ce03b433c84fd9889c7748c8b92661657dd4ec5..9204b4f9aac5bec63604895e0b902b2f
    // released by the MTG.  That occurs on the rendering thread except during
    // process shutdown, in which case NotifyForcedShutdown() is called on the
    // rendering thread.
-@@ -534,16 +577,17 @@
+@@ -539,16 +582,17 @@
      const auto& channelData = input.ChannelData<float>();
      const auto& float32Arrays = mInputs.mPorts[i].mFloat32Arrays;
      JS::AutoCheckCannotGC nogc;
@@ -117,7 +117,7 @@ index 2ce03b433c84fd9889c7748c8b92661657dd4ec5..9204b4f9aac5bec63604895e0b902b2f
    for (size_t i = 0; i < mParamTimelines.Length(); ++i) {
      const auto& float32Arrays = mParameters.mFloat32Arrays[i];
      size_t length = JS_GetTypedArrayLength(float32Arrays);
-@@ -557,22 +601,39 @@
+@@ -562,22 +606,39 @@
      }
      JS::AutoCheckCannotGC nogc;
      bool isShared;
@@ -158,7 +158,7 @@ index 2ce03b433c84fd9889c7748c8b92661657dd4ec5..9204b4f9aac5bec63604895e0b902b2f
       * Note that once an exception is thrown, the processor will output silence
       * throughout its lifetime.
       */
-@@ -792,19 +853,24 @@
+@@ -796,19 +857,24 @@
     * node name to parameter descriptor map.
     */
    nsTArray<NamedAudioParamTimeline> paramTimelines;

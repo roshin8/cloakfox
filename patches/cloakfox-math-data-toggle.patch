@@ -19,7 +19,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
  
  #include "MessageEventRunnable.h"
  #include "RuntimeService.h"
-@@ -6802,24 +6803,29 @@
+@@ -6794,24 +6795,29 @@
  static bool InstallCloakfoxWorkerMath(JSContext* aCx,
                                        JS::HandleObject aGlobal,
                                        uint32_t aSeed) {
@@ -56,7 +56,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2431,16 +2431,23 @@
+@@ -2465,16 +2465,23 @@
    mirror: always
  
  # Opt-in page activity privacy; browser focus and lifecycle stay real.

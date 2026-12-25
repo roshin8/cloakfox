@@ -149,7 +149,7 @@ diff --git a/dom/base/AudioFingerprintManager.h b/dom/base/AudioFingerprintManag
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -138,16 +138,17 @@
+@@ -137,16 +137,17 @@
      "!UseCounterList.h",
      "!UseCounterWorkerList.h",
      "AbstractRange.h",
@@ -167,7 +167,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "BodyUtil.h",
      "BorrowedAttrInfo.h",
      "CacheExpirationTime.h",
-@@ -298,16 +299,21 @@
+@@ -300,16 +301,21 @@
      "UseCounterMetrics.h",
      "UserActivation.h",
      "VideoFrameProvider.h",
@@ -210,7 +210,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "mozilla/dom/BrowsingContext.h"
  #include "mozilla/dom/CSPEvalChecker.h"
  #include "mozilla/dom/CallbackDebuggerNotification.h"
-@@ -7790,16 +7791,39 @@
+@@ -7638,16 +7639,39 @@
  
  void nsGlobalWindowInner::UpdateSharedWorkerTimezoneOverride(
      const nsAString& aTimezoneOverride) {
@@ -533,12 +533,7 @@ diff --git a/dom/media/webaudio/AudioBuffer.cpp b/dom/media/webaudio/AudioBuffer
 diff --git a/dom/media/webaudio/moz.build b/dom/media/webaudio/moz.build
 --- a/dom/media/webaudio/moz.build
 +++ b/dom/media/webaudio/moz.build
-@@ -147,8 +147,11 @@
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
- FINAL_LIBRARY = "xul"
- LOCAL_INCLUDES += [".."]
+@@ -163,3 +163,6 @@
  
  # DOM Mask
  LOCAL_INCLUDES += ["/cloakcfg"]
@@ -548,7 +543,7 @@ diff --git a/dom/media/webaudio/moz.build b/dom/media/webaudio/moz.build
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -938,16 +938,22 @@
+@@ -941,16 +941,22 @@
  };
  
  // Font spacing seed interface for privacy-preserving font fingerprinting

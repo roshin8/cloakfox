@@ -127,7 +127,7 @@ diff --git a/dom/base/WebGLParamsManager.h b/dom/base/WebGLParamsManager.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -591,16 +591,24 @@
+@@ -597,16 +597,24 @@
  # SpeechVoicesManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
  SOURCES += ["SpeechVoicesManager.cpp"]
@@ -173,7 +173,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "js/Id.h"
  #include "js/PropertyAndElement.h"  // JS_DefineProperty, JS_GetProperty
  #include "js/PropertyDescriptor.h"
-@@ -8122,16 +8123,61 @@
+@@ -7970,16 +7971,61 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setSpeechVoices", undef);
@@ -284,7 +284,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  #include "ClientWebGLExtensions.h"
  #include "HostWebGLContext.h"
  #include "TexUnpackBlob.h"
-@@ -776,38 +784,92 @@
+@@ -845,38 +853,92 @@
  }
  
  void ClientWebGLContext::SetUnpackColorSpace(
@@ -386,7 +386,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  ClientWebGLContext::SetDimensions(const int32_t signedWidth,
                                    const int32_t signedHeight) {
    const FuncScope funcScope(*this, "<SetDimensions>");
-@@ -994,28 +1056,38 @@
+@@ -1066,28 +1128,38 @@
    }
  
    return true;
@@ -435,7 +435,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  // -------
  
  uvec2 ClientWebGLContext::DrawingBufferSize() {
-@@ -2174,16 +2246,67 @@
+@@ -2241,16 +2313,67 @@
    RefPtr<webgl::NotLostData> notLost(mNotLost);
    if (!notLost) {
      return;
@@ -503,7 +503,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    const auto fnSetRetval_Tex = [&](const GLenum texTarget) {
      const auto& texUnit = state.mTexUnits[state.mActiveTexUnit];
      const auto tex = Find(texUnit.texByTarget, texTarget, nullptr);
-@@ -2279,59 +2402,94 @@
+@@ -2346,59 +2469,94 @@
        retval.setBoolean(state.mIsEnabledMap[LOCAL_GL_DEPTH_CLAMP]);
        return;
  
@@ -613,7 +613,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
        case LOCAL_GL_COPY_READ_BUFFER_BINDING:
          fnSetRetval_Buffer(LOCAL_GL_COPY_READ_BUFFER);
          return;
-@@ -2501,28 +2659,50 @@
+@@ -2568,28 +2726,50 @@
        case dom::WEBGL_debug_renderer_info_Binding::UNMASKED_RENDERER_WEBGL: {
          if (!IsExtensionEnabled(WebGLExtensionID::WEBGL_debug_renderer_info)) {
            EnqueueError_ArgEnum("pname", pname);
@@ -664,7 +664,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
                auto randomValue = RandomUint64();
                if (randomValue.isSome()) {
                  uint64_t value = randomValue.value();
-@@ -2624,17 +2804,19 @@
+@@ -2691,17 +2871,19 @@
          case LOCAL_GL_TRANSFORM_FEEDBACK_PAUSED:
            retval.setBoolean(*maybe);
            return;
@@ -685,7 +685,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
            return;
          }
  
-@@ -3012,16 +3194,34 @@
+@@ -3079,16 +3261,34 @@
  }
  
  already_AddRefed<WebGLShaderPrecisionFormatJS>
@@ -720,7 +720,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
        webgl::GetShaderPrecisionFormatArgs{shadertype, precisiontype};
    const auto found = MaybeFind(shaderPrecisions, args);
    if (!found) {
-@@ -6385,30 +6585,53 @@
+@@ -6475,30 +6675,53 @@
  }
  
  bool ClientWebGLContext::IsSupported(const WebGLExtensionID ext,
@@ -777,7 +777,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
 diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
 --- a/dom/canvas/ClientWebGLContext.h
 +++ b/dom/canvas/ClientWebGLContext.h
-@@ -1084,16 +1084,21 @@
+@@ -1094,16 +1094,21 @@
    }
    void SetUnpackColorSpace(dom::PredefinedColorSpace);
  
@@ -802,7 +802,7 @@ diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -178,16 +178,20 @@
+@@ -179,16 +179,20 @@
  ]
  
  # Suppress warnings from third-party code.
@@ -826,7 +826,7 @@ diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -939,16 +939,28 @@
+@@ -942,16 +942,28 @@
  };
  
  // Screen color depth for per-context screen spoofing

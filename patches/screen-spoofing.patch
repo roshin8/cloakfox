@@ -162,12 +162,7 @@ diff --git a/dom/base/ScreenDimensionManager.h b/dom/base/ScreenDimensionManager
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -261,16 +261,17 @@
-     "ProfilerCounter.h",
-     "RadioGroupContainer.h",
-     "Range.h",
-     "RequestCallbackManager.h",
-     "ResizeObserver.h",
+@@ -268,6 +268,7 @@
      "ResponsiveImageSelector.h",
      "RoverfoxStorageManager.h",
      "SameProcessMessageQueue.h",
@@ -175,17 +170,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "ScreenLuminance.h",
      "ScreenOrientation.h",
      "Selection.h",
-     "SerializedStackHolder.h",
-     "ShadowIncludingTreeIterator.h",
-     "ShadowRoot.h",
-     "SpeculationRules.h",
-     "SpeculationRuleSet.h",
-@@ -483,16 +484,17 @@
-     "RadioGroupContainer.cpp",
-     "Range.cpp",
-     "RangeUtils.cpp",
-     "RemoteOuterWindowProxy.cpp",
-     "ResizeObserver.cpp",
+@@ -494,6 +495,7 @@
      "ResponsiveImageSelector.cpp",
      "RoverfoxStorageManager.cpp",
      "SameProcessMessageQueue.cpp",
@@ -193,38 +178,18 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "ScreenLuminance.cpp",
      "ScreenOrientation.cpp",
      "ScriptableContentIterator.cpp",
-     "ScrollingMetrics.cpp",
-     "Selection.cpp",
-     "SelectionChangeEventDispatcher.cpp",
-     "SerializedStackHolder.cpp",
-     "ShadowRoot.cpp",
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -282,16 +282,17 @@
- #include "nsIScriptGlobalObject.h"
- #include "nsIScriptObjectPrincipal.h"
- #include "nsISerialEventTarget.h"
- #include "nsISimpleEnumerator.h"
+@@ -286,6 +286,7 @@
  #include "nsISizeOfEventTarget.h"
- #include "nsISlowScriptDebug.h"
  #include "nsISupportsPrimitives.h"
  #include "nsISupportsUtils.h"
 +#include "ScreenDimensionManager.h"
  #include "nsIThread.h"
  #include "nsITimedChannel.h"
  #include "nsIURI.h"
- #include "nsIWeakReference.h"
- #include "nsIWebBrowserChrome.h"
- #include "nsIWebNavigation.h"
- #include "nsIWebProgressListener.h"
- #include "nsIWidget.h"
-@@ -7758,16 +7759,62 @@
-   return NS_DispatchToCurrentThread(std::move(aRunnable));
- }
- 
- nsISerialEventTarget* nsGlobalWindowInner::SerialEventTarget() const {
-   MOZ_RELEASE_ASSERT(NS_IsMainThread());
+@@ -7611,6 +7612,52 @@
    return GetMainThreadSerialEventTarget();
  }
  
@@ -277,11 +242,6 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  Worklet* nsGlobalWindowInner::GetPaintWorklet(ErrorResult& aRv) {
    if (!mPaintWorklet) {
      nsIPrincipal* principal = GetPrincipal();
-     if (!principal) {
-       aRv.Throw(NS_ERROR_FAILURE);
-       return nullptr;
-     }
- 
 diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 --- a/dom/base/nsGlobalWindowInner.h
 +++ b/dom/base/nsGlobalWindowInner.h
@@ -402,7 +362,7 @@ diff --git a/dom/base/nsScreen.cpp b/dom/base/nsScreen.cpp
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -927,16 +927,28 @@
+@@ -930,16 +930,28 @@
    /**
     * Getter funcion for IntlUtils, which provides helper functions for
     * localization.
@@ -434,24 +394,17 @@ diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 diff --git a/gfx/src/moz.build b/gfx/src/moz.build
 --- a/gfx/src/moz.build
 +++ b/gfx/src/moz.build
-@@ -102,8 +102,11 @@
-     SOURCES["nsRectIntersectGenericNeon.cpp"].flags += CONFIG["NEON_FLAGS"]
- 
- if CONFIG["INTEL_ARCHITECTURE"]:
-     if CONFIG["SSE4_2_FLAGS"]:
-         DEFINES["USE_SSE4_2"] = True
-         LOCAL_INCLUDES += ["/third_party/xsimd/include"]
-         SOURCES += ["nsRectIntersectGenericSSE42.cpp"]
-         SOURCES["nsRectIntersectGenericSSE42.cpp"].flags += CONFIG["SSE4_2_FLAGS"]
+@@ -112,3 +112,6 @@
+     "nsRectIntersectGenericImpl.h",
+     "nsThebesFontEnumerator.h",
+ ]
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]
 diff --git a/gfx/src/nsDeviceContext.cpp b/gfx/src/nsDeviceContext.cpp
 --- a/gfx/src/nsDeviceContext.cpp
 +++ b/gfx/src/nsDeviceContext.cpp
-@@ -1,13 +1,14 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
+@@ -3,6 +3,7 @@
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
  
  #include "nsDeviceContext.h"
@@ -459,17 +412,7 @@ diff --git a/gfx/src/nsDeviceContext.cpp b/gfx/src/nsDeviceContext.cpp
  
  #include <algorithm>  // for max
  
- #include "gfxContext.h"
- #include "gfxPoint.h"    // for gfxSize
- #include "gfxTextRun.h"  // for gfxFontGroup
- #include "mozilla/LookAndFeel.h"
- #include "mozilla/ProfilerMarkers.h"
-@@ -191,16 +192,23 @@
- }
- 
- bool nsDeviceContext::GetScreenIsHDR() {
-   RefPtr<widget::Screen> screen = FindScreen();
-   return screen->GetIsHDR();
+@@ -196,6 +197,13 @@
  }
  
  nsSize nsDeviceContext::GetDeviceSurfaceDimensions() {
@@ -483,11 +426,6 @@ diff --git a/gfx/src/nsDeviceContext.cpp b/gfx/src/nsDeviceContext.cpp
    return GetRect().Size();
  }
  
- nsRect nsDeviceContext::GetRect() {
-   if (IsPrinterContext()) {
-     return {0, 0, mWidth, mHeight};
-   }
-   RefPtr<widget::Screen> screen = FindScreen();
 diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
 --- a/layout/style/nsMediaFeatures.cpp
 +++ b/layout/style/nsMediaFeatures.cpp

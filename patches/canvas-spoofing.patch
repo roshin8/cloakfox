@@ -118,7 +118,7 @@ diff --git a/dom/base/CanvasFingerprintManager.h b/dom/base/CanvasFingerprintMan
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -559,16 +559,24 @@
+@@ -565,16 +565,24 @@
      # Conflicts with windows.h's definition of LoadImage.
      "nsImageLoadingContent.cpp",
      # Because of OS X headers.
@@ -164,7 +164,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "WindowDestroyedEvent.h"
  #include "WindowNamedPropertiesHandler.h"
  #include "js/ComparisonOperators.h"
-@@ -7814,16 +7815,38 @@
+@@ -7662,16 +7663,38 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setAudioFingerprintSeed", undef);
@@ -229,12 +229,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
 --- a/dom/canvas/CanvasRenderingContext2D.cpp
 +++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -3,16 +3,20 @@
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
- #include "CanvasRenderingContext2D.h"
- 
- #include <algorithm>
+@@ -8,6 +8,10 @@
  #include <numbers>
  
  #include "CanvasImageCache.h"
@@ -244,18 +239,8 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +#include "mozilla/dom/WorkerScope.h"
  #include "CanvasUtils.h"
  #include "GeckoBindings.h"
- #include "ImageEncoder.h"
- #include "ImageRegion.h"
- #include "LayerUserData.h"
- #include "PseudoStyleType.h"
- #include "Units.h"
- #include "WindowRenderer.h"
-@@ -48,16 +52,17 @@
- #include "mozilla/SVGObserverUtils.h"
- #include "mozilla/ServoBindings.h"
- #include "mozilla/ServoCSSParser.h"
- #include "mozilla/ServoStyleSet.h"
- #include "mozilla/StaticPrefs_browser.h"
+ #include "ImageData.h"
+@@ -54,6 +58,7 @@
  #include "mozilla/StaticPrefs_gfx.h"
  #include "mozilla/TimeStamp.h"
  #include "mozilla/UniquePtr.h"
@@ -263,17 +248,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  #include "mozilla/dom/CanvasGradient.h"
  #include "mozilla/dom/CanvasPath.h"
  #include "mozilla/dom/CanvasPattern.h"
- #include "mozilla/dom/CanvasRenderingContext2DBinding.h"
- #include "mozilla/dom/DOMMatrix.h"
- #include "mozilla/dom/Document.h"
- #include "mozilla/dom/BrowsingContext.h"
- #include "mozilla/dom/FontFaceSet.h"
-@@ -2306,16 +2311,45 @@
-         out_imageSize->height,
-         out_imageSize->width * out_imageSize->height * 4);
-     if (aExtractionBehavior == CanvasUtils::ImageExtraction::Randomize) {
-       nsRFPService::RandomizePixels(
-           GetCookieJarSettings(), PrincipalOrNull(), ret.get(),
+@@ -2358,6 +2363,35 @@
            out_imageSize->width, out_imageSize->height,
            out_imageSize->width * out_imageSize->height * 4,
            SurfaceFormat::A8R8G8B8_UINT32);
@@ -309,20 +284,11 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      }
    }
  
-   return ret;
- }
- 
- NS_IMETHODIMP
- CanvasRenderingContext2D::GetInputStream(
-@@ -6870,16 +6904,48 @@
-                   aWidth * 4, SurfaceFormat::R8G8B8A8, dstWriteRect.Size());
-     } else {
-       UnpremultiplyData(src, srcStride, SurfaceFormat::A8R8G8B8_UINT32, dst,
-                         aWidth * 4, SurfaceFormat::R8G8B8A8,
-                         dstWriteRect.Size());
+@@ -7045,6 +7079,38 @@
+       }
      }
    } while (false);
- 
++
 +  // Per-context canvas fingerprint noise
 +  {
 +    uint32_t userContextId = 0;
@@ -354,15 +320,9 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +                                                  canvasSeed);
 +    }
 +  }
-+
+ 
    readback->Unmap();
    *aRetval = darray;
-   return NS_OK;
- }
- 
- void CanvasRenderingContext2D::EnsureErrorTarget() {
-   if (sErrorTarget.get()) {
-     return;
 diff --git a/dom/canvas/CanvasUtils.cpp b/dom/canvas/CanvasUtils.cpp
 --- a/dom/canvas/CanvasUtils.cpp
 +++ b/dom/canvas/CanvasUtils.cpp
@@ -457,7 +417,7 @@ diff --git a/dom/canvas/CanvasUtils.cpp b/dom/canvas/CanvasUtils.cpp
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -175,16 +175,19 @@
+@@ -176,16 +176,19 @@
  
  TEST_DIRS += [
      "gtest",
@@ -480,7 +440,7 @@ diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -944,16 +944,22 @@
+@@ -947,16 +947,22 @@
  };
  
  // Audio fingerprint seed for per-context audio fingerprinting

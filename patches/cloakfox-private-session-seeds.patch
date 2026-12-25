@@ -1,6 +1,6 @@
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -21145,6 +21145,16 @@
+@@ -21898,6 +21898,16 @@
  }
  
  nsICookieJarSettings* Document::CookieJarSettings() {
@@ -17,7 +17,7 @@
    // If we are here, this is probably a javascript: URL document. In any case,
    // we must have a nsCookieJarSettings. Let's create it.
    if (!mCookieJarSettings) {
-@@ -21205,6 +21215,7 @@
+@@ -21958,6 +21968,7 @@
        }
      }
  
@@ -25,7 +25,7 @@
      if (auto* wgc = GetWindowGlobalChild()) {
        net::CookieJarSettingsArgs csArgs;
  
-@@ -21218,6 +21229,7 @@
+@@ -21971,6 +21982,7 @@
      }
    }
  
@@ -67,7 +67,7 @@
    if (!StringBeginsWith(aPrefName, "roverfox.s."_ns) &&
 --- a/dom/ipc/ContentParent.h
 +++ b/dom/ipc/ContentParent.h
-@@ -370,6 +370,9 @@
+@@ -382,6 +382,9 @@
  
    mozilla::ipc::IPCResult RecvRoverfoxStoragePut(
        const nsCString& aPrefName, const nsCString& aValue);
@@ -79,7 +79,7 @@
  
 --- a/dom/ipc/PContent.ipdl
 +++ b/dom/ipc/PContent.ipdl
-@@ -1175,6 +1175,9 @@
+@@ -1198,6 +1198,9 @@
      // Roverfox: read a namespaced pref from parent (cross-process sync)
      sync RoverfoxStorageGet(nsCString prefName) returns (nsCString value);
  
@@ -91,7 +91,7 @@
      async InitStreamFilter(uint64_t channelId, nsString addonId)
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -6767,12 +6767,16 @@
+@@ -6759,12 +6759,16 @@
    static thread_local uint32_t seed = 0;
    static thread_local std::string previousSnapshot;
    static thread_local nsString previousPartition;
@@ -111,7 +111,7 @@
    return seed;
 --- a/ipc/ipdl/sync-messages.ini
 +++ b/ipc/ipdl/sync-messages.ini
-@@ -376,6 +376,9 @@
+@@ -371,6 +371,9 @@
  [PContent::RoverfoxStoragePut]
  description = Writes a roverfox-namespaced preference to the parent process. Synchronous to ensure the value is available in Firefox Preferences before any worker content process starts.
  # -
@@ -121,10 +121,11 @@
  [PContent::RoverfoxStorageGet]
  description = Reads a roverfox-namespaced preference from the parent process for cross-process fingerprint storage synchronization. Only used during initial fingerprint reads in worker processes.
  # -
+diff --git a/netwerk/base/LoadInfo.cpp b/netwerk/base/LoadInfo.cpp
 --- a/netwerk/base/LoadInfo.cpp
 +++ b/netwerk/base/LoadInfo.cpp
-@@ -1193,6 +1193,11 @@
-         shouldResistFingerprinting);
+@@ -1168,6 +1168,11 @@
+     }
    }
  
 +  if (NS_IsMainThread() && mOriginAttributes.IsPrivateBrowsing() &&
@@ -263,7 +264,7 @@
     * principal. It returns the same cookiePermission also in case it changes
 --- a/netwerk/ipc/NeckoChannelParams.ipdlh
 +++ b/netwerk/ipc/NeckoChannelParams.ipdlh
-@@ -72,6 +72,8 @@
+@@ -71,6 +71,8 @@
    CookiePermissionData[] cookiePermissions;
    bool isFixed;
    nsString partitionKey;
@@ -274,7 +275,7 @@
    uint64_t topLevelWindowContextId;
 --- a/toolkit/components/resistfingerprinting/nsRFPService.cpp
 +++ b/toolkit/components/resistfingerprinting/nsRFPService.cpp
-@@ -461,6 +461,7 @@
+@@ -466,6 +466,7 @@
      OriginAttributesPattern pattern;
      pattern.mPrivateBrowsingId.Construct(1);
      ClearBrowsingSessionKey(pattern);
@@ -282,7 +283,7 @@
    }
  
    if (!strcmp(IDLE_TOPIC, aTopic)) {
-@@ -1321,6 +1322,25 @@
+@@ -1326,6 +1327,25 @@
  // ============================================================================
  // ============================================================================
  // Randomization Stuff

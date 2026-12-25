@@ -17,7 +17,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  #include <algorithm>
  #include <cstddef>
  
-@@ -1441,17 +1442,39 @@
+@@ -1508,17 +1509,39 @@
  
    nsRFPService::PotentiallyDumpImage(PrincipalOrNull(), dataSurface);
    if (aExtractionBehavior == CanvasUtils::ImageExtraction::Randomize) {
@@ -58,7 +58,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      mozilla::CanvasUtils::ImageExtraction extractionBehavior,
      const nsACString& randomizationKey, nsIInputStream** out_stream) {
    RefPtr<webgl::NotLostData> notLost(mNotLost);
-@@ -5675,16 +5698,36 @@
+@@ -5765,16 +5788,36 @@
                range->size_bytes(), pii->elementsPerPixel, pii->bytesPerElement,
                alphaChannelOffset, hasAlphaChannel);
          }
@@ -95,7 +95,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    }
    const auto& child = notLost->outOfProcess;
    child->FlushPendingCmds();
-@@ -5722,16 +5765,18 @@
+@@ -5812,16 +5855,18 @@
    const auto destSubrect = dest.subspan(byteOffset);
  
    for (const auto i : IntegerRange(subrect.height)) {
@@ -114,7 +114,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    MOZ_ASSERT(GetChild());
  
    RefPtr<dom::HTMLCanvasElement::SurfaceSnapshotPromise::Private> promise =
-@@ -5758,30 +5803,34 @@
+@@ -5848,30 +5893,34 @@
  
    CheckedInt<size_t> checkedStride = CheckedInt<size_t>(size.x) * 4;
    CheckedInt<size_t> checkedByteSize = checkedStride * size.y;
@@ -150,7 +150,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
          // Move shmem to RAII
          webgl::RaiiShmem shmem{
              child,
-@@ -5849,16 +5898,20 @@
+@@ -5939,16 +5988,20 @@
            const auto srcSubrect = shmemBytes.subspan(byteOffset);
            const auto destSubrect = pixels.subspan(byteOffset);
  

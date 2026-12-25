@@ -41,7 +41,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
  #include "mozilla/ThreadSafety.h"
  #include "mozilla/ThrottledEventQueue.h"
  #include "mozilla/dom/BrowsingContextGroup.h"
-@@ -6730,16 +6736,78 @@
+@@ -6722,16 +6728,78 @@
  
    event->SetTrusted(true);
  
@@ -120,7 +120,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
    }
  
    if (IsSharedWorker()) {
-@@ -6777,103 +6845,22 @@
+@@ -6769,103 +6837,22 @@
      uint32_t ucid = GetOriginAttributes().mUserContextId;
      nsAutoString tz;
      if (mozilla::dom::TimezoneManager::GetTimezone(ucid, tz) && !tz.IsEmpty()) {

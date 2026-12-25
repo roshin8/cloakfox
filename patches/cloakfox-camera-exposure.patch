@@ -9,7 +9,7 @@ diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
  
  #include "AudioCaptureTrack.h"
  #include "AudioDeviceInfo.h"
-@@ -3449,6 +3450,7 @@
+@@ -3457,6 +3458,7 @@
        principal->OriginAttributesRef().mUserContextId);
    const auto flag = cfg.find("mediaDevices:enabled");
    const bool maskLabels = flag != cfg.end() && flag->is_boolean();
@@ -17,7 +17,7 @@ diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
    // Website label settings are separate from permission-picker nicknames.
    const int32_t cameraLabelStyle = Preferences::GetInt(
        "cloakfox.camera.website_label_style", 0);
-@@ -3511,11 +3513,17 @@
+@@ -3519,11 +3521,17 @@
            [rawDevices = std::move(aDevices), windowId,
             resistFingerprinting, maskLabels,
             cameraLabelStyle, cameraCustomLabel, cameraLabels,

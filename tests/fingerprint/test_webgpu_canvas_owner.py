@@ -14,7 +14,7 @@ def test_native_webgpu_canvas_device_owner_boundary():
     predicate = device[start:device.index('\n}\n', start) + 3]
     canvas = (ROOT / 'dom/webgpu/CanvasContext.cpp').read_text()
     start = canvas.index('  if (mCanonicalGpuRequired && !aConfig.mDevice->mCanonicalGpu)')
-    gates = canvas[start:canvas.index('  mConfiguration.reset(', start)]
+    gates = canvas[start:canvas.index('  mConfiguration = std::make_unique<dom::GPUCanvasConfiguration>(', start)]
     start = canvas.index('gfx::CanvasPrivacyMetadata CanvasContext::GetCanvasPrivacyMetadata() const')
     metadata = canvas[start:canvas.index('already_AddRefed<gfx::SourceSurface> CanvasContext::GetSurfaceSnapshot', start)]
     privacy = (ROOT / 'gfx/2d/CanvasPrivacy.cpp').read_text()

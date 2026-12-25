@@ -20,7 +20,7 @@ diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
  #include "mozilla/StyleSheet.h"
  #include "mozilla/StyleSheetInlines.h"
  #include "mozilla/dom/BrowsingContextBinding.h"
-@@ -424,16 +426,23 @@
+@@ -442,16 +444,23 @@
    // Bug 1759772: Once HDR color is available, update each platform
    // LookAndFeel implementation to return StyleDynamicRange::High when
    // appropriate.
@@ -47,7 +47,7 @@ diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2438,16 +2438,22 @@
+@@ -2472,16 +2472,22 @@
  
  # Optional log/pow fingerprint noise. Atomic so worker realm creation can
  # read it safely; native precision is the default for data correctness.

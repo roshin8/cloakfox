@@ -1,7 +1,7 @@
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -3792,7 +3792,11 @@
+@@ -3802,7 +3802,11 @@
  
  double nsGlobalWindowInner::GetInnerWidth(CallerType aCallerType,
                                            ErrorResult& aError) {
@@ -14,7 +14,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
      if (auto value = MaskConfig::GetDouble("window.innerWidth"))
        return value.value();
    }
-@@ -3809,7 +3813,11 @@
+@@ -3819,7 +3823,11 @@
  
  double nsGlobalWindowInner::GetInnerHeight(CallerType aCallerType,
                                             ErrorResult& aError) {
@@ -27,7 +27,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
      if (auto value = MaskConfig::GetDouble("window.innerHeight"))
        return value.value();
    }
-@@ -3826,7 +3834,11 @@
+@@ -3836,7 +3844,11 @@
  
  int32_t nsGlobalWindowInner::GetOuterWidth(CallerType aCallerType,
                                             ErrorResult& aError) {
@@ -40,7 +40,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
      if (auto value = MaskConfig::GetInt32("window.outerWidth")) {
        return value.value();
      }
-@@ -3837,7 +3849,11 @@
+@@ -3847,7 +3859,11 @@
  
  int32_t nsGlobalWindowInner::GetOuterHeight(CallerType aCallerType,
                                              ErrorResult& aError) {

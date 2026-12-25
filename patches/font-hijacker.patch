@@ -1,9 +1,7 @@
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
-@@ -1,13 +1,14 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
+@@ -3,6 +3,7 @@
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
  
  #include "gfxPlatformFontList.h"
@@ -11,19 +9,9 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  
  #include "FontVisibilityProvider.h"
  #include "GeckoProfiler.h"
- #include "SharedFontList-impl.h"
- #include "base/eintr_wrapper.h"
- #include "gfxScriptItemizer.h"
- #include "gfxTextRun.h"
- #include "gfxUserFontSet.h"
-@@ -314,16 +315,63 @@
+@@ -328,6 +329,53 @@
  
-   mLangService = nsLanguageAtomService::GetService();
- 
-   LoadBadUnderlineList();
-   LoadIconFontOverrideList();
- 
-   mFontPrefs = MakeUnique<FontPrefs>();
+   mFontPrefs = std::make_unique<FontPrefs>();
  
 +  // Hijack the kFontSystemWhitelistPref pref
 +  if (std::vector<std::string> fontValues = MaskConfig::GetStringList("fonts");
@@ -75,22 +63,12 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    gfxFontUtils::GetPrefsFontList(kFontSystemWhitelistPref, mEnabledFontsList);
    mFontFamilyWhitelistActive = !mEnabledFontsList.IsEmpty();
  
-   // pref changes notification setup
-   NS_ASSERTION(!gFontListPrefObserver,
-                "There has been font list pref observer already");
-   gFontListPrefObserver = new gfxFontListPrefObserver();
-   NS_ADDREF(gFontListPrefObserver);
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -305,8 +305,11 @@
-     "icu",
- ]
- 
- LICENSED_UNDER += ["gfx-font-list"]
- LICENSED_UNDER["gfx-font-list"].paths = [
-     "gfxMacPlatformFontList.mm",
-     "gfxPlatformFontList.cpp",
+@@ -319,3 +319,6 @@
+     "gfxHarfBuzzShaper.h",
+     "SharedFontList-impl.h",
  ]
 +
 +# DOM Mask
@@ -150,19 +128,16 @@ diff --git a/layout/style/FontFace.cpp b/layout/style/FontFace.cpp
 diff --git a/layout/style/FontFaceImpl.cpp b/layout/style/FontFaceImpl.cpp
 --- a/layout/style/FontFaceImpl.cpp
 +++ b/layout/style/FontFaceImpl.cpp
-@@ -350,30 +350,24 @@
-     return;
-   }
-   mUserFontEntry->Load();
- }
- 
+@@ -354,21 +354,15 @@
  void FontFaceImpl::SetStatus(FontFaceLoadStatus aStatus) {
-   gfxFontUtils::AssertSafeThreadOrServoFontMetricsLocked();
+   gfxFontUtils::AssertSafeThreadOrServoFFILocked();
  
 -  if (mStatus == aStatus) {
 -    return;
 -  }
--
++  nsAutoCString fontFamily;
++  GetFamily(fontFamily);
+ 
 -  if (aStatus < mStatus) {
 -    // We're being asked to go backwards in status!  Normally, this shouldn't
 -    // happen.  But it can if the FontFace had a user font entry that had
@@ -170,24 +145,16 @@ diff --git a/layout/style/FontFaceImpl.cpp b/layout/style/FontFaceImpl.cpp
 -    // if we used a local() rule.  For now, just ignore the request to
 -    // go backwards in status.
 -    return;
--  }
--
--  mStatus = aStatus;
-+  nsAutoCString fontFamily;
-+  GetFamily(fontFamily);
-+
 +  if (IsFontAllowed(fontFamily)) {
 +    mStatus = FontFaceLoadStatus::Loaded;
 +  } else {
 +    mStatus = FontFaceLoadStatus::Error;
-+  }
- 
-   if (mInFontFaceSet) {
-     mFontFaceSet->OnFontFaceStatusChanged(this);
    }
  
-   for (FontFaceSetImpl* otherSet : mOtherFontFaceSets) {
-     otherSet->OnFontFaceStatusChanged(this);
+-  mStatus = aStatus;
+-
+   if (mInFontFaceSet) {
+     mFontFaceSet->OnFontFaceStatusChanged(this);
    }
 diff --git a/layout/style/FontFaceImpl.h b/layout/style/FontFaceImpl.h
 --- a/layout/style/FontFaceImpl.h
@@ -244,15 +211,10 @@ diff --git a/layout/style/FontFaceImpl.h b/layout/style/FontFaceImpl.h
 diff --git a/layout/style/moz.build b/layout/style/moz.build
 --- a/layout/style/moz.build
 +++ b/layout/style/moz.build
-@@ -364,8 +364,11 @@
-         "nsCSSPropsGenerated.inc",
-         script="GenerateCSSProperties.py",
-         entry_point="gen_ns_css_props",
-     )
-     CbindgenHeader(
-         "ServoStyleConsts.h",
-         inputs=["/servo/ports/geckolib", "/servo/components/style"],
-     )
+@@ -380,3 +380,6 @@
+     "nsTransitionManager.h",
+     "PaintWorkletImpl.h",
+ ]
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]

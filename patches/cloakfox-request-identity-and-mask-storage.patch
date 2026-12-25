@@ -139,7 +139,7 @@ diff --git a/dom/base/WebRTCIPManager.cpp b/dom/base/WebRTCIPManager.cpp
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -418,17 +418,17 @@
+@@ -419,17 +419,17 @@
            cfg["headers.Accept-Language"].get<std::string>().c_str());
      }
    }
@@ -158,7 +158,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
      mProxyInfo = aProxyInfo;
    }
  
-@@ -4036,17 +4036,17 @@
+@@ -4089,17 +4089,17 @@
    if (!mUpgradeProtocolCallback) {
      return NS_ERROR_FAILURE;
    }
@@ -180,7 +180,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
-@@ -588,18 +588,23 @@
+@@ -602,18 +602,23 @@
        nsDependentCString(trans->ConnectionInfo()->Origin()),
        trans->ConnectionInfo()->OriginPort(), host);
    MOZ_ASSERT(NS_SUCCEEDED(rv));
@@ -209,7 +209,7 @@ diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
 +++ b/netwerk/protocol/http/nsHttpChannel.cpp
-@@ -7882,18 +7882,20 @@
+@@ -7935,18 +7935,20 @@
    // updated because we can only know whether the site is exempted from
    // fingerprinting protection after we have the AntiTracking Info.
    //
@@ -235,7 +235,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
 diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/nsHttpConnection.cpp
 --- a/netwerk/protocol/http/nsHttpConnection.cpp
 +++ b/netwerk/protocol/http/nsHttpConnection.cpp
-@@ -2066,18 +2066,23 @@
+@@ -2137,18 +2137,23 @@
        nsDependentCString(trans->ConnectionInfo()->Origin()),
        trans->ConnectionInfo()->OriginPort(), result);
    MOZ_ASSERT(NS_SUCCEEDED(rv));
@@ -264,12 +264,7 @@ diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 --- a/netwerk/protocol/http/nsHttpHandler.cpp
 +++ b/netwerk/protocol/http/nsHttpHandler.cpp
-@@ -7,16 +7,17 @@
- 
- #include <bitset>
- 
- #include "ASpdySession.h"
- #include "AltServiceChild.h"
+@@ -11,6 +11,7 @@
  #include "EventTokenBucket.h"
  #include "HttpLog.h"
  #include "MaskConfig.hpp"
@@ -277,20 +272,12 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
  #include "LoadContextInfo.h"
  #include "SerializedLoadContext.h"
  #include "TRRServiceChannel.h"
- #include "Tickler.h"
- #include "mozilla/AntiTrackingRedirectHeuristic.h"
- #include "mozilla/AppShutdown.h"
- #include "mozilla/Base64.h"
- #include "mozilla/BasePrincipal.h"
-@@ -742,25 +743,57 @@
-             return NS_OK;
-           });
-     }
+@@ -730,17 +731,49 @@
    }
    // guard may call aCallback here
    return rv;
- }
- 
++}
++
 +// Request identity must use the channel's origin attributes, never the current
 +// JS window or process-wide header caches. Context 0 is an explicit container.
 +static std::optional<std::string> CloakfoxRequestHeader(
@@ -321,8 +308,8 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
 +    return nsCString(value->c_str());
 +  }
 +  return nsCString(UserAgent(aShouldResistFingerprinting));
-+}
-+
+ }
+ 
  nsresult nsHttpHandler::AddStandardRequestHeaders(
      nsHttpRequestHead* request, nsIURI* aURI, bool aIsHTTPS,
      ExtContentPolicyType aContentPolicyType, bool aShouldResistFingerprinting,
@@ -337,17 +324,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
                            nsHttpHeaderArray::eVarietyRequestDefault);
    if (NS_FAILED(rv)) return rv;
  
-   // MIME based content negotiation lives!
-   // Add the "Accept" header.  Note, this is set as an override because the
-   // service worker expects to see it.  The other "default" headers are
-   // hidden from service worker interception.
-   nsAutoCString accept;
-@@ -808,21 +841,24 @@
- 
-   // add the "Send Hint" header
-   if (mSafeHintEnabled || sParentalControlsEnabled) {
-     rv = request->SetHeader(nsHttp::Prefer, "safe"_ns, false,
-                             nsHttpHeaderArray::eVarietyRequestDefault);
+@@ -798,11 +831,14 @@
      if (NS_FAILED(rv)) return rv;
    }
  
@@ -364,17 +341,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
                              false, nsHttpHeaderArray::eVarietyRequestDefault);
    }
    return NS_OK;
- }
- 
- nsresult nsHttpHandler::AddConnectionHeader(nsHttpRequestHead* request,
-                                             uint32_t caps) {
-   // RFC2616 section 19.6.2 states that the "Connection: keep-alive"
-@@ -998,25 +1034,16 @@
-   return adjustUrgency(urgency, adjustment);
- }
- 
- //-----------------------------------------------------------------------------
- // nsHttpHandler <private>
+@@ -988,15 +1024,6 @@
  //-----------------------------------------------------------------------------
  
  const nsCString& nsHttpHandler::UserAgent(bool aShouldResistFingerprinting) {
@@ -390,17 +357,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
    if (aShouldResistFingerprinting && !mSpoofedUserAgent.IsEmpty()) {
      LOG(("using spoofed userAgent : %s\n", mSpoofedUserAgent.get()));
      return mSpoofedUserAgent;
-   }
- 
-   if (!mUserAgentOverride.IsVoid()) {
-     LOG(("using general.useragent.override : %s\n", mUserAgentOverride.get()));
-     return mUserAgentOverride;
-@@ -2137,21 +2164,16 @@
-   if (NS_SUCCEEDED(rv)) {
-     mAcceptLanguages.Assign(buf);
-   }
-   return rv;
- }
+@@ -2111,11 +2138,6 @@
  
  nsresult nsHttpHandler::SetAcceptEncodings(const char* aAcceptEncodings,
                                             bool isSecure, bool isDictionary) {
@@ -412,20 +369,10 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
    if (isDictionary) {
      mDictionaryAcceptEncodings = aAcceptEncodings;
    } else if (isSecure) {
-     mHttpsAcceptEncodings = aAcceptEncodings;
-   } else {
-     // use legacy list if a secure override is not specified
-     mHttpAcceptEncodings = aAcceptEncodings;
-     if (mHttpsAcceptEncodings.IsEmpty()) {
 diff --git a/netwerk/protocol/http/nsHttpHandler.h b/netwerk/protocol/http/nsHttpHandler.h
 --- a/netwerk/protocol/http/nsHttpHandler.h
 +++ b/netwerk/protocol/http/nsHttpHandler.h
-@@ -121,21 +121,22 @@
- 
-   [[nodiscard]] nsresult AddAcceptAndDictionaryHeaders(
-       nsIURI* aURI, ExtContentPolicyType aType, nsHttpRequestHead* aRequest,
-       bool aSecure, nsHttpChannel* aChan, void (*aSuspend)(nsHttpChannel*),
-       const std::function<bool(bool, DictionaryCacheEntry*)>& aCallback);
+@@ -125,11 +125,12 @@
    [[nodiscard]] nsresult AddStandardRequestHeaders(
        nsHttpRequestHead*, nsIURI* aURI, bool aIsHTTPS,
        ExtContentPolicyType aContentPolicyType, bool aShouldResistFingerprinting,
@@ -439,8 +386,3 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.h b/netwerk/protocol/http/nsHtt
  
    enum HttpVersion HttpVersion() { return mHttpVersion; }
    enum HttpVersion ProxyHttpVersion() { return mProxyHttpVersion; }
-   uint8_t RedirectionLimit() { return mRedirectionLimit; }
-   PRIntervalTime IdleTimeout() { return mIdleTimeout; }
-   PRIntervalTime SpdyTimeout() { return mSpdyTimeout; }
-   PRIntervalTime ResponseTimeout() {
-     return mResponseTimeoutEnabled ? mResponseTimeout : 0;

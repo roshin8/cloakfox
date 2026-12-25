@@ -1,7 +1,7 @@
 diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
 --- a/browser/components/sessionstore/SessionStore.sys.mjs
 +++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -4917,7 +4917,11 @@
+@@ -4928,7 +4928,11 @@
     */
    maybeDontRestoreTabs(aWindow) {
      // Don't restore the tabs if we restore the session at startup
@@ -13,11 +13,11 @@ diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/comp
 +    winData._maybeDontRestoreTabs = true;
    }
  
-   #isLastRestorableWindow() {
+   /**
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -7998,40 +7998,28 @@
+@@ -7846,40 +7846,28 @@
  void nsGlobalWindowInner::SetWebRTCIPv4(const nsAString& ipv4, ErrorResult& aRv) {
    uint32_t userContextId = 0;
    if (BrowsingContext* bc = GetBrowsingContext()) {
@@ -116,14 +116,9 @@ diff --git a/dom/events/TouchEvent.cpp b/dom/events/TouchEvent.cpp
 diff --git a/dom/events/moz.build b/dom/events/moz.build
 --- a/dom/events/moz.build
 +++ b/dom/events/moz.build
-@@ -187,8 +187,10 @@
-     "/dom/xml",
-     "/dom/xul",
-     "/js/xpconnect/wrappers",
-     "/layout/forms",
-     "/layout/generic",
-     "/layout/xul",
-     "/layout/xul/tree/",
+@@ -197,3 +197,5 @@
+     "ContentEventHandler.h",
+     "EventListenerService.h",
  ]
 +
 +LOCAL_INCLUDES += ["/cloakcfg"]
@@ -155,7 +150,7 @@ diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webs
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -994,22 +994,22 @@
+@@ -997,22 +997,22 @@
  // Timezone interface for per-context timezone spoofing
  partial interface Window {
    [Throws, Func="mozilla::dom::TimezoneManager::IsFunctionEnabledForWebIDL"]
@@ -269,10 +264,7 @@ diff --git a/gfx/thebes/gfxMacPlatformFontList.mm b/gfx/thebes/gfxMacPlatformFon
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
-@@ -1,14 +1,15 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+@@ -4,6 +4,7 @@
  
  #include "gfxPlatformFontList.h"
  #include "MaskConfig.hpp"
@@ -280,19 +272,9 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  
  #include "FontVisibilityProvider.h"
  #include "GeckoProfiler.h"
- #include "SharedFontList-impl.h"
- #include "base/eintr_wrapper.h"
- #include "gfxScriptItemizer.h"
- #include "gfxTextRun.h"
- #include "gfxUserFontSet.h"
-@@ -316,63 +317,19 @@
+@@ -330,53 +331,9 @@
  
-   mLangService = nsLanguageAtomService::GetService();
- 
-   LoadBadUnderlineList();
-   LoadIconFontOverrideList();
- 
-   mFontPrefs = MakeUnique<FontPrefs>();
+   mFontPrefs = std::make_unique<FontPrefs>();
  
 -  // Hijack the kFontSystemWhitelistPref pref
 -  if (std::vector<std::string> fontValues = MaskConfig::GetStringList("fonts");
@@ -347,17 +329,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    gfxFontUtils::GetPrefsFontList(kFontSystemWhitelistPref, mEnabledFontsList);
    mFontFamilyWhitelistActive = !mEnabledFontsList.IsEmpty();
  
-   // pref changes notification setup
-   NS_ASSERTION(!gFontListPrefObserver,
-                "There has been font list pref observer already");
-   gFontListPrefObserver = new gfxFontListPrefObserver();
-   NS_ADDREF(gFontListPrefObserver);
-@@ -1271,32 +1228,80 @@
-   MOZ_ASSERT(aFamilyArray.IsEmpty());
-   // This doesn't use ToArray, because the caller passes an AutoTArray.
-   aFamilyArray.SetCapacity(mFontFamilies.Count());
-   for (const auto& family : mFontFamilies.Values()) {
-     aFamilyArray.AppendElement(family);
+@@ -1285,6 +1242,54 @@
    }
  }
  
@@ -412,15 +384,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  already_AddRefed<gfxFont> gfxPlatformFontList::SystemFindFontForChar(
      FontVisibilityProvider* aFontVisibilityProvider, uint32_t aCh,
      uint32_t aNextCh, Script aRunScript, FontPresentation aPresentation,
-     const gfxFontStyle* aStyle, FontVisibility* aVisibility) {
-   AutoLock lock(mLock);
-   FontVisibility level = aFontVisibilityProvider
-                              ? aFontVisibilityProvider->GetFontVisibility()
-                              : FontVisibility::User;
-   MOZ_ASSERT(!mCodepointsWithNoFonts[level].test(aCh),
-              "don't call for codepoints already known to be unsupported");
- 
-   // Try to short-circuit font fallback for U+FFFD, used to represent
+@@ -1300,7 +1305,7 @@
    // encoding errors: just use cached family from last time U+FFFD was seen.
    // This helps speed up pages with lots of encoding errors, binary-as-text,
    // etc.
@@ -429,17 +393,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
      gfxFontEntry* fontEntry = nullptr;
      auto& fallbackFamily = mReplacementCharFallbackFamily[level];
      if (fallbackFamily.mShared) {
-       fontlist::Face* face =
-           fallbackFamily.mShared->FindFaceForStyle(SharedFontList(), *aStyle);
-       if (face) {
-         fontEntry = GetOrCreateFontEntryLocked(face, fallbackFamily.mShared);
-         *aVisibility = fallbackFamily.mShared->Visibility();
-@@ -1361,22 +1366,24 @@
-              " time: %dus cmaps: %d\n",
-              (common ? "common" : "global"), aCh, static_cast<int>(script),
-              (font ? font->GetFontEntry()->Name().get() : "<none>"),
-              int32_t(elapsed.ToMicroseconds()), cmapCount));
-   }
+@@ -1375,12 +1380,14 @@
  
    // no match? add to set of non-matching codepoints
    if (!font) {
@@ -456,17 +410,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
        mReplacementCharFallbackFamily[level] = fallbackFamily;
      }
    }
- 
-   // track system fallback time
-   static bool first = true;
-   if (first)
-     glean::fontlist::system_font_fallback_first.AccumulateRawDuration(elapsed);
-@@ -1420,16 +1427,17 @@
-       candidateFont = std::move(font);
-       candidateFamily = aFamily;
-     }
-     return nullptr;
-   };
+@@ -1434,6 +1441,7 @@
  
    if (SharedFontList()) {
      for (const auto name : defaultFallbacks) {
@@ -474,17 +418,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
        fontlist::Family* family =
            FindSharedFamily(aFontVisibilityProvider, nsDependentCString(name));
        if (!family || !IsVisibleToCSS(*family, level)) {
-         continue;
-       }
-       // XXX(jfkthame) Should we fire the async cmap-loader here, or let it
-       // always do a potential sync initialization of the family?
-       family->SearchAllFontsForChar(SharedFontList(), &data);
-@@ -1437,16 +1445,17 @@
-         RefPtr<gfxFont> font = check(data.mBestMatch, FontFamily(family));
-         if (font) {
-           return font.forget();
-         }
-       }
+@@ -1451,6 +1459,7 @@
      }
    } else {
      for (const auto name : defaultFallbacks) {
@@ -492,17 +426,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
        gfxFontFamily* fallback =
            FindFamilyByCanonicalName(nsDependentCString(name));
        if (!fallback || !IsVisibleToCSS(*fallback, level)) {
-         continue;
-       }
-       fallback->FindFontForChar(&data);
-       if (data.mBestMatch) {
-         RefPtr<gfxFont> font = check(data.mBestMatch, FontFamily(fallback));
-@@ -1469,16 +1478,17 @@
- }
- 
- already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
-     FontVisibilityProvider* aFontVisibilityProvider, uint32_t aCh,
-     uint32_t aNextCh, Script aRunScript, FontPresentation aPresentation,
+@@ -1483,6 +1492,7 @@
      const gfxFontStyle* aMatchStyle, uint32_t& aCmapCount,
      FontFamily& aMatchedFamily) {
    bool useCmaps = IsFontFamilyWhitelistActive() ||
@@ -510,17 +434,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
                    gfxPlatform::GetPlatform()->UseCmapsDuringSystemFallback();
    FontVisibility level = aFontVisibilityProvider
                               ? aFontVisibilityProvider->GetFontVisibility()
-                              : FontVisibility::User;
-   if (!useCmaps) {
-     // Allow platform-specific fallback code to try and find a usable font
-     gfxFontEntry* fe = PlatformGlobalFontFallback(
-         aFontVisibilityProvider, aCh, aRunScript, aMatchStyle, aMatchedFamily);
-@@ -1515,17 +1525,18 @@
- 
-   // otherwise, try to find it among local fonts
-   GlobalFontMatch data(aCh, aNextCh, *aMatchStyle, aPresentation);
-   if (SharedFontList()) {
-     fontlist::Family* families = SharedFontList()->Families();
+@@ -1529,7 +1539,8 @@
      if (families) {
        for (uint32_t i = 0; i < SharedFontList()->NumFamilies(); i++) {
          fontlist::Family& family = families[i];
@@ -530,17 +444,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
            continue;
          }
          if (!family.IsFullyInitialized() &&
-             StaticPrefs::gfx_font_rendering_fallback_async() &&
-             !XRE_IsParentProcess()) {
-           // Start loading all the missing charmaps; but this is async,
-           // so for now we just continue, ignoring this family.
-           StartCmapLoadingFromFamily(i);
-@@ -1541,17 +1552,18 @@
-         aMatchedFamily = FontFamily(data.mMatchedSharedFamily);
-         return data.mBestMatch->FindOrMakeFont(aMatchStyle);
-       }
-     }
-   } else {
+@@ -1555,7 +1566,8 @@
      // iterate over all font families to find a font that support the
      // character
      for (const RefPtr<gfxFontFamily>& family : mFontFamilies.Values()) {
@@ -550,17 +454,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
          continue;
        }
        // evaluate all fonts in this family for a match
-       family->FindFontForChar(&data);
-       if (data.mMatchDistance == 0.0) {
-         // no better style match is possible, so stop searching
-         break;
-       }
-@@ -1767,29 +1779,17 @@
- bool gfxPlatformFontList::FindAndAddFamiliesLocked(
-     FontVisibilityProvider* aFontVisibilityProvider,
-     StyleGenericFontFamily aGeneric, const nsACString& aFamily,
-     nsTArray<FamilyAndGeneric>* aOutput, FindFamiliesFlags aFlags,
-     gfxFontStyle* aStyle, nsAtom* aLanguage, gfxFloat aDevToCssSize) {
+@@ -1781,19 +1793,7 @@
    nsAutoCString key;
    GenerateFontListKey(aFamily, key);
  
@@ -581,17 +475,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  
    bool allowHidden = bool(aFlags & FindFamiliesFlags::eSearchHiddenFamilies);
    FontVisibility visibilityLevel =
-       aFontVisibilityProvider ? aFontVisibilityProvider->GetFontVisibility()
-                               : FontVisibility::User;
- 
-   // If this font lookup is the result of resolving a CSS generic (not a direct
-   // font-family request by the page), and RFP settings allow generics to be
-@@ -2284,18 +2284,18 @@
- // Returns a static string. All targets ship in the bundled font pack, so they
- // resolve on any host. Read per-call (not a process-global static) so it
- // follows the per-container persona — same access pattern as
- // FontSpacingSeedManager::GetSeed.
- //
+@@ -2298,8 +2298,8 @@
  // Also called from gfxMacPlatformFontList.mm (CSS2 system-font keywords). That
  // file can't include MaskConfig.hpp because nlohmann/json needs exceptions,
  // which are disabled for Objective-C++ in this directory — hence this helper.
@@ -602,17 +486,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    if (!platform) {
      return nullptr;
    }
-   const std::string& p = *platform;
-   auto isPrefix = [&p](const char* p2) {
-     size_t n = std::strlen(p2);
-     return p.size() >= n &&
-            std::equal(p2, p2 + n, p.begin(), [](char a, char b) {
-@@ -2310,33 +2310,37 @@
-     return "Helvetica";
-   }
-   if (isPrefix("linux") || isPrefix("x11")) {
-     return "DejaVu Sans";
-   }
+@@ -2324,11 +2324,9 @@
    return nullptr;
  }
  
@@ -627,9 +501,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  }
  
  static void GetSystemUIFontFamilies(
-     FontVisibilityProvider* aFontVisibilityProvider,
-     [[maybe_unused]] nsAtom* aLangGroup, nsTArray<nsCString>& aFamilies) {
-   // Cloakfox: resolve the CSS `system-ui` generic to a persona-coherent font.
+@@ -2338,9 +2336,15 @@
    // Otherwise getComputedStyle() on `font-family: system-ui` reports the REAL
    // host's UI font (SF/Helvetica on macOS, Segoe UI on Windows, Cantarell/
    // DejaVu on Linux), contradicting navigator.platform.
@@ -648,17 +520,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    }
  
    // TODO: On macOS, use CTCreateUIFontForLanguage or such thing (though the
-   // code below ends up using [NSFont systemFontOfSize: 0.0].
-   nsFont systemFont;
-   gfxFontStyle fontStyle;
-   nsAutoString systemFontName;
-   if (aFontVisibilityProvider
-@@ -2439,41 +2443,56 @@
-     for (const FamilyAndGeneric& f : families) {
-       if (!aGenericFamilies->Contains(f.mFamily)) {
-         aGenericFamilies->AppendElement(f.mFamily);
-       }
-     }
+@@ -2453,10 +2457,25 @@
    }
  }
  
@@ -685,9 +547,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    if (aGenericType == StyleGenericFontFamily::MozEmoji ||
        aPrefLang == eFontPrefLang_Emoji) {
      // Emoji font has no lang
-     PrefFontList* prefFonts = mEmojiPrefFont.get();
-     if (MOZ_UNLIKELY(!prefFonts)) {
-       prefFonts = new PrefFontList;
+@@ -2466,7 +2485,7 @@
        ResolveEmojiFontNames(aFontVisibilityProvider, prefFonts);
        mEmojiPrefFont.reset(prefFonts);
      }
@@ -696,10 +556,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    }
  
    auto index = static_cast<size_t>(aGenericType);
-   PrefFontList* prefFonts = mLangGroupPrefFonts[aPrefLang][index].get();
-   if (MOZ_UNLIKELY(!prefFonts)) {
-     prefFonts = new PrefFontList;
-     ResolveGenericFontNames(aFontVisibilityProvider, aGenericType, aPrefLang,
+@@ -2477,7 +2496,7 @@
                              prefFonts);
      mLangGroupPrefFonts[aPrefLang][index].reset(prefFonts);
    }
@@ -708,17 +565,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  }
  
  void gfxPlatformFontList::AddGenericFonts(
-     FontVisibilityProvider* aFontVisibilityProvider,
-     StyleGenericFontFamily aGenericType, nsAtom* aLanguage,
-     nsTArray<FamilyAndGeneric>& aFamilyList) {
-   AutoLock lock(mLock);
- 
-@@ -2488,22 +2507,22 @@
- 
-   // map lang ==> langGroup
-   nsAtom* langGroup = GetLangGroup(aLanguage);
- 
-   // langGroup ==> prefLang
+@@ -2501,12 +2520,12 @@
    eFontPrefLang prefLang = GetFontPrefLangFor(langGroup);
  
    // lookup pref fonts
@@ -735,17 +582,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
        aFamilyList.AppendElement(FamilyAndGeneric(f, aGenericType));
      }
    }
- }
- 
- static nsAtom* PrefLangToLangGroups(uint32_t aIndex) {
-   // static array here avoids static constructor
-   static nsAtom* gPrefLangToLangGroups[] = {
-@@ -2760,27 +2779,40 @@
- }
- 
- FontFamily gfxPlatformFontList::GetDefaultFontLocked(
-     FontVisibilityProvider* aFontVisibilityProvider,
-     const gfxFontStyle* aStyle) {
+@@ -2773,17 +2792,30 @@
    FontFamily family =
        GetDefaultFontForPlatform(aFontVisibilityProvider, aStyle);
    if (!family.IsNull()) {
@@ -763,9 +600,6 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
    if (SharedFontList()) {
 -    MOZ_RELEASE_ASSERT(SharedFontList()->NumFamilies() > 0);
 -    return FontFamily(SharedFontList()->Families());
--  }
--  MOZ_RELEASE_ASSERT(mFontFamilies.Count() > 0);
--  return FontFamily(mFontFamilies.ConstIter().Data());
 +    auto* list = SharedFontList();
 +    for (uint32_t i = 0; i < list->NumFamilies(); ++i) {
 +      auto* candidate = &list->Families()[i];
@@ -779,22 +613,19 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
 +        return FontFamily(candidate);
 +      }
 +    }
-+  }
+   }
+-  MOZ_RELEASE_ASSERT(mFontFamilies.Count() > 0);
+-  return FontFamily(mFontFamilies.ConstIter().Data());
 +  // Invalid masks may name no installed font. Layout still requires metrics;
 +  // use the fixed bundled Arial family instead of an arbitrary host font.
 +  return FindFamily(nullptr, "Arial"_ns);
  }
  
  void gfxPlatformFontList::GetFontFamilyNames(
-     nsTArray<nsCString>& aFontFamilyNames) {
-   if (SharedFontList()) {
-     fontlist::FontList* list = SharedFontList();
-     const fontlist::Family* families = list->Families();
-     if (families) {
 diff --git a/gfx/thebes/gfxPlatformFontList.h b/gfx/thebes/gfxPlatformFontList.h
 --- a/gfx/thebes/gfxPlatformFontList.h
 +++ b/gfx/thebes/gfxPlatformFontList.h
-@@ -593,24 +593,24 @@
+@@ -598,24 +598,24 @@
      return mFontPrefs.get();
    }
  
@@ -821,7 +652,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.h b/gfx/thebes/gfxPlatformFontList.h
    // need to look at multiple pref langs
    void GetLangPrefs(eFontPrefLang aPrefLangs[], uint32_t& aLen,
                      eFontPrefLang aCharLang, eFontPrefLang aPageLang);
-@@ -643,16 +643,20 @@
+@@ -648,16 +648,20 @@
    mozilla::StyleGenericFontFamily GetDefaultGeneric(eFontPrefLang aLang);
  
    // Returns true if the font family whitelist is not empty. In this case we
@@ -845,7 +676,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.h b/gfx/thebes/gfxPlatformFontList.h
 diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
 --- a/gfx/thebes/gfxTextRun.cpp
 +++ b/gfx/thebes/gfxTextRun.cpp
-@@ -2222,17 +2222,17 @@
+@@ -2289,17 +2289,17 @@
      if (!fam->IsInitialized()) {
        // If this fails, FindFaceForStyle will just safely return nullptr
        (void)pfl->InitializeFamily(fam);
@@ -864,7 +695,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  
    uint32_t numInits, loaderState;
    pfl->GetFontlistInitInfo(numInits, loaderState);
-@@ -2248,16 +2248,17 @@
+@@ -2315,16 +2315,17 @@
      // just look for the first usable font and put in the list.
      // (see bug 554544)
      if (pfl->SharedFontList()) {
@@ -882,7 +713,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
          if (face) {
            fe = pfl->GetOrCreateFontEntry(face, fam);
            if (fe) {
-@@ -2269,31 +2270,33 @@
+@@ -2336,31 +2337,33 @@
            }
          }
        }
@@ -917,7 +748,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
      // an empty font list at this point is fatal; we're not going to
      // be able to do even the most basic layout operations
  
-@@ -4063,26 +4066,25 @@
+@@ -4130,26 +4133,25 @@
    pfl->GetLangPrefs(prefLangs, numLangs, charLang, mPageLang);
  
    for (i = 0; i < numLangs; i++) {
@@ -950,7 +781,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
 diff --git a/gfx/thebes/gfxUserFontSet.cpp b/gfx/thebes/gfxUserFontSet.cpp
 --- a/gfx/thebes/gfxUserFontSet.cpp
 +++ b/gfx/thebes/gfxUserFontSet.cpp
-@@ -464,17 +464,18 @@
+@@ -483,17 +483,18 @@
  
      // src local ==> lookup and load immediately
  
@@ -990,7 +821,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
  #include "AnchorPositioningUtils.h"
  #include "DisplayItemClip.h"
  #include "ImageContainer.h"
-@@ -9905,16 +9908,22 @@
+@@ -9932,16 +9935,22 @@
    gfxFontStyle fontStyle;
    nsAutoString systemFontName;
    if (aDocument->ShouldResistFingerprinting(
@@ -1016,7 +847,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
 diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
 --- a/layout/style/nsMediaFeatures.cpp
 +++ b/layout/style/nsMediaFeatures.cpp
-@@ -471,17 +471,24 @@
+@@ -489,17 +489,24 @@
      }
    }
  

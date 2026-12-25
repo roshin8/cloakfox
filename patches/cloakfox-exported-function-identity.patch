@@ -1,7 +1,7 @@
 diff --git a/js/xpconnect/src/ExportHelpers.cpp b/js/xpconnect/src/ExportHelpers.cpp
 --- a/js/xpconnect/src/ExportHelpers.cpp
 +++ b/js/xpconnect/src/ExportHelpers.cpp
-@@ -413,17 +413,18 @@
+@@ -414,17 +414,18 @@
    unsigned nargs = 0;
    RootedObject unwrapped(cx, js::UncheckedUnwrap(callable));
    if (unwrapped) {
@@ -21,7 +21,7 @@ diff --git a/js/xpconnect/src/ExportHelpers.cpp b/js/xpconnect/src/ExportHelpers
  
    // Stash the callable in slot 0.
    AssertSameCompartment(cx, callable);
-@@ -483,17 +484,18 @@
+@@ -484,17 +485,18 @@
  
      // Unwrapping to see if we have a callable.
      funObj = UncheckedUnwrap(funObj);
@@ -41,7 +41,7 @@ diff --git a/js/xpconnect/src/ExportHelpers.cpp b/js/xpconnect/src/ExportHelpers
        JS::Rooted<JSFunction*> fun(cx, JS_GetObjectFunction(funObj));
        if (fun) {
          if (!JS_GetFunctionId(cx, fun, &funName)) {
-@@ -522,16 +524,17 @@
+@@ -523,16 +525,17 @@
      // GC hazard, we must wrap it to the same compartment.
      if (!JS_WrapObject(cx, &funObj)) {
        return false;
@@ -62,7 +62,7 @@ diff --git a/js/xpconnect/src/ExportHelpers.cpp b/js/xpconnect/src/ExportHelpers
 diff --git a/js/xpconnect/src/xpcprivate.h b/js/xpconnect/src/xpcprivate.h
 --- a/js/xpconnect/src/xpcprivate.h
 +++ b/js/xpconnect/src/xpcprivate.h
-@@ -2312,33 +2312,39 @@
+@@ -2314,33 +2314,39 @@
  };
  
  class MOZ_STACK_CLASS ExportFunctionOptions : public OptionsBase {
@@ -103,7 +103,7 @@ diff --git a/js/xpconnect/src/xpcprivate.h b/js/xpconnect/src/xpcprivate.h
      }
  
      JS::RootedValue val(cx);
-@@ -2352,16 +2358,17 @@
+@@ -2354,16 +2360,17 @@
    }
  
    virtual bool Parse() override {

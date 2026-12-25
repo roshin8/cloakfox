@@ -54,6 +54,9 @@ class NativeNetworkSnapshot(unittest.TestCase):
      bool GetFallbackConnection()const{return fallback;} void SetFallbackConnection(bool v){fallback=v;}
      bool GetBeConservative()const{return conservative;} void SetBeConservative(bool v){conservative=v;}
      uint32_t GetTlsFlags()const{return tlsFlags;} void SetTlsFlags(uint32_t v){tlsFlags=v;}
+     bool happyEyeballs=false;
+     bool GetHappyEyeballsEnabled()const{return happyEyeballs;}
+     void SetHappyEyeballsEnabled(bool value){happyEyeballs=value;}
      nsresult CreateWildCard(nsHttpConnectionInfo**);
     };
     '''
@@ -62,6 +65,7 @@ class NativeNetworkSnapshot(unittest.TestCase):
      for(bool h3 : {false,true}) {
        nsHttpConnectionInfo original;
        original.mIsHttp3=h3;
+       original.SetHappyEyeballsEnabled(!h3);
        original.tlsFlags=0x40000103;
        currentProfile=0;currentGeneration=2;
        nsHttpConnectionInfo* wildcard=nullptr;
@@ -69,6 +73,7 @@ class NativeNetworkSnapshot(unittest.TestCase):
        assert(wildcard->mCloakfoxProfile==original.mCloakfoxProfile);
        assert(wildcard->mCloakfoxGeneration==original.mCloakfoxGeneration);
        assert(wildcard->GetTlsFlags()==original.GetTlsFlags());
+       assert(wildcard->GetHappyEyeballsEnabled()==original.GetHappyEyeballsEnabled());
        delete wildcard;
        original.conservative=true;
        original.tlsFlags=0x00000103;
@@ -77,6 +82,7 @@ class NativeNetworkSnapshot(unittest.TestCase):
        assert(wildcard->GetBeConservative());
        assert(wildcard->GetTlsFlags()==original.GetTlsFlags());
        assert(wildcard->mCloakfoxGeneration==original.mCloakfoxGeneration);
+       assert(wildcard->GetHappyEyeballsEnabled()==original.GetHappyEyeballsEnabled());
        delete wildcard;
      }
     }

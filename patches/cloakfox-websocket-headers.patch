@@ -1,9 +1,7 @@
 diff --git a/netwerk/protocol/websocket/WebSocketChannel.cpp b/netwerk/protocol/websocket/WebSocketChannel.cpp
 --- a/netwerk/protocol/websocket/WebSocketChannel.cpp
 +++ b/netwerk/protocol/websocket/WebSocketChannel.cpp
-@@ -1,13 +1,15 @@
- /* This Source Code Form is subject to the terms of the Mozilla Public
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
+@@ -3,6 +3,8 @@
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
  
  #include "WebSocketChannel.h"
@@ -12,17 +10,7 @@ diff --git a/netwerk/protocol/websocket/WebSocketChannel.cpp b/netwerk/protocol/
  
  #include <algorithm>
  
- #include "WebSocketConnectionBase.h"
- #include "WebSocketFrame.h"
- #include "WebSocketLog.h"
- #include "mozilla/Atomics.h"
- #include "mozilla/Attributes.h"
-@@ -2854,16 +2856,31 @@
-     cos->AddClassFlags(nsIClassOfService::Unblocked);
-   }
- 
-   // draft-ietf-hybi-thewebsocketprotocol-07 illustrates Upgrade: websocket
-   // in lower case, so go with that. It is technically case insensitive.
+@@ -2846,6 +2848,21 @@
    rv = mChannel->HTTPUpgrade("websocket"_ns, this);
    NS_ENSURE_SUCCESS(rv, rv);
  
@@ -44,15 +32,10 @@ diff --git a/netwerk/protocol/websocket/WebSocketChannel.cpp b/netwerk/protocol/
    rv = mHttpChannel->SetRequestHeader("Sec-WebSocket-Version"_ns,
                                        nsLiteralCString(SEC_WEBSOCKET_VERSION),
                                        false);
-   MOZ_ASSERT(NS_SUCCEEDED(rv));
- 
-   if (!mOrigin.IsEmpty()) {
-     rv = mHttpChannel->SetRequestHeader("Origin"_ns, mOrigin, false);
-     MOZ_ASSERT(NS_SUCCEEDED(rv));
 diff --git a/netwerk/protocol/websocket/moz.build b/netwerk/protocol/websocket/moz.build
 --- a/netwerk/protocol/websocket/moz.build
 +++ b/netwerk/protocol/websocket/moz.build
-@@ -55,13 +55,14 @@
+@@ -47,13 +47,14 @@
      "PWebSocketEventListener.ipdl",
  ]
  

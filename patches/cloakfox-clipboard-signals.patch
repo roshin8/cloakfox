@@ -1,7 +1,7 @@
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -5010,16 +5010,23 @@
+@@ -5128,16 +5128,23 @@
  
    if (!fm->IsInActiveWindow(bc)) {
      return false;
@@ -28,7 +28,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 diff --git a/dom/base/Document.h b/dom/base/Document.h
 --- a/dom/base/Document.h
 +++ b/dom/base/Document.h
-@@ -3685,16 +3685,18 @@
+@@ -3788,16 +3788,18 @@
     */
    bool HasFocus(ErrorResult& rv) const;
  
@@ -50,7 +50,7 @@ diff --git a/dom/base/Document.h b/dom/base/Document.h
 diff --git a/dom/events/EventDispatcher.cpp b/dom/events/EventDispatcher.cpp
 --- a/dom/events/EventDispatcher.cpp
 +++ b/dom/events/EventDispatcher.cpp
-@@ -920,16 +920,52 @@
+@@ -928,16 +928,52 @@
      aWriter.StringProperty("eventType", NS_ConvertUTF16toUTF8(aEventType));
      if (!aTarget.IsEmpty()) {
        aWriter.StringProperty("target", aTarget);
@@ -103,7 +103,7 @@ diff --git a/dom/events/EventDispatcher.cpp b/dom/events/EventDispatcher.cpp
                                     EventDispatchingCallback* aCallback,
                                     nsTArray<EventTarget*>* aTargets) {
    AUTO_PROFILER_LABEL_HOT("EventDispatcher::Dispatch", OTHER);
-@@ -955,16 +991,30 @@
+@@ -963,16 +999,30 @@
  
    // Events shall not be fired while we are in stable state to prevent anything
    // visible from the scripts.
@@ -275,7 +275,7 @@ diff --git a/dom/webidl/InputEvent.webidl b/dom/webidl/InputEvent.webidl
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2419,16 +2419,22 @@
+@@ -2453,16 +2453,22 @@
    value: false
    mirror: always
  

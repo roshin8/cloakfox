@@ -87,7 +87,7 @@
        for (size_t frame = 0; frame < frames; ++frame) {
          dest[frame] += graphInput[frame];
        }
-@@ -866,11 +841,11 @@
+@@ -865,11 +840,11 @@
    // Resolve the owning document before crossing to the graph thread. Do not
    // infer a caller/container from the AudioWorklet global (it has no window).
    nsGlobalWindowInner* owner = aAudioContext.GetOwnerWindow();

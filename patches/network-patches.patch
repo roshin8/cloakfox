@@ -1,46 +1,25 @@
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
-@@ -252,8 +252,11 @@
- 
- DIRS += ["happy_eyeballs_glue"]
- 
- XPCOM_MANIFESTS += [
-     "components.conf",
+@@ -311,3 +311,6 @@
+     "WebTransportStreamBase.h",
+     "ZeroRttHandle.h",
  ]
- 
- include("/tools/fuzzing/libfuzzer-config.mozbuild")
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]
-\ No newline at end of file
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 --- a/netwerk/protocol/http/nsHttpHandler.cpp
 +++ b/netwerk/protocol/http/nsHttpHandler.cpp
-@@ -6,16 +6,17 @@
- #include "nsHttpHandler.h"
- 
- #include <bitset>
- 
+@@ -10,6 +10,7 @@
  #include "ASpdySession.h"
- #include "AltServiceChild.h"
  #include "EventTokenBucket.h"
  #include "HttpLog.h"
 +#include "MaskConfig.hpp"
  #include "LoadContextInfo.h"
  #include "SerializedLoadContext.h"
  #include "TRRServiceChannel.h"
- #include "Tickler.h"
- #include "mozilla/AntiTrackingRedirectHeuristic.h"
- #include "mozilla/AppShutdown.h"
- #include "mozilla/Base64.h"
- #include "mozilla/BasePrincipal.h"
-@@ -997,16 +998,25 @@
-   return adjustUrgency(urgency, adjustment);
- }
- 
- //-----------------------------------------------------------------------------
- // nsHttpHandler <private>
+@@ -987,6 +988,15 @@
  //-----------------------------------------------------------------------------
  
  const nsCString& nsHttpHandler::UserAgent(bool aShouldResistFingerprinting) {
@@ -56,17 +35,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
    if (aShouldResistFingerprinting && !mSpoofedUserAgent.IsEmpty()) {
      LOG(("using spoofed userAgent : %s\n", mSpoofedUserAgent.get()));
      return mSpoofedUserAgent;
-   }
- 
-   if (!mUserAgentOverride.IsVoid()) {
-     LOG(("using general.useragent.override : %s\n", mUserAgentOverride.get()));
-     return mUserAgentOverride;
-@@ -2111,32 +2121,41 @@
-         mainThread,
-         NS_NewRunnableFunction("nsHttpHandler::SetAcceptLanguages", [&rv]() {
-           rv = gHttpHandler->SetAcceptLanguages();
-         }));
-     return rv;
+@@ -2085,6 +2095,10 @@
    }
  
    MOZ_ASSERT(NS_IsMainThread());
@@ -77,16 +46,7 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
  
    mAcceptLanguagesIsDirty = false;
  
-   nsAutoCString acceptLanguages;
-   intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLanguages);
- 
-   nsAutoCString buf;
-   nsresult rv = PrepareAcceptLanguages(acceptLanguages.get(), buf);
-   if (NS_SUCCEEDED(rv)) {
-     mAcceptLanguages.Assign(buf);
-   }
-   return rv;
- }
+@@ -2101,6 +2115,11 @@
  
  nsresult nsHttpHandler::SetAcceptEncodings(const char* aAcceptEncodings,
                                             bool isSecure, bool isDictionary) {
@@ -98,8 +58,3 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
    if (isDictionary) {
      mDictionaryAcceptEncodings = aAcceptEncodings;
    } else if (isSecure) {
-     mHttpsAcceptEncodings = aAcceptEncodings;
-   } else {
-     // use legacy list if a secure override is not specified
-     mHttpAcceptEncodings = aAcceptEncodings;
-     if (mHttpsAcceptEncodings.IsEmpty()) {

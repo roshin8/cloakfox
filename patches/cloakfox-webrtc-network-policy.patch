@@ -1,15 +1,12 @@
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
-@@ -437,18 +437,90 @@
-   mForceIceTcp =
-       Preferences::GetBool("media.peerconnection.ice.force_ice_tcp", false);
-   memset(mMaxReceiving, 0, sizeof(mMaxReceiving));
+@@ -443,10 +443,82 @@
    memset(mMaxSending, 0, sizeof(mMaxSending));
    mJsConfiguration.mCertificatesProvided = false;
    mJsConfiguration.mPeerIdentityProvided = false;
- }
- 
++}
++
 +// Network policy is independent of the fingerprint-spoofing master switch.
 +// Values other than the explicitly supported normal/relay modes fail closed.
 +static int32_t ResolveCloakfoxWebRTCMode(int32_t aNetworkMode,
@@ -79,29 +76,18 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +    }
 +    pc->Close();
 +  }
-+}
-+
+ }
+ 
  PeerConnectionImpl::~PeerConnectionImpl() {
    MOZ_ASSERT(NS_IsMainThread());
 +  UnregisterCloakfoxPolicyObserver();
  
    MOZ_ASSERT(!mTransportHandler,
               "PeerConnection should either be closed, or not initted in the "
-              "first place.");
- 
-   if (mTimeCard) {
-     STAMP_TIMECARD(mTimeCard, "Destructor Invoked");
-     STAMP_TIMECARD(mTimeCard, mHandle.c_str());
-@@ -463,16 +535,33 @@
- 
- nsresult PeerConnectionImpl::Initialize(PeerConnectionObserver& aObserver,
-                                         nsGlobalWindowInner* aWindow) {
-   nsresult res;
- 
-   MOZ_ASSERT(NS_IsMainThread());
+@@ -472,6 +544,23 @@
  
    mPCObserver = &aObserver;
-+
+ 
 +  // Resolve from the responsible document, before starting STS/ICE transport.
 +  mWindow = aWindow;
 +  NS_ENSURE_STATE(mWindow);
@@ -118,20 +104,11 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +                                             mCloakfoxPolicyPrefix, this);
 +  NS_ENSURE_SUCCESS(res, res);
 +  mCloakfoxPolicyObserverRegistered = true;
- 
++
    // Find the STS thread
  
    mSTSThread = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID, &res);
-   MOZ_ASSERT(mSTSThread);
- 
-   RefPtr transportHandler = MediaTransportHandler::Create();
-   if (mPrivateWindow) {
-@@ -2444,16 +2533,17 @@
-   }
- 
-   // Finally, store the stats
-   mFinalStats = std::move(report);
- }
+@@ -2457,6 +2546,7 @@
  
  NS_IMETHODIMP
  PeerConnectionImpl::Close() {
@@ -139,20 +116,10 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
    CSFLogDebug(LOGTAG, "%s: for %s", __FUNCTION__, mHandle.c_str());
    PC_AUTO_ENTER_API_CALL_NO_CHECK();
  
-   if (IsClosed()) {
-     return NS_OK;
-   }
- 
-   STAMP_TIMECARD(mTimeCard, "Close");
-@@ -2647,18 +2737,26 @@
-     return;
-   }
- 
-   aRv = SetConfiguration(aConfiguration);
- }
- 
+@@ -2672,14 +2762,22 @@
  nsresult PeerConnectionImpl::SetConfiguration(
-     const RTCConfiguration& aConfiguration) {
+     const RTCConfiguration& aConfiguration,
+     nsTArray<IceServerParser::ParsedIceServer> aParsedIceServers) {
 +  const int32_t policy = CloakfoxWebRTCMode();
 +  if (IsClosed() || policy == 2) {
 +    return NS_ERROR_DOM_SECURITY_ERR;
@@ -161,26 +128,23 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 +  // request "all" through setConfiguration. Never rely on candidate rewriting.
 +  const auto icePolicy = policy == 1 ? dom::RTCIceTransportPolicy::Relay
 +                                    : aConfiguration.mIceTransportPolicy;
-   nsresult rv = mTransportHandler->SetIceConfig(
--      aConfiguration.mIceServers, aConfiguration.mIceTransportPolicy);
-+      aConfiguration.mIceServers, icePolicy);
+   // All ICE servers are administratively prohibited, but they should still be
+   // visible in getConfiguration().
+   nsresult rv =
+       mBlockedByConnectionAllowlists
+           ? mTransportHandler->SetIceConfig(nsTArray<dom::RTCIceServer>(),
+-                                            aConfiguration.mIceTransportPolicy)
++                                            icePolicy)
+           : mTransportHandler->SetIceConfig(aConfiguration.mIceServers,
+-                                            aConfiguration.mIceTransportPolicy);
++                                            icePolicy);
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return rv;
    }
- 
-   JsepBundlePolicy bundlePolicy;
-   switch (aConfiguration.mBundlePolicy) {
-     case dom::RTCBundlePolicy::Balanced:
-       bundlePolicy = kBundleBalanced;
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsapi/PeerConnectionImpl.h
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.h
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.h
-@@ -588,16 +588,22 @@
-                               sdp::Direction aDirection);
- 
-   void BreakCycles();
- 
-   using RTCDtlsTransportMap =
+@@ -596,6 +596,12 @@
        nsTHashMap<nsCStringHashKey, RefPtr<dom::RTCDtlsTransport>>;
  
   private:
@@ -190,11 +154,6 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsap
 +  nsCString mCloakfoxPolicyPrefix;
 +  bool mCloakfoxPolicyObserverRegistered = false;
 +
-   void ParseIceServers(const nsTArray<dom::RTCIceServer>& aIceServers,
-                        ErrorResult& aRv);
+   nsTArray<IceServerParser::ParsedIceServer> ParseIceServers(
+       const nsTArray<dom::RTCIceServer>& aIceServers, ErrorResult& aRv);
  
-   virtual ~PeerConnectionImpl();
-   PeerConnectionImpl(const PeerConnectionImpl& rhs);
-   PeerConnectionImpl& operator=(PeerConnectionImpl);
- 
-   RefPtr<dom::RTCStatsPromise> GetDataChannelStats(

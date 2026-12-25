@@ -62,7 +62,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
   * Base class for all element classes; this provides an implementation
   * of DOM Core's Element, implements nsIContent, provides
   * utility methods for subclasses, and so forth.
-@@ -1217,17 +1218,17 @@
+@@ -1218,17 +1219,17 @@
    }
  
    rect->SetLayoutRect(frame->GetBoundingClientRect());
@@ -81,7 +81,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
      rect->SetRect(static_cast<float>(rect->X()) + n(),
                    static_cast<float>(rect->Y()) + n(),
                    static_cast<float>(rect->Width()) + n(),
-@@ -1247,17 +1248,17 @@
+@@ -1248,17 +1249,17 @@
  
    nsLayoutUtils::RectListBuilder builder(rectList);
    nsLayoutUtils::GetAllInFlowRects(
@@ -100,7 +100,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
      for (uint32_t i = 0; i < rectList->Length(); ++i) {
        DOMRect* r = rectList->Item(i);
        if (r) {
-@@ -7007,17 +7008,17 @@
+@@ -7051,17 +7052,17 @@
      parent = result.mParent;
    }
  
@@ -132,7 +132,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  
  #include <algorithm>
  #include <numbers>
-@@ -2336,17 +2337,18 @@
+@@ -2383,17 +2384,18 @@
            if (BrowsingContext* bc = win->GetBrowsingContext()) {
              userContextId = bc->OriginAttributesRef().mUserContextId;
            }
@@ -152,7 +152,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    }
  
    return ret;
-@@ -5441,17 +5443,19 @@
+@@ -5507,17 +5509,19 @@
      double actualBoundingBoxLeft = offsetX - processor.mBoundingBox.X();
      double actualBoundingBoxRight = processor.mBoundingBox.XMost() - offsetX;
      double actualBoundingBoxAscent =
@@ -173,7 +173,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        totalWidth += noise();
        actualBoundingBoxLeft += noise();
        actualBoundingBoxRight += noise();
-@@ -6940,17 +6944,18 @@
+@@ -7111,17 +7115,18 @@
            if (BrowsingContext* bc = win->GetBrowsingContext()) {
              userContextId = bc->OriginAttributesRef().mUserContextId;
            }
@@ -286,7 +286,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  #include "MaskConfig.hpp"
  #include "CanvasFingerprintManager.h"
  #include "WebGLParamsManager.h"
-@@ -1453,17 +1454,18 @@
+@@ -1520,17 +1521,18 @@
    // (CanvasRenderingContext2D.cpp). Without this the classic "webglHash" —
    // draw a scene, then canvas.toDataURL()/toBlob() on the WebGL context — was
    // completely unnoised and identical across containers, while the 2D canvas
@@ -306,7 +306,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
          CanvasFingerprintManager::ApplyCanvasNoise(buffer.get(), len.value(),
                                                     seed);
        }
-@@ -5766,17 +5768,18 @@
+@@ -5856,17 +5858,18 @@
  
    for (const auto i : IntegerRange(subrect.height)) {
      const auto srcRow = srcSubrect.subspan(i * byteStride, xByteSize);
@@ -326,7 +326,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    MOZ_ASSERT(GetChild());
  
    RefPtr<dom::HTMLCanvasElement::SurfaceSnapshotPromise::Private> promise =
-@@ -5806,17 +5809,18 @@
+@@ -5896,17 +5899,18 @@
    if (!checkedByteSize.isValid()) {
      promise->Reject(NS_ERROR_NOT_AVAILABLE, __func__);
      return promise;
@@ -681,7 +681,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
  
  #include <utility>
  
-@@ -6804,19 +6805,20 @@
+@@ -6796,19 +6797,20 @@
    // window actor; constant noise is opt-in via
    // cloakfox.opt.math_constants_noise and is self-flagging.
    // Cloakfox: this worker's OWN container. Without the explicit id this
@@ -708,7 +708,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
 --- a/gfx/thebes/gfxFont.cpp
 +++ b/gfx/thebes/gfxFont.cpp
-@@ -3336,20 +3336,20 @@
+@@ -3514,20 +3514,20 @@
  #  define GFX_MAYBE_UNUSED
  #endif
  
@@ -731,7 +731,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
        if (auto entry = mWordCache->lookup(key)) {
          entry->value()->ResetAge();
  #ifndef RELEASE_OR_BETA
-@@ -3371,16 +3371,17 @@
+@@ -3549,16 +3549,17 @@
    UniquePtr<gfxShapedWord> newShapedWord(
        gfxShapedWord::Create(aText, aLength, aRunScript, aLanguage,
                              aAppUnitsPerDevUnit, aFlags, aRounding));
@@ -749,7 +749,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
      // We're going to cache the new shaped word, so lock for writing now.
      AutoWriteLock lock(mLock);
      if (!mWordCache) {
-@@ -3428,17 +3429,18 @@
+@@ -3607,17 +3608,18 @@
  }
  
  bool gfxFont::WordCacheKey::HashPolicy::match(const Key& aKey,
@@ -769,7 +769,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
        return (0 == memcmp(aKey.mText.mSingle, aLookup.mText.mSingle,
                            aKey.mLength * sizeof(uint8_t)));
      }
-@@ -3459,23 +3461,23 @@
+@@ -3638,23 +3640,23 @@
                     !aLookup.mTextIs8Bit,
                 "didn't expect 8-bit text here");
    return (0 == memcmp(aKey.mText.mDouble, aLookup.mText.mDouble,
@@ -795,7 +795,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
                          gfxShapedText* aShapedText) {
    nsDependentCSubstring ascii((const char*)aText, aLength);
    nsAutoString utf16;
-@@ -3822,17 +3824,17 @@
+@@ -4001,17 +4003,17 @@
          if (wordIs8Bit) {
            wordFlags |= gfx::ShapedTextFlags::TEXT_IS_8BIT;
          }
@@ -814,7 +814,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
        }
      }
  
-@@ -3849,17 +3851,17 @@
+@@ -4028,17 +4030,17 @@
          // Avoid tautological-constant-out-of-range-compare in 8-bit:
          DebugOnly<char16_t> boundary16 = boundary;
          NS_ASSERTION(boundary16 < 256, "unexpected boundary!");
@@ -836,7 +836,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
 diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
 --- a/gfx/thebes/gfxFont.h
 +++ b/gfx/thebes/gfxFont.h
-@@ -745,16 +745,23 @@
+@@ -744,16 +744,23 @@
          mFlags(aFlags),
          mAppUnitsPerDevUnit(aAppUnitsPerDevUnit) {}
  
@@ -860,7 +860,7 @@ diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
     *
     * A character can have zero or more associated glyphs. Each glyph
     * has an advance width and an x and y offset.
-@@ -1960,17 +1967,17 @@
+@@ -1965,17 +1972,17 @@
                             nsAtom* aLanguage,
                             mozilla::gfx::ShapedTextFlags aOrientation);
  
@@ -879,7 +879,7 @@ diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
    bool AgeCachedWords();
  
    // Discard all cached word records; called on memory-pressure notification.
-@@ -2229,17 +2236,17 @@
+@@ -2234,17 +2241,17 @@
    // for use in setting up a gfxTextRun.
    template <typename T, typename Func>
    bool ProcessShapedWordInternal(const T* aText, uint8_t aLength,
@@ -898,7 +898,7 @@ diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
  
    // used when analyzing whether a font has space contextual lookups
    static mozilla::Atomic<nsTHashMap<nsUint32HashKey, Script>*> sScriptTagToCode;
-@@ -2268,67 +2275,68 @@
+@@ -2273,67 +2280,68 @@
  
      union {
        const uint8_t* mSingle;
@@ -1011,7 +1011,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  
  #include "SharedFontList-impl.h"
  #include "TextDrawTarget.h"
-@@ -167,16 +168,17 @@
+@@ -171,16 +172,17 @@
                         nsTextFrameUtils::Flags aFlags2, uint32_t aUserContextId)
      : gfxShapedText(aLength, aFlags, aParams->mAppUnitsPerDevUnit),
        mUserData(aParams->mUserData),
@@ -1029,7 +1029,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    if (tp) {
      tp->current.textrunConst++;
    }
-@@ -1576,17 +1578,17 @@
+@@ -1644,17 +1646,17 @@
  
    gfx::ShapedTextFlags flags =
        gfx::ShapedTextFlags::TEXT_IS_8BIT | aOrientation;
@@ -1048,7 +1048,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
                           : false;
          AddGlyphRun(aFont, FontMatchType::Kind::kUnspecified, aCharIndex, false,
                      aOrientation, isCJK);
-@@ -1877,29 +1879,46 @@
+@@ -1945,29 +1947,46 @@
        mPageLang(gfxPlatformFontList::GetFontPrefLangFor(aLanguage)),
        mExplicitLanguage(aExplicitLanguage),
        mFontVariantEmoji(aVariantEmoji) {
@@ -1099,7 +1099,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
 diff --git a/gfx/thebes/gfxTextRun.h b/gfx/thebes/gfxTextRun.h
 --- a/gfx/thebes/gfxTextRun.h
 +++ b/gfx/thebes/gfxTextRun.h
-@@ -956,16 +956,17 @@
+@@ -973,16 +973,17 @@
  
    // Returns the first font in the font-group that has an OpenType MATH table,
    // or null if no such font is available. The GetMathConstant methods may be
@@ -1120,7 +1120,7 @@ diff --git a/gfx/thebes/gfxTextRun.h b/gfx/thebes/gfxTextRun.h
 diff --git a/layout/base/moz.build b/layout/base/moz.build
 --- a/layout/base/moz.build
 +++ b/layout/base/moz.build
-@@ -141,16 +141,17 @@
+@@ -142,16 +142,17 @@
      "../generic",
      "../mathml",
      "../painting",
@@ -1151,7 +1151,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
  
  #include "nsPresContext.h"
  
-@@ -327,16 +328,17 @@
+@@ -328,16 +329,17 @@
    }
  
    UpdateFontVisibility();
@@ -1212,7 +1212,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
      MediaFeatureValuesChanged(
          {MediaFeatureChangeReason::SystemMetricsChange |
           MediaFeatureChangeReason::ResolutionChange},
-@@ -657,16 +679,17 @@
+@@ -658,16 +680,17 @@
    return mRubyPositioningFactor > 0.0f;
  }
  
@@ -1230,7 +1230,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
    // because that would incur an extra whole-tree traversal that's unnecessary
    // most of the time.
    //
-@@ -845,16 +868,17 @@
+@@ -846,16 +869,17 @@
    // nsPresContext, it is necessary to prefix the class with the mozilla
    // namespace here.
    mCounterStyleManager = MakeRefPtr<mozilla::CounterStyleManager>(this);
@@ -1269,7 +1269,7 @@ diff --git a/layout/base/nsPresContext.h b/layout/base/nsPresContext.h
  #include "mozilla/PreferenceSheet.h"
  #include "mozilla/PresShellForwards.h"
  #include "mozilla/ScrollStyles.h"
-@@ -141,16 +142,21 @@
+@@ -140,16 +141,21 @@
    typedef mozilla::ScrollStyles ScrollStyles;
    using TransactionId = mozilla::layers::TransactionId;
  
@@ -1291,7 +1291,7 @@ diff --git a/layout/base/nsPresContext.h b/layout/base/nsPresContext.h
    };
  
    nsPresContext(mozilla::dom::Document* aDocument, nsPresContextType aType);
-@@ -1215,16 +1221,18 @@
+@@ -1227,16 +1233,18 @@
  
    // IMPORTANT: The ownership implicit in the following member variables
    // has been explicitly checked.  If you add any members to this class,

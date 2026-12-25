@@ -238,12 +238,7 @@ diff --git a/dom/base/ScreenDetails.h b/dom/base/ScreenDetails.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -156,16 +156,17 @@
-     "CharacterData.h",
-     "CharacterDataBuffer.h",
-     "ChildIterator.h",
-     "ChildProcessMessageManager.h",
-     "ChromeMessageBroadcaster.h",
+@@ -160,6 +160,7 @@
      "ChromeMessageSender.h",
      "ChromeNodeList.h",
      "ChromeUtils.h",
@@ -251,17 +246,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "CloakfoxScreenPresentation.h",
      "Comment.h",
      "ContentFrameMessageManager.h",
-     "ContentList.h",
-     "ContentProcessMessageManager.h",
-     "CrossShadowBoundaryRange.h",
-     "CustomElementRegistry.h",
-     "DirectionalityUtils.h",
-@@ -263,16 +264,18 @@
-     "ProfilerCounter.h",
-     "RadioGroupContainer.h",
-     "Range.h",
-     "RequestCallbackManager.h",
-     "ResizeObserver.h",
+@@ -270,6 +271,8 @@
      "ResponsiveImageSelector.h",
      "RoverfoxStorageManager.h",
      "SameProcessMessageQueue.h",
@@ -270,17 +255,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "ScreenDimensionManager.h",
      "ScreenLuminance.h",
      "ScreenOrientation.h",
-     "Selection.h",
-     "SerializedStackHolder.h",
-     "ShadowIncludingTreeIterator.h",
-     "ShadowRoot.h",
-     "SpeculationRules.h",
-@@ -492,16 +495,18 @@
-     "RadioGroupContainer.cpp",
-     "Range.cpp",
-     "RangeUtils.cpp",
-     "RemoteOuterWindowProxy.cpp",
-     "ResizeObserver.cpp",
+@@ -503,6 +506,8 @@
      "ResponsiveImageSelector.cpp",
      "RoverfoxStorageManager.cpp",
      "SameProcessMessageQueue.cpp",
@@ -289,15 +264,10 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "ScreenDimensionManager.cpp",
      "ScreenLuminance.cpp",
      "ScreenOrientation.cpp",
-     "ScriptableContentIterator.cpp",
-     "ScrollingMetrics.cpp",
-     "Selection.cpp",
-     "SelectionChangeEventDispatcher.cpp",
-     "SerializedStackHolder.cpp",
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -312,16 +312,18 @@
+@@ -311,16 +311,18 @@
  #include "nsPIDOMWindow.h"
  #include "nsPIDOMWindowInlines.h"
  #include "nsPIWindowRoot.h"
@@ -316,7 +286,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "nsTLiteralString.h"
  #include "nsTObserverArray.h"
  #include "nsTStringRepr.h"
-@@ -1224,16 +1226,17 @@
+@@ -1229,16 +1231,17 @@
  
    if (mNavigator) {
      mNavigator->OnNavigation();
@@ -334,7 +304,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
      mDocumentStoragePrincipal = mDoc->EffectiveStoragePrincipal();
      mDocumentPartitionedPrincipal = mDoc->PartitionedPrincipal();
      mDocumentURI = mDoc->GetDocumentURI();
-@@ -1452,16 +1455,18 @@
+@@ -1458,16 +1461,18 @@
      cb.DescribeRefCountedNode(tmp->mRefCnt.get(), name);
    } else {
      NS_IMPL_CYCLE_COLLECTION_DESCRIBE(nsGlobalWindowInner, tmp->mRefCnt.get())
@@ -353,7 +323,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
    NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mTrustedTypePolicyFactory)
  
  #ifdef MOZ_WEBSPEECH
-@@ -1560,16 +1565,18 @@
+@@ -1567,16 +1572,18 @@
      // Mark our realm as dead, so the JS engine won't hand out our
      // global after this point.
      JS::SetRealmNonLive(js::GetNonCCWObjectRealm(wrapper));
@@ -372,7 +342,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
      NS_IMPL_CYCLE_COLLECTION_UNLINK(mWebTaskScheduler)
    }
  
-@@ -2684,16 +2691,33 @@
+@@ -2689,16 +2696,33 @@
    return mNavigator ? mNavigator->GetExtantMediaDevices() : nullptr;
  }
  
@@ -464,7 +434,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
                mozilla::dom::CallerType aCallerType,
                mozilla::ErrorResult& aError);
    void ResizeTo(int32_t aWidth, int32_t aHeight,
-@@ -1451,16 +1455,17 @@
+@@ -1455,16 +1459,17 @@
  
    nsCheapSet<nsUint32HashKey> mGamepadIndexSet;
    nsRefPtrHashtable<nsGenericHashKey<mozilla::dom::GamepadHandle>,
@@ -632,7 +602,7 @@ diff --git a/dom/webidl/ScreenDetails.webidl b/dom/webidl/ScreenDetails.webidl
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -1104,3 +1104,8 @@
+@@ -1107,3 +1107,8 @@
  };
  
  Window includes PushManagerAttribute;
@@ -644,7 +614,7 @@ diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 diff --git a/dom/webidl/moz.build b/dom/webidl/moz.build
 --- a/dom/webidl/moz.build
 +++ b/dom/webidl/moz.build
-@@ -913,16 +913,18 @@
+@@ -918,16 +918,18 @@
      "ReadableStreamDefaultReader.webidl",
      "ReferrerPolicy.webidl",
      "Reporting.webidl",

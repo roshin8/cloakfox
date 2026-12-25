@@ -1,6 +1,6 @@
 --- a/dom/canvas/WebGLContext.cpp
 +++ b/dom/canvas/WebGLContext.cpp
-@@ -28,6 +28,7 @@
+@@ -29,6 +29,7 @@
  #include "gfxCrashReporterUtils.h"
  #include "gfxEnv.h"
  #include "gfxPattern.h"
@@ -8,7 +8,7 @@
  #include "mozilla/EnumeratedArrayCycleCollection.h"
  #include "mozilla/Preferences.h"
  #include "mozilla/ProcessPriorityManager.h"
-@@ -1712,6 +1713,10 @@
+@@ -1724,6 +1725,10 @@
      }
    }
  
@@ -29,7 +29,7 @@
  #include "mozilla/dom/BrowsingContext.h"
  #include "mozilla/dom/Document.h"
  #include "mozilla/dom/WorkerPrivate.h"
-@@ -1288,6 +1289,10 @@
+@@ -1355,6 +1356,10 @@
        MOZ_RELEASE_ASSERT(rv, "SwizzleData failed!");
      }
    }
@@ -40,7 +40,7 @@
    return surf;
  }
  
-@@ -1363,6 +1368,10 @@
+@@ -1430,6 +1435,10 @@
          pixels.data(), stride, gfx::SurfaceFormat::R8G8B8A8, pixels.data(),
          stride, gfx::SurfaceFormat::B8G8R8A8, {size.x, size.y}));
    }
@@ -51,7 +51,7 @@
  
    return surf;
  }
-@@ -6292,6 +6301,10 @@
+@@ -6382,6 +6391,10 @@
                {size.x, size.y}));
          }
  

@@ -8,7 +8,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
-@@ -6124,7 +6125,8 @@
+@@ -6195,7 +6196,8 @@
  // unprotected readbacks; explicit compatibility restores exact values. PBOs
  // bypass CPU noise and obey the same policy. Invalid enums retain native errors.
  static bool CloakfoxBlockPixelReadback(GLenum format, GLenum type, bool pbo,
@@ -18,7 +18,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    // A frozen canonical context retains strict extraction policy even when an
    // asynchronous overlay is missing, stale, or explicitly opts out.
    canonicalGpu |= StaticPrefs::cloakfox_enabled() &&
-@@ -6136,6 +6138,7 @@
+@@ -6207,6 +6209,7 @@
      return false;
    }
    if (!webgl::PackingInfoInfo::For({format, type})) return false;
@@ -26,7 +26,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    return pbo || format != LOCAL_GL_RGBA || type != LOCAL_GL_UNSIGNED_BYTE;
  }
  
-@@ -6150,9 +6153,13 @@
+@@ -6221,9 +6224,13 @@
    if (!ValidateNonNegative("width", width)) return;
    if (!ValidateNonNegative("height", height)) return;
    if (!ValidateNonNegative("offset", offset)) return;
@@ -41,7 +41,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      EnqueueError(LOCAL_GL_INVALID_OPERATION,
                   "Pixel readback is disabled by browser policy.");
      return;
-@@ -6162,7 +6169,20 @@
+@@ -6233,7 +6240,20 @@
                                            *uvec2::From(width, height),
                                            {format, type},
                                            state.mPixelPackState};
@@ -63,7 +63,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  }
  
  void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
-@@ -6198,9 +6218,13 @@
+@@ -6269,9 +6289,13 @@
      return;
    }
  
@@ -78,7 +78,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      EnqueueError(LOCAL_GL_INVALID_OPERATION,
                   "Pixel readback is disabled by browser policy.");
      return;
-@@ -6218,7 +6242,7 @@
+@@ -6289,7 +6313,7 @@
                                              *uvec2::From(width, height),
                                              {format, type},
                                              state.mPixelPackState};
@@ -87,7 +87,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      if (succeeded) {
        CanvasUtils::ImageExtraction extraction =
            ImageExtractionResult(mCanvasElement, mOffscreenCanvas);
-@@ -6271,9 +6295,11 @@
+@@ -6342,9 +6366,11 @@
  static void CloakfoxNoiseReadPixels(const webgl::ReadPixelsDesc& desc,
                                      const webgl::ReadPixelsResult& result,
                                      const Span<uint8_t>& dest,
@@ -102,7 +102,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      return;
    }
    if (!seed || !result.byteStride || result.subrect.IsEmpty()) {
-@@ -6282,25 +6308,32 @@
+@@ -6353,25 +6379,32 @@
    // Noise only pixels the backend actually wrote. PACK_SKIP_ROWS/PIXELS,
    // row padding, untouched destination tails and failed reads stay exact.
    const auto& rect = result.subrect;
@@ -141,7 +141,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    RefPtr<webgl::NotLostData> notLost(mNotLost);
    if (!notLost) {
      return false;
-@@ -6310,6 +6343,12 @@
+@@ -6381,6 +6414,12 @@
        gfx::CanExtractCanonicalCanvasPixels(gpuPrivacyPolicy) ? 0 :
        CloakfoxSiteSeed::Derive(GetUserContextId(), "canvas:seed",
                                GetCookieJarSettings());
@@ -154,7 +154,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    if (CloakfoxRejectUnprotectedCanonicalReadback(
            notLost->info.options.cloakfoxCanonicalGpu, gpuPrivacyPolicy,
            noiseSeed)) {
-@@ -6359,7 +6398,7 @@
+@@ -6430,7 +6469,7 @@
    }
  
    if (!gfx::CanExtractCanonicalCanvasPixels(gpuPrivacyPolicy)) {
@@ -166,7 +166,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
 diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
 --- a/dom/canvas/ClientWebGLContext.h
 +++ b/dom/canvas/ClientWebGLContext.h
-@@ -1126,7 +1126,7 @@
+@@ -1136,7 +1136,7 @@
   private:
    RefPtr<gfx::DataSourceSurface> BackBufferSnapshot();
    [[nodiscard]] bool DoReadPixels(const webgl::ReadPixelsDesc&,
@@ -186,15 +186,15 @@ diff --git a/dom/canvas/WebGLContextGL.cpp b/dom/canvas/WebGLContextGL.cpp
  #include "GLContext.h"
  #include "MozFramebuffer.h"
  #include "WebGL2Context.h"
-@@ -28,6 +29,8 @@
+@@ -27,6 +28,8 @@
  #include "gfxUtils.h"
  #include "jsfriendapi.h"
  #include "mozilla/RefPtr.h"
 +#include "mozilla/AutoRestore.h"
 +#include "mozilla/UniquePtr.h"
  #include "mozilla/StaticPrefs_webgl.h"
+ #include "mozilla/Vector.h"
  #include "mozilla/dom/BindingUtils.h"
- #include "mozilla/dom/ImageData.h"
 @@ -915,11 +918,12 @@
  }
  
@@ -210,11 +210,10 @@ diff --git a/dom/canvas/WebGLContextGL.cpp b/dom/canvas/WebGLContextGL.cpp
    if (!buffer) return;
  
    //////
-@@ -953,6 +957,63 @@
-     return;
+@@ -954,6 +958,63 @@
    }
    bytesAvailable -= offset;
-+
+ 
 +  if (imageMaskSeed) {
 +    // Read into private CPU storage, mask only the successfully written image
 +    // rows, then upload those rows to the PBO. Raw pixels never enter a buffer
@@ -271,13 +270,14 @@ diff --git a/dom/canvas/WebGLContextGL.cpp b/dom/canvas/WebGLContextGL.cpp
 +    }
 +    return;
 +  }
- 
++
    // -
  
+   const ScopedLazyBind lazyBind(gl, LOCAL_GL_PIXEL_PACK_BUFFER, buffer);
 diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
 --- a/dom/canvas/WebGLContext.h
 +++ b/dom/canvas/WebGLContext.h
-@@ -684,7 +684,8 @@
+@@ -641,7 +641,8 @@
                                uint64_t dataLen, uint32_t rowStride);
  
   public:
@@ -290,7 +290,7 @@ diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
 diff --git a/dom/canvas/HostWebGLContext.h b/dom/canvas/HostWebGLContext.h
 --- a/dom/canvas/HostWebGLContext.h
 +++ b/dom/canvas/HostWebGLContext.h
-@@ -661,8 +661,8 @@
+@@ -662,8 +662,8 @@
  
    // ------------------------------ Readback -------------------------------
    void ReadPixelsPbo(const webgl::ReadPixelsDesc& desc,
@@ -304,7 +304,7 @@ diff --git a/dom/canvas/HostWebGLContext.h b/dom/canvas/HostWebGLContext.h
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2456,6 +2456,13 @@
+@@ -2458,6 +2458,13 @@
    value: true
    mirror: always
  

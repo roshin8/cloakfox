@@ -1,7 +1,7 @@
 diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
 --- a/widget/cocoa/nsCocoaWindow.mm
 +++ b/widget/cocoa/nsCocoaWindow.mm
-@@ -8891,6 +8891,112 @@
+@@ -9046,6 +9046,112 @@
    return false;
  }
  
@@ -114,7 +114,7 @@ diff --git a/widget/cocoa/nsCocoaWindow.mm b/widget/cocoa/nsCocoaWindow.mm
  @implementation ToolbarWindow
  
  - (id)initWithContentRect:(NSRect)aChildViewRect
-@@ -8930,6 +9036,15 @@
+@@ -9085,6 +9191,15 @@
                                   backing:aBufferingType
                                     defer:aFlag])) {
      mWindowButtonsRect = NSZeroRect;

@@ -45,9 +45,9 @@ int main(){
 '''
   with tempfile.TemporaryDirectory() as d:
    src=Path(d)/'color.cpp';src.write_text(code);exe=Path(d)/'color'
-   objects=[ROOT/'firefox-src/obj-aarch64-apple-darwin/modules/fdlibm/src'/name for name in ('e_pow.o','e_exp.o')]
-   self.assertTrue(all(p.exists() for p in objects),'built bundled fdlibm objects required')
-   subprocess.run(['c++','-std=c++17','-ffp-contract=off','-I',str(header.parent),'-I',str(ROOT/'firefox-src/modules/fdlibm/src'),str(src),*map(str,objects),'-o',str(exe)],check=True)
+   objects=[ROOT/'firefox-src/modules/fdlibm/src'/name for name in ('e_pow.cpp','e_exp.cpp')]
+   self.assertTrue(all(p.exists() for p in objects),'bundled fdlibm sources required')
+   subprocess.run(['c++','-std=c++20','-ffp-contract=off','-I',str(header.parent),'-I',str(ROOT/'firefox-src/modules/fdlibm/src'),str(src),*map(str,objects),'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
 
 class CanonicalNativePlanes(unittest.TestCase):
@@ -143,8 +143,8 @@ int main(){
 """
   with tempfile.TemporaryDirectory() as d:
    src=Path(d)/'planes.cpp';src.write_text(types);exe=Path(d)/'planes'
-   objects=[ROOT/'firefox-src/obj-aarch64-apple-darwin/modules/fdlibm/src'/name for name in ('e_pow.o','e_exp.o')]
-   subprocess.run(['c++','-std=c++17','-ffp-contract=off','-I',str(ROOT/'firefox-src/gfx/ycbcr'),'-I',str(ROOT/'firefox-src/modules/fdlibm/src'),str(src),*map(str,objects),'-o',str(exe)],check=True)
+   objects=[ROOT/'firefox-src/modules/fdlibm/src'/name for name in ('e_pow.cpp','e_exp.cpp')]
+   subprocess.run(['c++','-std=c++20','-ffp-contract=off','-I',str(ROOT/'firefox-src/gfx/ycbcr'),'-I',str(ROOT/'firefox-src/modules/fdlibm/src'),str(src),*map(str,objects),'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
 if __name__=='__main__':unittest.main()
 
@@ -177,8 +177,8 @@ int main(){
 '''
   with tempfile.TemporaryDirectory() as d:
    src=Path(d)/'p010.cpp';src.write_text(code);exe=Path(d)/'p010'
-   objects=[ROOT/'firefox-src/obj-aarch64-apple-darwin/modules/fdlibm/src'/name for name in ('e_pow.o','e_exp.o')]
-   subprocess.run(['c++','-std=c++17','-ffp-contract=off','-I',str(ROOT/'firefox-src/gfx/ycbcr'),'-I',str(ROOT/'firefox-src/modules/fdlibm/src'),str(src),*map(str,objects),'-o',str(exe)],check=True)
+   objects=[ROOT/'firefox-src/modules/fdlibm/src'/name for name in ('e_pow.cpp','e_exp.cpp')]
+   subprocess.run(['c++','-std=c++20','-ffp-contract=off','-I',str(ROOT/'firefox-src/gfx/ycbcr'),'-I',str(ROOT/'firefox-src/modules/fdlibm/src'),str(src),*map(str,objects),'-o',str(exe)],check=True)
    subprocess.run([str(exe)],check=True)
 
 
@@ -186,7 +186,7 @@ class CanonicalDecoderCreation(unittest.TestCase):
  def test_native_request_is_frozen_across_cpu_setup_and_creation(self):
   native=(ROOT/'firefox-src/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h').read_text()
   start=native.index('    const bool canonicalDecoder =')
-  end=native.index('    auto decoder =',start)
+  end=native.index('    return MakeAndAddRef<FFmpegVideoDecoder<V>>(',start)
   setup=native[start:end]
   # Execute real module setup. Simulate a simultaneous pref change in CPU setup;
   # the constructor's last argument must retain the earlier requested policy.

@@ -1,7 +1,7 @@
 diff --git a/Cargo.lock b/Cargo.lock
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -7070,6 +7070,12 @@
+@@ -7112,6 +7112,12 @@
  ]
  
  [[package]]
@@ -14,7 +14,7 @@ diff --git a/Cargo.lock b/Cargo.lock
  name = "replace_with"
  version = "0.1.8"
  source = "registry+https://github.com/rust-lang/crates.io-index"
-@@ -9444,6 +9450,7 @@
+@@ -9497,6 +9503,7 @@
   "range-alloc",
   "raw-window-handle",
   "raw-window-metal",
@@ -42,8 +42,8 @@ diff --git a/browser/moz.build b/browser/moz.build
      "components",
 +    "canonical-gpu",
      "fonts",
-     "fxr",
      "locales",
+     "modules",
 diff --git a/dom/base/AbstractRange.cpp b/dom/base/AbstractRange.cpp
 --- a/dom/base/AbstractRange.cpp
 +++ b/dom/base/AbstractRange.cpp
@@ -119,7 +119,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
  #include "CloakfoxSiteSeed.hpp"
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
-@@ -1211,6 +1212,12 @@
+@@ -1212,6 +1213,12 @@
  already_AddRefed<DOMRect> Element::GetBoundingClientRect() {
    RefPtr<DOMRect> rect = new DOMRect(ToSupports(OwnerDoc()));
  
@@ -132,7 +132,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
    nsIFrame* frame = GetPrimaryFrame(FlushType::Layout);
    if (!frame || frame->HasAnyStateBits(NS_FRAME_IS_NONDISPLAY)) {
      // display:none, perhaps? Return the empty rect
-@@ -1219,21 +1226,6 @@
+@@ -1220,21 +1227,6 @@
  
    rect->SetLayoutRect(frame->GetBoundingClientRect());
  
@@ -154,7 +154,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
    return rect.forget();
  }
  
-@@ -1251,22 +1243,10 @@
+@@ -1252,22 +1244,10 @@
        frame, nsLayoutUtils::GetContainingBlockForClientRect(frame), &builder,
        nsLayoutUtils::GetAllInFlowRectsFlag::AccountForTransforms);
  
@@ -179,7 +179,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
      }
    }
    return rectList.forget();
-@@ -7010,10 +6990,10 @@
+@@ -7054,10 +7034,10 @@
  
    aRect = CSSIntRect::FromAppUnitsRounded(
        frame->Style()->EffectiveZoom().Unzoom(rect));
@@ -194,7 +194,7 @@ diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
      uint32_t s = seed.value() ^ static_cast<uint32_t>(aRect.width * 31 +
                                                         aRect.height * 17);
      s = s * 1664525u + 1013904223u;
-@@ -7026,8 +7006,8 @@
+@@ -7070,8 +7050,8 @@
      int32_t dh = static_cast<int32_t>(s % 3) - 1;
      aRect.x += dx;
      aRect.y += dy;
@@ -229,7 +229,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  
  #include "MaskConfig.hpp"
  #include "CanvasImageCache.h"
-@@ -312,8 +319,7 @@
+@@ -348,8 +355,7 @@
            gradient->mCenter, gradient->mAngle, 0, 1,
            gradient->GetGradientStopsForTarget(aRT));
      } else if (state.patternStyles[aStyle]) {
@@ -239,7 +239,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        aCtx->DoSecurityCheck(state.patternStyles[aStyle]->mPrincipal,
                              state.patternStyles[aStyle]->mForceWriteOnly,
                              state.patternStyles[aStyle]->mCORSUsed);
-@@ -580,6 +586,7 @@
+@@ -616,6 +622,7 @@
      mFinalTarget->SetTransform(Matrix());
  
      MOZ_RELEASE_ASSERT(!mCtx->CurrentState().filter.mPrimitives.IsEmpty());
@@ -247,7 +247,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      gfx::FilterSupport::RenderFilterDescription(
          mFinalTarget, mCtx->CurrentState().filter, gfx::Rect(mPostFilterBounds),
          std::move(sourceGraphic), mSourceGraphicRect, std::move(fillPaint),
-@@ -1776,25 +1783,68 @@
+@@ -1815,28 +1822,71 @@
  
  // Cloakfox canonical policy. An experimental backing choice, not certification
  // of canonical fonts, image producers or GPU-derived pixels.
@@ -265,6 +265,8 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  void CanvasRenderingContext2D::CaptureCanonicalCanvasPolicy() {
    if (mCanonicalCanvasPolicyCaptured) return;
    mCanonicalCanvasPolicyCaptured = true;
+-  nsIPrincipal* principal = PrincipalOrNull();
+-  if (!principal || principal->IsSystemPrincipal()) return;
 +  // An unused OffscreenCanvas can cross a worker/global boundary before context
 +  // creation. Its sending owner and policy were captured before that transfer.
 +  if (mOffscreenCanvas) {
@@ -275,8 +277,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +    }
 +    return;
 +  }
-   nsIPrincipal* principal = PrincipalOrNull();
--  if (!principal || principal->IsSystemPrincipal()) return;
++  nsIPrincipal* principal = PrincipalOrNull();
 +  if (!StaticPrefs::cloakfox_enabled() || !principal ||
 +      principal->IsSystemPrincipal()) return;
 +  // The requested renderer is native mirrored policy, not an asynchronous
@@ -308,9 +309,9 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +        source.ownerHi != mCanvasPrivacyPolicy.ownerHi ||
 +        source.ownerLo != mCanvasPrivacyPolicy.ownerLo))) {
 +    mCanvasPixelSources |= uint32_t(CanvasPixelSource::Unknown);
-+  }
-+}
-+
+   }
+ }
+ 
 +bool CanvasRenderingContext2D::CanExtractCanonicalPixels() const {
 +  if (!mCanonicalCanvasBacking) return false;
 +  auto policy = mCanvasPrivacyPolicy;
@@ -322,10 +323,13 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +  // Resolve contributors when the filter is used, including saved/reused state.
 +  for (const auto& image : CurrentState().filterAdditionalImages) {
 +    AccumulateCanvasSource(image);
-   }
- }
- 
-@@ -2331,6 +2381,9 @@
++  }
++}
++
+ // Experimental additive glyph protection. Extraction and metric privacy remain
+ // independent, including for unsupported non-text rendering operations.
+ static uint32_t CloakfoxGlyphPolicySeed(const nlohmann::json& aConfig,
+@@ -2374,6 +2424,9 @@
    IntSize size = aTarget->GetSize();
    SetDimensions(size.width, size.height);
  
@@ -335,7 +339,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    mTarget = aTarget;
    mBufferProvider = new PersistentBufferProviderBasic(aTarget);
  
-@@ -2421,8 +2474,24 @@
+@@ -2462,8 +2515,24 @@
      }
    }
  
@@ -362,7 +366,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      uint32_t userContextId = 0;
      if (mCanvasElement) {
        if (Document* doc = mCanvasElement->OwnerDoc()) {
-@@ -2444,20 +2513,12 @@
+@@ -2485,20 +2554,12 @@
      }
      uint32_t canvasSeed = CloakfoxSiteSeed::Derive(userContextId, "canvas:seed",
          GetCookieJarSettings());
@@ -385,7 +389,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        CanvasFingerprintManager::ApplyCanvasNoiseRect(
            ret.get(), out_imageSize->width, out_imageSize->height, stride,
            out_imageSize->width, 0, 0, canvasSeed);
-@@ -2515,9 +2576,14 @@
+@@ -2556,9 +2617,14 @@
    RefPtr<SourceSurface> snapshot = mBufferProvider->BorrowSnapshot(aTarget);
    RefPtr<SourceSurface> retSurface = snapshot;
    mBufferProvider->ReturnSnapshot(snapshot.forget());
@@ -403,7 +407,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    return retSurface.forget();
  }
  
-@@ -2781,10 +2847,10 @@
+@@ -2822,10 +2888,10 @@
  already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
      const CanvasImageSource& aSource, const nsAString& aRepeat,
      ErrorResult& aError) {
@@ -417,7 +421,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    CanvasPattern::RepeatMode repeatMode = CanvasPattern::RepeatMode::NOREPEAT;
  
    if (aRepeat.IsEmpty() || aRepeat.EqualsLiteral("repeat")) {
-@@ -2824,7 +2890,7 @@
+@@ -2865,7 +2931,7 @@
      if (srcCanvas) {
        // This might not be an Azure canvas!
        RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
@@ -426,7 +430,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        if (!srcSurf) {
          aError.ThrowInvalidStateError(
              "CanvasRenderingContext2D.createPattern() failed to snapshot source"
-@@ -2867,7 +2933,7 @@
+@@ -2908,7 +2974,7 @@
          offscreenCanvas->GetContext();
      if (srcCanvas) {
        RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
@@ -435,7 +439,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        if (!srcSurf) {
          aError.ThrowInvalidStateError(
              "Passed-in canvas failed to create snapshot");
-@@ -2902,8 +2968,8 @@
+@@ -2943,8 +3009,8 @@
      MOZ_ASSERT(IsTargetValid());
  
      RefPtr<SourceSurface> srcSurf = imgBitmap.PrepareForDrawTarget(mTarget);
@@ -446,7 +450,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      if (!srcSurf) {
        aError.ThrowInvalidStateError(
            "Passed-in ImageBitmap has been transferred");
-@@ -2959,7 +3025,7 @@
+@@ -3000,7 +3066,7 @@
    }
  
    RefPtr<SourceSurface> surface = res.GetSourceSurface();
@@ -455,7 +459,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    if (!surface) {
      return nullptr;
    }
-@@ -5339,23 +5405,38 @@
+@@ -5397,23 +5463,38 @@
  
  extern "C" hb_unicode_funcs_t* mozilla_harfbuzz_glue_set_up_unicode_funcs();
  
@@ -479,7 +483,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +  if (auto found = cache.find(name); found != cache.end()) {
 +    if (!found->second) return nullptr;
 +    hb_face_t* face = found->second->ReferenceFace();
-+    auto font = MakeUnique<CanonicalCanvasText>(face, unicode);
++    auto font = std::make_unique<CanonicalCanvasText>(face, unicode);
 +    hb_face_destroy(face);
 +    return font;
 +  }
@@ -503,19 +507,19 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    std::vector<char> bytes(static_cast<size_t>(size));
    size_t done = 0;
    while (done < bytes.size()) {
-@@ -5366,20 +5447,149 @@
+@@ -5424,20 +5505,149 @@
    }
    PR_Close(descriptor);
    if (done != bytes.size()) return nullptr;
 -  static hb_unicode_funcs_t* unicode =
 -      mozilla_harfbuzz_glue_set_up_unicode_funcs();
--  mCanonicalText = MakeUnique<CanonicalCanvasText>(bytes.data(), bytes.size(), unicode);
+-  mCanonicalText = std::make_unique<CanonicalCanvasText>(bytes.data(), bytes.size(), unicode);
 +  auto cached =
-+      MakeUnique<CanonicalCanvasText>(bytes.data(), bytes.size(), unicode);
++      std::make_unique<CanonicalCanvasText>(bytes.data(), bytes.size(), unicode);
 +  hb_face_t* face = cached->ReferenceFace();
 +  cache.emplace(name, std::move(cached));
 +  if (!face) return nullptr;
-+  auto font = MakeUnique<CanonicalCanvasText>(face, unicode);
++  auto font = std::make_unique<CanonicalCanvasText>(face, unicode);
 +  hb_face_destroy(face);
 +  return font;
 +}
@@ -663,7 +667,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    }
    return true;
  }
-@@ -5475,102 +5685,298 @@
+@@ -5533,102 +5743,298 @@
      return nullptr;
    }
  
@@ -717,6 +721,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 -              case CanonicalCanvasText::Command::Kind::Cubic:
 -                builder->BezierTo(Point(p[0], p[1]), Point(p[2], p[3]), Point(p[4], p[5])); break;
 -              case CanonicalCanvasText::Command::Kind::Close: builder->Close(); break;
+-            }
 +    do {
 +      if (auto* canonical = GetCanonicalCanvasText()) {
 +        UniquePtr<CanonicalCanvasText> authorFont;
@@ -727,7 +732,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +          // tables, including FontFace(ArrayBuffer). Never use native
 +          // ScaledFont.
 +          auto face = selectedFont->GetFontEntry()->GetHBFace();
-+          authorFont = MakeUnique<CanonicalCanvasText>(
++          authorFont = std::make_unique<CanonicalCanvasText>(
 +              face, mozilla_harfbuzz_glue_set_up_unicode_funcs());
 +          canonical = authorFont.get();
 +        }
@@ -779,7 +784,22 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +            const uint32_t random = seed * 1664525u + 1013904223u;
 +            metricScale +=
 +                (static_cast<double>(random) / 4294967295.0 - 0.5) * 0.0004;
-+          }
+           }
+-          RefPtr<Path> path = builder->Finish();
+-          const gfx::Rect ink = path->GetBounds();
+-          double anchor = (state.textAlign == CanvasTextAlign::Center) ? .5 :
+-              (state.textAlign == CanvasTextAlign::Right || state.textAlign == CanvasTextAlign::End) ? 1 : 0;
+-          double offset = anchor * run.advance;
+-          double baseline = 0;
+-          switch (state.textBaseline) {
+-            case CanvasTextBaseline::Top: baseline = run.ascent; break;
+-            case CanvasTextBaseline::Hanging: baseline = run.ascent * .8; break;
+-            case CanvasTextBaseline::Middle: baseline = (run.ascent - run.descent) * .5; break;
+-            case CanvasTextBaseline::Alphabetic: break;
+-            case CanvasTextBaseline::Ideographic:
+-            case CanvasTextBaseline::Bottom: baseline = -run.descent; break;
+-          }
+-          if (aOp == TextDrawOperation::MEASURE) {
 +        }
 +        CanonicalCanvasText::Run run;
 +        if (ShapeCanonicalCanvasParagraph(
@@ -812,7 +832,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +                  builder->Close();
 +                  break;
 +              }
-             }
++            }
 +            RefPtr<Path> path = builder->Finish();
 +            gfx::Rect ink = path->GetBounds();
 +            nsTArray<RefPtr<SourceSurface>> canonicalImages;
@@ -872,7 +892,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +            }
 +            if (aOp == TextDrawOperation::MEASURE) {
 +              aError = NS_OK;
-+              return MakeUnique<TextMetrics>(
++              return std::make_unique<TextMetrics>(
 +                  run.advance, offset - ink.X(), ink.XMost() - offset,
 +                  run.ascent - baseline, run.descent + baseline,
 +                  -ink.Y() - baseline, ink.YMost() + baseline,
@@ -985,32 +1005,15 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +              }
 +              Redraw();
 +            }
-+            aError = NS_OK;
-+            return nullptr;
-           }
--          RefPtr<Path> path = builder->Finish();
--          const gfx::Rect ink = path->GetBounds();
--          double anchor = (state.textAlign == CanvasTextAlign::Center) ? .5 :
--              (state.textAlign == CanvasTextAlign::Right || state.textAlign == CanvasTextAlign::End) ? 1 : 0;
--          double offset = anchor * run.advance;
--          double baseline = 0;
--          switch (state.textBaseline) {
--            case CanvasTextBaseline::Top: baseline = run.ascent; break;
--            case CanvasTextBaseline::Hanging: baseline = run.ascent * .8; break;
--            case CanvasTextBaseline::Middle: baseline = (run.ascent - run.descent) * .5; break;
--            case CanvasTextBaseline::Alphabetic: break;
--            case CanvasTextBaseline::Ideographic:
--            case CanvasTextBaseline::Bottom: baseline = -run.descent; break;
--          }
--          if (aOp == TextDrawOperation::MEASURE) {
--            aError = NS_OK;
--            return MakeUnique<TextMetrics>(
+             aError = NS_OK;
+-            return std::make_unique<TextMetrics>(
 -                run.advance, offset - ink.X(), ink.XMost() - offset,
 -                run.ascent - baseline, run.descent + baseline,
 -                -ink.Y() - baseline, ink.YMost() + baseline,
 -                run.ascent - baseline, run.descent + baseline,
 -                run.ascent * .8 - baseline, -baseline, -run.descent - baseline);
--          }
++            return nullptr;
+           }
 -          if (!EnsureTarget(aError)) return nullptr;
 -          mCanvasPixelSources |= static_cast<uint32_t>(CanvasPixelSource::FixedFontOutline);
 -          Matrix transform;
@@ -1048,7 +1051,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    }
    auto* paletteValueSet =
        presContext ? presContext->GetFontPaletteValueSet() : nullptr;
-@@ -5729,6 +6135,7 @@
+@@ -5787,6 +6193,7 @@
      // and stay native. Vertical ink is scaled relative to that coordinate
      // system before the selected native baseline translation is applied.
      double metricScale = 1.0;
@@ -1056,15 +1059,15 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      if (uint32_t seed = CloakfoxSiteSeed::Geometry(
              PrincipalOrNull()
                  ? PrincipalOrNull()->OriginAttributesRef().mUserContextId
-@@ -5736,6 +6143,7 @@
-             "canvas:seed", GetCookieJarSettings())) {
+@@ -5795,6 +6202,7 @@
        const uint32_t state = seed * 1664525u + 1013904223u;
        metricScale += (static_cast<double>(state) / 4294967295.0 - 0.5) * 0.0004;
-+    }
      }
++    }
      double actualBoundingBoxAscent =
          -processor.mBoundingBox.Y() * metricScale - baselineAnchor;
-@@ -6195,6 +6603,7 @@
+     double actualBoundingBoxDescent =
+@@ -6253,6 +6661,7 @@
  SurfaceFromElementResult CanvasRenderingContext2D::CachedSurfaceFromElement(
      Element* aElement) {
    SurfaceFromElementResult res;
@@ -1072,7 +1075,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    nsCOMPtr<nsIImageLoadingContent> imageLoader = do_QueryInterface(aElement);
    if (!imageLoader) {
      return res;
-@@ -6409,7 +6818,7 @@
+@@ -6505,7 +6914,7 @@
  
      srcSurf = offscreenCanvas->GetSurfaceSnapshot();
      if (srcSurf) {
@@ -1081,7 +1084,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        imgSize = intrinsicImgSize = srcSurf->GetSize();
      }
  
-@@ -6450,8 +6859,11 @@
+@@ -6546,8 +6955,11 @@
        element = video;
      }
  
@@ -1095,7 +1098,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    }
  
    DirectDrawInfo drawInfo;
-@@ -6464,6 +6876,11 @@
+@@ -6560,6 +6972,11 @@
      uint32_t sfeFlags = nsLayoutUtils::SFE_WANT_FIRST_FRAME_IF_IMAGE |
                          nsLayoutUtils::SFE_NO_RASTERIZING_VECTORS |
                          nsLayoutUtils::SFE_ALLOW_UNCROPPED_UNSCALED;
@@ -1105,9 +1108,9 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +      sfeFlags &= ~nsLayoutUtils::SFE_NO_RASTERIZING_VECTORS;
 +    }
  
-     bool fastPath = mBufferProvider->IsAccelerated() &&
-                     mTarget->IsRecording() &&
-@@ -6558,10 +6975,7 @@
+     bool fastPath = mBufferProvider->IsRemote() && mTarget->IsRecording() &&
+                     !(NeedToApplyFilter() || NeedToDrawShadow());
+@@ -6653,10 +7070,7 @@
      }
    }
  
@@ -1119,7 +1122,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    double clipOriginX, clipOriginY, clipWidth, clipHeight;
    if (cropRect) {
      clipOriginX = cropRect.ref().X();
-@@ -7262,8 +7676,8 @@
+@@ -7380,8 +7794,8 @@
      }
    } while (false);
  
@@ -1130,7 +1133,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      uint32_t userContextId = 0;
      if (mCanvasElement) {
        if (Document* doc = mCanvasElement->OwnerDoc()) {
-@@ -7285,6 +7699,10 @@
+@@ -7403,6 +7817,10 @@
      }
      uint32_t canvasSeed = CloakfoxSiteSeed::Derive(userContextId, "canvas:seed",
          GetCookieJarSettings());
@@ -1144,7 +1147,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 diff --git a/dom/canvas/CanvasRenderingContext2D.h b/dom/canvas/CanvasRenderingContext2D.h
 --- a/dom/canvas/CanvasRenderingContext2D.h
 +++ b/dom/canvas/CanvasRenderingContext2D.h
-@@ -824,8 +824,13 @@
+@@ -846,8 +846,13 @@
    bool mCanonicalCanvasPolicyCaptured = false;
    bool mCanonicalCanvasBacking = false;
    uint32_t mCanvasPixelSources = 0;
@@ -1215,7 +1218,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  #include "CloakfoxSiteSeed.hpp"
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
-@@ -924,6 +925,63 @@
+@@ -996,6 +997,63 @@
            policy->is_boolean() && policy->get<bool>());
      }
      options.cloakfoxBackendProfile = *mCloakfoxBackendProfile;
@@ -1279,7 +1282,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      if (StaticPrefs::webgl_disable_fail_if_major_performance_caveat()) {
        options.failIfMajorPerformanceCaveat = false;
      }
-@@ -1223,9 +1281,26 @@
+@@ -1291,9 +1349,26 @@
  
  mozilla::ipc::IProtocol* ClientWebGLContext::SupportsSnapshotExternalCanvas()
      const {
@@ -1306,7 +1309,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  RefPtr<gfx::SourceSurface> ClientWebGLContext::GetFrontBufferSnapshot(
      const bool requireAlphaPremult) {
    const FuncScope funcScope(*this, "<GetSurfaceSnapshot>");
-@@ -1291,7 +1366,12 @@
+@@ -1358,7 +1433,12 @@
    }
    // GPU pixels retain their producer even after CPU readback. A generic
    // capability profile or platform software GL is not canonical rendering.
@@ -1319,7 +1322,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  
    return surf;
  }
-@@ -1371,7 +1451,12 @@
+@@ -1438,7 +1518,12 @@
  
    // GPU pixels retain their producer even after CPU readback. A generic
    // capability profile or platform software GL is not canonical rendering.
@@ -1332,7 +1335,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  
    return surf;
  }
-@@ -1413,6 +1498,11 @@
+@@ -1480,6 +1565,11 @@
    });
  
    return DoReadPixelsAsync();
@@ -1344,7 +1347,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  }
  
  UniquePtr<uint8_t[]> ClientWebGLContext::GetImageBuffer(
-@@ -1426,6 +1516,17 @@
+@@ -1493,6 +1583,17 @@
    *out_format = 0;
    *out_imageSize = {};
  
@@ -1362,7 +1365,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    // Use GetSurfaceSnapshot() to make sure that appropriate y-flip gets applied
    gfxAlphaType any;
    RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
-@@ -1453,9 +1554,8 @@
+@@ -1520,9 +1621,8 @@
    // stay consistent for a container, and is deterministic (unlike Gecko's
    // Randomize path above, which re-randomises per call and would break the
    // same-container-same-fingerprint invariant).
@@ -1374,7 +1377,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      const auto size = *out_imageSize;
      if (seed && size.width > 0 && size.height > 0) {
        CheckedInt<uint32_t> len =
-@@ -2286,9 +2386,10 @@
+@@ -2353,9 +2453,10 @@
    return std::nullopt;
  }
  static std::optional<nlohmann::json> CloakfoxWebGLNested(
@@ -1387,7 +1390,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    const auto lookup = [&](const nlohmann::json& source) -> std::optional<nlohmann::json> {
      const auto table = source.find(domain);
      if (table == source.end() || !table->is_object()) return std::nullopt;
-@@ -2297,12 +2398,14 @@
+@@ -2364,12 +2465,14 @@
      return *value;
    };
    if (const auto value = lookup(cfg)) return value;
@@ -1404,7 +1407,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    if (!value) return std::nullopt;
    if (value->is_null()) return nullptr;
    if (value->is_number_integer()) return value->get<int64_t>();
-@@ -2424,12 +2527,12 @@
+@@ -2491,12 +2594,12 @@
      }
      if (pname == LOCAL_GL_VENDOR ||
          pname == dom::WEBGL_debug_renderer_info_Binding::UNMASKED_VENDOR_WEBGL) {
@@ -1419,7 +1422,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
        return;
      }
    }
-@@ -2532,12 +2635,19 @@
+@@ -2599,12 +2702,19 @@
    std::optional<
        std::variant<int64_t, bool, double, std::string, std::nullptr_t>>
        data;
@@ -1440,7 +1443,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    }
  
    // A paired override also constrains a query with no own configured value.
-@@ -2559,7 +2669,7 @@
+@@ -2626,7 +2736,7 @@
        companion = LOCAL_GL_MAX_VARYING_VECTORS; scale = 4; break;
    }
    const auto companionMask = fromTable && companion
@@ -1449,7 +1452,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
        : decltype(data){};
    if (fromTable && (data.has_value() || companionMask.has_value()) &&
        CloakfoxIsUpperBoundCapacity(pname)) {
-@@ -4221,6 +4331,13 @@
+@@ -4307,6 +4417,13 @@
    }
  
    if (!ValidateNonNegative("srcByteOffset", srcByteOffset)) {
@@ -1463,7 +1466,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      return;
    }
  
-@@ -5160,6 +5277,11 @@
+@@ -5246,6 +5363,11 @@
                      data, imageSize.width * 4, imageSize,
                      gfx::SurfaceFormat::R8G8B8A8);
              MOZ_ASSERT(surf);
@@ -1475,7 +1478,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
  
              // -
  
-@@ -5207,6 +5329,38 @@
+@@ -5293,6 +5415,38 @@
      return;
    }
  
@@ -1514,7 +1517,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    // -
  
    const auto& rawUnpacking = State().mPixelUnpackState;
-@@ -5939,10 +6093,15 @@
+@@ -6029,10 +6183,15 @@
  // unprotected readbacks; explicit compatibility restores exact values. PBOs
  // bypass CPU noise and obey the same policy. Invalid enums retain native errors.
  static bool CloakfoxBlockPixelReadback(GLenum format, GLenum type, bool pbo,
@@ -1534,7 +1537,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      return false;
    }
    if (!webgl::PackingInfoInfo::For({format, type})) return false;
-@@ -5961,7 +6120,8 @@
+@@ -6051,7 +6210,8 @@
    if (!ValidateNonNegative("height", height)) return;
    if (!ValidateNonNegative("offset", offset)) return;
    if (aCallerType != dom::CallerType::System &&
@@ -1544,7 +1547,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      EnqueueError(LOCAL_GL_INVALID_OPERATION,
                   "Pixel readback is disabled by browser policy.");
      return;
-@@ -6008,7 +6168,8 @@
+@@ -6098,7 +6258,8 @@
    }
  
    if (aCallerType != dom::CallerType::System &&
@@ -1554,7 +1557,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
      EnqueueError(LOCAL_GL_INVALID_OPERATION,
                   "Pixel readback is disabled by browser policy.");
      return;
-@@ -6113,6 +6274,18 @@
+@@ -6203,6 +6364,18 @@
    if (!notLost) {
      return false;
    }
@@ -1573,7 +1576,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    const auto& child = notLost->outOfProcess;
    child->FlushPendingCmds();
    webgl::ReadPixelsResultIpc res = {};
-@@ -6154,9 +6327,9 @@
+@@ -6244,9 +6417,9 @@
      Memcpy(&destRow, srcRow);
    }
  
@@ -1586,7 +1589,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    return true;
  }
  
-@@ -6184,8 +6357,6 @@
+@@ -6274,8 +6447,6 @@
    const auto surfaceFormat = options.alpha ? gfx::SurfaceFormat::B8G8R8A8
                                             : gfx::SurfaceFormat::B8G8R8X8;
  
@@ -1595,7 +1598,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    CheckedInt<size_t> checkedStride = CheckedInt<size_t>(size.x) * 4;
    CheckedInt<size_t> checkedByteSize = checkedStride * size.y;
    if (!checkedByteSize.isValid()) {
-@@ -6195,9 +6366,18 @@
+@@ -6285,9 +6456,18 @@
  
    // Capture the requesting canvas's identity before dispatch. The IPC reply
    // runs later without the initiating realm, and its overlay may have changed.
@@ -1614,7 +1617,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
    const size_t expectedSize = checkedByteSize.value();
    const auto desc = webgl::ReadPixelsDesc{{0, 0}, size};
  
-@@ -6211,7 +6391,7 @@
+@@ -6301,7 +6481,7 @@
    ipcPromise->Then(
        GetCurrentSerialEventTarget(), __func__,
        [self = RefPtr{this}, promise, child, desc, size, surfaceFormat,
@@ -1623,7 +1626,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
          if (!aReply.byteStride || !aReply.shmem) {
            promise->Reject(NS_ERROR_FAILURE, __func__);
            return;
-@@ -6303,7 +6483,11 @@
+@@ -6393,7 +6573,11 @@
  
          // GPU pixels retain their producer even after CPU readback. A generic
          // capability profile or platform software GL is not canonical rendering.
@@ -1646,7 +1649,7 @@ diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
  #include "mozilla/MozPromise.h"
  #include "mozilla/Range.h"
  #include "mozilla/RefCounted.h"
-@@ -1024,6 +1025,7 @@
+@@ -1034,6 +1035,7 @@
    GetSurfaceSnapshotAsync() override;
  
    mozilla::ipc::IProtocol* SupportsSnapshotExternalCanvas() const override;
@@ -1654,7 +1657,7 @@ diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
  
    void SetOpaqueValueFromOpaqueAttr(bool) override {};
    bool GetIsOpaque() override { return !mInitialOptions->alpha; }
-@@ -2467,6 +2469,11 @@
+@@ -2479,6 +2481,11 @@
    Maybe<const WebGLContextOptions> mInitialOptions;
    // Frozen on first creation, including loss/restoration. Reload to change.
    Maybe<bool> mCloakfoxBackendProfile;
@@ -1685,7 +1688,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  class ImageBitmapShutdownObserver;
  
  static StaticMutex sShutdownMutex;
-@@ -285,6 +294,7 @@
+@@ -298,6 +307,7 @@
      }
    }
  
@@ -1693,7 +1696,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return dstDataSurface.forget();
  }
  
-@@ -370,6 +380,7 @@
+@@ -383,6 +393,7 @@
      return nullptr;
    }
  
@@ -1701,7 +1704,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return dstDataSurface.forget();
  }
  
-@@ -489,7 +500,7 @@
+@@ -502,7 +513,7 @@
    }
  
    if (aOptions.mResizeWidth.WasPassed() || aOptions.mResizeHeight.WasPassed()) {
@@ -1710,7 +1713,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      result = ScaleDataSourceSurface(dataSurface, aOptions);
      if (NS_WARN_IF(!result)) {
        return nullptr;
-@@ -514,7 +525,7 @@
+@@ -527,7 +538,7 @@
    }
  
    // Convert RGBA to BGRA
@@ -1719,7 +1722,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    DataSourceSurface::ScopedMap rgbaMap(rgbaDataSurface,
                                         DataSourceSurface::READ);
    if (NS_WARN_IF(!rgbaMap.IsMapped())) {
-@@ -535,9 +546,14 @@
+@@ -548,9 +559,14 @@
      return nullptr;
    }
  
@@ -1737,7 +1740,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
    // Create an Image from the BGRA SourceSurface.
    return CreateImageFromSurface(bgraDataSurface);
-@@ -667,6 +683,7 @@
+@@ -680,6 +696,7 @@
        mAllocatedImageData(aAllocatedImageData),
        mWriteOnly(aWriteOnly) {
    MOZ_ASSERT(aData, "aData is null in ImageBitmap constructor.");
@@ -1745,7 +1748,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
    StaticMutexAutoLock lock(sShutdownMutex);
    if (!sShutdownObserver &&
-@@ -806,7 +823,7 @@
+@@ -839,7 +856,7 @@
    if (mSurface &&
        mSurface->GetUnderlyingType() == gfx::SurfaceType::RECORDING &&
        !aTarget->IsRecording()) {
@@ -1754,7 +1757,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      if (!dataSurface) {
        mSurface = nullptr;
      }
-@@ -814,12 +831,12 @@
+@@ -847,12 +864,12 @@
  
    // If we have a surface, then it is already cropped and premultiplied.
    if (mSurface) {
@@ -1769,7 +1772,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    if (NS_WARN_IF(!surface)) {
      return nullptr;
    }
-@@ -890,7 +907,7 @@
+@@ -922,7 +939,7 @@
                 surface->GetFormat() == SurfaceFormat::B8G8R8A8 ||
                 surface->GetFormat() == SurfaceFormat::A8R8G8B8);
  
@@ -1778,7 +1781,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      if (NS_WARN_IF(!srcSurface)) {
        return nullptr;
      }
-@@ -945,13 +962,13 @@
+@@ -977,13 +994,13 @@
    if (!mSurface) {
      mSurface = std::move(surface);
    }
@@ -1794,7 +1797,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    Close();
    return image.forget();
  }
-@@ -963,13 +980,14 @@
+@@ -995,13 +1012,14 @@
    }
  
    RefPtr<SourceSurface> surface = mData->GetAsSourceSurface();
@@ -1810,7 +1813,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    if (NS_WARN_IF(!dataSurface)) {
      // This can reasonably fail in many cases (e.g. canvas state doesn't allow
      // reading back the snapshot).
-@@ -981,10 +999,10 @@
+@@ -1013,10 +1031,10 @@
    result->mAlphaType = mAlphaType;
    result->mSurface = std::move(dataSurface);
    result->mWriteOnly = mWriteOnly;
@@ -1825,7 +1828,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return result;
  }
  
-@@ -994,7 +1012,7 @@
+@@ -1026,7 +1044,7 @@
    RefPtr<layers::Image> data = CreateImageFromSurface(aSource);
    RefPtr<ImageBitmap> ret =
        new ImageBitmap(aGlobal, data, true, false /* writeOnly */);
@@ -1834,7 +1837,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return ret.forget();
  }
  
-@@ -1006,9 +1024,9 @@
+@@ -1038,9 +1056,9 @@
    RefPtr<ImageBitmap> ret = new ImageBitmap(
        aGlobal, data, true, aData->mWriteOnly, aData->mAlphaType);
  
@@ -1847,7 +1850,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    ErrorResult rv;
    ret->SetPictureRect(aData->mPictureRect, rv);
    return ret.forget();
-@@ -1037,7 +1055,7 @@
+@@ -1069,7 +1087,7 @@
  
    RefPtr<ImageBitmap> ret = new ImageBitmap(aGlobal, data, true, writeOnly);
  
@@ -1856,7 +1859,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return ret.forget();
  }
  
-@@ -1088,7 +1106,7 @@
+@@ -1120,7 +1138,7 @@
          aOptions.mResizeHeight.WasPassed()) &&
         aCropRect.isSome()) ||
        aMustCopy) {
@@ -1865,7 +1868,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
      dataSurface = CropAndCopyDataSourceSurface(dataSurface, cropRect);
      if (NS_WARN_IF(!dataSurface)) {
-@@ -1105,7 +1123,7 @@
+@@ -1137,7 +1155,7 @@
    // flip image in Y direction
    if (aOptions.mImageOrientation == ImageOrientation::FlipY) {
      if (!dataSurface) {
@@ -1874,7 +1877,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      }
  
      surface = FlipYDataSourceSurface(dataSurface);
-@@ -1116,7 +1134,7 @@
+@@ -1148,7 +1166,7 @@
  
    if (requiresPremultiply) {
      if (!dataSurface) {
@@ -1883,7 +1886,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      }
  
      surface = AlphaPremultiplyDataSourceSurface(dataSurface, true);
-@@ -1128,7 +1146,7 @@
+@@ -1160,7 +1178,7 @@
    // resize if required
    if (aOptions.mResizeWidth.WasPassed() || aOptions.mResizeHeight.WasPassed()) {
      if (!dataSurface) {
@@ -1892,7 +1895,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      };
  
      surface = ScaleDataSourceSurface(dataSurface, aOptions);
-@@ -1143,7 +1161,7 @@
+@@ -1175,7 +1193,7 @@
  
    if (requiresUnpremultiply) {
      if (!dataSurface) {
@@ -1901,7 +1904,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      }
  
      surface = AlphaPremultiplyDataSourceSurface(dataSurface, false);
-@@ -1162,7 +1180,7 @@
+@@ -1194,7 +1212,7 @@
    // Set the picture rectangle.
    ret->SetPictureRect(cropRect, aRv);
  
@@ -1910,7 +1913,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return ret.forget();
  }
  
-@@ -1497,7 +1515,7 @@
+@@ -1529,7 +1547,7 @@
    bool needToReportMemoryAllocation = false;
  
    if (aImageBitmap.mSurface &&
@@ -1919,7 +1922,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
      // the source imageBitmap already has a cropped surface, and we can get a
      // DataSourceSurface from it, so just use it directly
      surface = aImageBitmap.mSurface;
-@@ -1528,7 +1546,7 @@
+@@ -1560,7 +1578,7 @@
        } else {
          // crop includes area outside original cropped region
          // create new surface cropped by original bitmap crop rect
@@ -1928,7 +1931,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
          surface = CropAndCopyDataSourceSurface(dataSurface, cropRect);
          if (NS_WARN_IF(!surface)) {
-@@ -1541,8 +1559,7 @@
+@@ -1573,8 +1591,7 @@
      }
    }
  
@@ -1938,7 +1941,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    return CreateImageBitmapInternal(
        aGlobal, surface, Some(cropRect), aOptions, aImageBitmap.mWriteOnly,
        needToReportMemoryAllocation, false, alphaType, aRv);
-@@ -1692,6 +1709,8 @@
+@@ -1724,6 +1741,8 @@
          mCropRect(aCropRect),
          mMainThreadEventTarget(aMainThreadEventTarget),
          mOptions(aOptions),
@@ -1947,7 +1950,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
          mThread(PR_GetCurrentThread()) {}
  
    virtual ~CreateImageBitmapFromBlob() = default;
-@@ -1739,6 +1758,8 @@
+@@ -1771,6 +1790,8 @@
    Maybe<IntRect> mCropRect;
    nsCOMPtr<nsIEventTarget> mMainThreadEventTarget;
    const ImageBitmapOptions mOptions;
@@ -1956,7 +1959,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    void* mThread;
  };
  
-@@ -1944,7 +1965,8 @@
+@@ -1976,7 +1997,8 @@
      RefPtr<layers::Image> img = CreateImageFromSurface(aClonedSurfaces[aIndex]);
      RefPtr<ImageBitmap> imageBitmap =
          new ImageBitmap(aParent, img, true, !!writeOnly, alphaType);
@@ -1966,7 +1969,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
      ErrorResult error;
      imageBitmap->SetPictureRect(
-@@ -2000,11 +2022,12 @@
+@@ -2032,11 +2054,12 @@
    }
  
    RefPtr<SourceSurface> surface = aImageBitmap->mData->GetAsSourceSurface();
@@ -1980,7 +1983,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    if (NS_WARN_IF(!snapshot)) {
      return aRv.ThrowDataCloneError("Cannot clone ImageBitmap, no data surface");
    }
-@@ -2027,8 +2050,10 @@
+@@ -2059,8 +2082,10 @@
      return aRv.ThrowDataCloneError("Cannot clone ImageBitmap, out of memory");
    }
    Factory::CopyDataSourceSurface(snapshot, dstDataSurface);
@@ -1993,7 +1996,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    aClonedSurfaces.AppendElement(dstDataSurface);
  }
  
-@@ -2241,6 +2266,8 @@
+@@ -2273,6 +2298,8 @@
      frameFlags |= imgIContainer::FLAG_DECODE_NO_COLORSPACE_CONVERSION;
    }
  
@@ -2002,7 +2005,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
    RefPtr<SourceSurface> surface =
        aImgContainer->GetFrame(whichFrame, frameFlags);
  
-@@ -2252,7 +2279,7 @@
+@@ -2284,7 +2311,7 @@
  
    // Crop the source surface if needed.
    RefPtr<SourceSurface> croppedSurface = surface;
@@ -2011,7 +2014,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
    // force a copy into unprotected memory as a side effect of
    // CropAndCopyDataSourceSurface
-@@ -2283,7 +2310,7 @@
+@@ -2315,7 +2342,7 @@
        return NS_OK;
      }
  
@@ -2020,7 +2023,7 @@ diff --git a/dom/canvas/ImageBitmap.cpp b/dom/canvas/ImageBitmap.cpp
  
      if (mCropRect.isSome()) {
        mCropRect->SetRect(0, 0, dataSurface->GetSize().width,
-@@ -2296,7 +2323,7 @@
+@@ -2328,7 +2355,7 @@
    }
  
    if (mOptions.mResizeWidth.WasPassed() || mOptions.mResizeHeight.WasPassed()) {
@@ -2313,8 +2316,8 @@ diff --git a/dom/canvas/OffscreenCanvas.cpp b/dom/canvas/OffscreenCanvas.cpp
  OffscreenCanvas::~OffscreenCanvas() {
    Destroy();
    NS_ReleaseOnMainThread("OffscreenCanvas::mExpandedReader",
-@@ -387,6 +419,9 @@
-   auto cloneData = MakeUnique<OffscreenCanvasCloneData>(
+@@ -398,6 +430,9 @@
+   auto cloneData = std::make_unique<OffscreenCanvasCloneData>(
        mDisplay, mLang, mWidth, mHeight, mCompositorBackendType, mNeutered,
        mIsWriteOnly, mExpandedReader);
 +  cloneData->mCanvasPrivacyPolicy = mCanvasPrivacyPolicy;
@@ -2323,7 +2326,7 @@ diff --git a/dom/canvas/OffscreenCanvas.cpp b/dom/canvas/OffscreenCanvas.cpp
    SetNeutered();
    return cloneData;
  }
-@@ -636,6 +671,10 @@
+@@ -647,6 +682,10 @@
    RefPtr<OffscreenCanvas> wc = new OffscreenCanvas(
        aGlobal, aData->mWidth, aData->mHeight, aData->mCompositorBackendType,
        aData->mDisplay.forget(), aData->mLang);
@@ -2379,9 +2382,9 @@ diff --git a/dom/canvas/OffscreenCanvas.h b/dom/canvas/OffscreenCanvas.h
    uint32_t Width() const { return mWidth; }
    uint32_t Height() const { return mHeight; }
    void SetWidth(uint32_t aWidth, ErrorResult& aRv);
-@@ -190,6 +204,10 @@
-     UpdateContext(nullptr, JS::NullHandleValue, dummy);
-   }
+@@ -185,6 +199,10 @@
+ 
+   void CanvasAttrChanged() { UpdateContext(); }
  
 +  void CaptureCanvasPrivacyPolicy();
 +  gfx::CanvasPrivacyMetadata mCanvasPrivacyPolicy;
@@ -2393,7 +2396,7 @@ diff --git a/dom/canvas/OffscreenCanvas.h b/dom/canvas/OffscreenCanvas.h
 diff --git a/dom/canvas/WebGLContext.cpp b/dom/canvas/WebGLContext.cpp
 --- a/dom/canvas/WebGLContext.cpp
 +++ b/dom/canvas/WebGLContext.cpp
-@@ -396,6 +396,23 @@
+@@ -397,6 +397,23 @@
    };
  
    const auto newGL = [&]() -> RefPtr<gl::GLContext> {
@@ -2417,7 +2420,7 @@ diff --git a/dom/canvas/WebGLContext.cpp b/dom/canvas/WebGLContext.cpp
      if (tryNativeGL) {
        if (useEGL)
          return fnCreate(&gl::GLContextProviderEGL::CreateHeadless, "useEGL");
-@@ -662,7 +679,11 @@
+@@ -663,7 +680,11 @@
        spf.rangeMax = LazyAssertedCast(range[1]);
        spf.precision = LazyAssertedCast(precision);
  
@@ -2438,7 +2441,7 @@ diff --git a/dom/canvas/WebGLContextValidate.cpp b/dom/canvas/WebGLContextValida
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
-@@ -418,18 +419,26 @@
+@@ -417,18 +418,26 @@
    // shader translator resources, not only reported getters. Unsupported whole
    // baselines fail creation; never raise a backend capacity to meet this table.
    if (mOptions.cloakfoxBackendProfile) {
@@ -2474,7 +2477,7 @@ diff --git a/dom/canvas/WebGLContextValidate.cpp b/dom/canvas/WebGLContextValida
 diff --git a/dom/canvas/WebGLTypes.h b/dom/canvas/WebGLTypes.h
 --- a/dom/canvas/WebGLTypes.h
 +++ b/dom/canvas/WebGLTypes.h
-@@ -364,7 +364,8 @@
+@@ -366,7 +366,8 @@
    bool enableDebugRendererInfo = false;
    // Internal creation policy; never populated from page context attributes.
    bool cloakfoxBackendProfile = false;
@@ -2484,7 +2487,7 @@ diff --git a/dom/canvas/WebGLTypes.h b/dom/canvas/WebGLTypes.h
  
    auto MutTiedFields() {
      // clang-format off
-@@ -384,7 +385,8 @@
+@@ -386,7 +387,8 @@
        shouldResistFingerprinting,
        enableDebugRendererInfo,
        cloakfoxBackendProfile,
@@ -2497,7 +2500,7 @@ diff --git a/dom/canvas/WebGLTypes.h b/dom/canvas/WebGLTypes.h
 diff --git a/dom/canvas/nsICanvasRenderingContextInternal.cpp b/dom/canvas/nsICanvasRenderingContextInternal.cpp
 --- a/dom/canvas/nsICanvasRenderingContextInternal.cpp
 +++ b/dom/canvas/nsICanvasRenderingContextInternal.cpp
-@@ -252,6 +252,7 @@
+@@ -272,6 +272,7 @@
            *out_alphaType =
                GetIsOpaque() ? gfxAlphaType::Opaque : gfxAlphaType::Premult;
          }
@@ -2516,7 +2519,7 @@ diff --git a/dom/canvas/nsICanvasRenderingContextInternal.h b/dom/canvas/nsICanv
  #include "gfxRect.h"
  #include "mozilla/EventForwards.h"
  #include "mozilla/Maybe.h"
-@@ -88,6 +89,11 @@
+@@ -91,6 +92,11 @@
  
    nsIPrincipal* PrincipalOrNull() const;
  
@@ -2540,25 +2543,25 @@ diff --git a/dom/html/HTMLCanvasElement.cpp b/dom/html/HTMLCanvasElement.cpp
  #include "ClientWebGLContext.h"
  #include "ImageEncoder.h"
  #include "MediaTrackGraph.h"
-@@ -23,6 +25,7 @@
+@@ -25,6 +27,7 @@
  #include "mozilla/ProfilerLabels.h"
  #include "mozilla/ProfilerMarkers.h"
  #include "mozilla/StaticPrefs_privacy.h"
 +#include "mozilla/StaticPrefs_cloakfox.h"
  #include "mozilla/dom/BlobImpl.h"
+ #include "mozilla/dom/BrowsingContext.h"
  #include "mozilla/dom/CanvasCaptureMediaStream.h"
- #include "mozilla/dom/CanvasRenderingContext2D.h"
-@@ -35,7 +38,9 @@
- #include "mozilla/dom/OffscreenCanvas.h"
+@@ -40,7 +43,9 @@
  #include "mozilla/dom/OffscreenCanvasDisplayHelper.h"
  #include "mozilla/dom/VideoStreamTrack.h"
+ #include "mozilla/gfx/PrintTargetSkPDF.h"
 +#include "mozilla/gfx/CanvasPrivacy.h"
  #include "mozilla/gfx/Rect.h"
 +#include "mozilla/gfx/Swizzle.h"
  #include "mozilla/layers/CanvasRenderer.h"
  #include "mozilla/layers/WebRenderCanvasRenderer.h"
  #include "mozilla/layers/WebRenderUserData.h"
-@@ -74,10 +79,30 @@
+@@ -80,10 +85,30 @@
          mWatchManager(this, AbstractThread::MainThread()),
          mPendingThrottledCapture(false) {
      MOZ_ASSERT(mOwningElement);
@@ -2590,7 +2593,7 @@ diff --git a/dom/html/HTMLCanvasElement.cpp b/dom/html/HTMLCanvasElement.cpp
      RefPtr<DataSourceSurface> data = aSurface->GetDataSurface();
      if (!data) {
        return nullptr;
-@@ -110,6 +135,35 @@
+@@ -116,6 +141,35 @@
      } else {
        memcpy(write.GetData(), read.GetData(),
               write.GetStride() * copy->GetSize().height);
@@ -2626,7 +2629,7 @@ diff --git a/dom/html/HTMLCanvasElement.cpp b/dom/html/HTMLCanvasElement.cpp
      }
  
      return copy.forget();
-@@ -267,7 +321,8 @@
+@@ -273,7 +327,8 @@
      {
        AUTO_PROFILER_MARKER_TEXT("Canvas CaptureStream", MEDIA_RT, {},
                                  "CopySurface"_ns);
@@ -2636,7 +2639,7 @@ diff --git a/dom/html/HTMLCanvasElement.cpp b/dom/html/HTMLCanvasElement.cpp
        if (!copy) {
          PROFILER_MARKER_TEXT("Canvas CaptureStream", MEDIA_RT, {},
                               "Abort: copy failed"_ns);
-@@ -367,6 +422,8 @@
+@@ -373,6 +428,8 @@
    bool mRegistered;
    bool mWatching;
    bool mReturnPlaceholderData;
@@ -2778,9 +2781,9 @@ diff --git a/dom/media/ipc/RemoteMediaManagerChild.cpp b/dom/media/ipc/RemoteMed
  #include "mozilla/gfx/2D.h"
 +#include "mozilla/gfx/CanvasPrivacy.h"
  #include "mozilla/gfx/DataSurfaceHelpers.h"
+ #include "mozilla/gfx/gfxVars.h"
  #include "mozilla/ipc/BackgroundChild.h"
- #include "mozilla/ipc/Endpoint.h"
-@@ -1058,8 +1059,11 @@
+@@ -1170,8 +1171,11 @@
      return nullptr;
    }
  
@@ -2805,7 +2808,7 @@ diff --git a/dom/media/platforms/PDMFactory.cpp b/dom/media/platforms/PDMFactory
  #include "mozilla/StaticPrefs_media.h"
  #include "mozilla/SyncRunnable.h"
  #include "mozilla/TaskQueue.h"
-@@ -349,6 +350,26 @@
+@@ -363,6 +364,26 @@
      return CreateDecoderWithPDM(mEMEPDM, aParams);
    }
  
@@ -2905,7 +2908,7 @@ diff --git a/dom/media/platforms/apple/AppleDecoderModule.cpp b/dom/media/platfo
  #include "mozilla/StaticPrefs_media.h"
  #include "mozilla/gfx/gfxVars.h"
  
-@@ -132,6 +133,13 @@
+@@ -125,6 +126,13 @@
      const SupportDecoderParams& aParams,
      DecoderDoctorDiagnostics* aDiagnostics) const {
    const auto& trackInfo = aParams.mConfig;
@@ -2930,37 +2933,10 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h b/dom/media/platfo
  #include "mozilla/StaticPrefs_media.h"
  #include "mozilla/gfx/gfxVars.h"
  #include "prenv.h"
-@@ -161,15 +162,24 @@
-     if (Supports(SupportDecoderParams(aParams), nullptr).isEmpty()) {
-       return nullptr;
-     }
-+    const bool canonicalDecoder = StaticPrefs::cloakfox_enabled() &&
-+        StaticPrefs::cloakfox_experimental_canvas_pipeline();
-+    if (canonicalDecoder) {
-+      // FFmpeg DSP selection must not depend on the decoder host's SIMD ISA.
-+      // Existing decoder contexts retain their already-selected function
-+      // tables.
-+      mLib->av_force_cpu_flags(0);
-+    }
-     auto decoder = MakeRefPtr<FFmpegVideoDecoder<V>>(
-         mLib, aParams.VideoConfig(), aParams.mKnowsCompositor,
-         aParams.mImageContainer,
-         aParams.mOptions.contains(CreateDecoderParams::Option::LowLatency),
-         aParams.mOptions.contains(
--            CreateDecoderParams::Option::HardwareDecoderNotAllowed),
-+            CreateDecoderParams::Option::HardwareDecoderNotAllowed) ||
-+            canonicalDecoder,
-         aParams.mOptions.contains(
-             CreateDecoderParams::Option::Output8BitPerChannel),
--        aParams.mTrackingId, aParams.mCDM);
-+        aParams.mTrackingId, aParams.mCDM, canonicalDecoder);
+@@ -361,6 +362,13 @@
  
- #ifdef XP_WIN
-     // Ensure that decoding is exclusively performed using HW decoding in
-@@ -329,6 +339,13 @@
-   }
- 
-   bool IsSWDecodingSupported(const AVCodecID& aCodec) const {
+   bool IsSWDecodingSupported(const AVCodecID& aCodec,
+                              const SupportDecoderParams& aParams) const {
 +#if defined(FFVPX_VERSION) && defined(XP_MACOSX)
 +    // Keep the established Apple decoder preference/capability when disabled.
 +    if ((aCodec == AV_CODEC_ID_H264 || aCodec == AV_CODEC_ID_HEVC) &&
@@ -2968,9 +2944,32 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h b/dom/media/platfo
 +          StaticPrefs::cloakfox_experimental_canvas_pipeline()))
 +      return false;
 +#endif
- #ifdef XP_WIN
-     // SW video decoding is not allowed in the GPU process.
-     if (IsVideoCodec(aCodec) && XRE_IsGPUProcess()) {
+     // FFmpeg SW decoding is not allowed in the GPU process.
+     if (XRE_IsGPUProcess()) {
+       return false;
+@@ -408,15 +416,20 @@
+       return nullptr;
+     }
+ #endif
++    const bool canonicalDecoder = StaticPrefs::cloakfox_enabled() &&
++        StaticPrefs::cloakfox_experimental_canvas_pipeline();
++    if (canonicalDecoder) {
++      mLib->av_force_cpu_flags(0);
++    }
+     return MakeAndAddRef<FFmpegVideoDecoder<V>>(
+         mLib, aParams.VideoConfig(), aParams.mKnowsCompositor,
+         aParams.mImageContainer,
+         aParams.mOptions.contains(CreateDecoderParams::Option::LowLatency),
+         aParams.mOptions.contains(
+-            CreateDecoderParams::Option::HardwareDecoderNotAllowed),
++            CreateDecoderParams::Option::HardwareDecoderNotAllowed) || canonicalDecoder,
+         aParams.mOptions.contains(
+             CreateDecoderParams::Option::Output8BitPerChannel),
+-        aParams.mTrackingId, aParams.mCDM);
++        aParams.mTrackingId, aParams.mCDM, canonicalDecoder);
+   }
+ 
+   already_AddRefed<MediaDataDecoder> CreateAudioDecoder(
 diff --git a/dom/media/platforms/ffmpeg/FFmpegLibWrapper.cpp b/dom/media/platforms/ffmpeg/FFmpegLibWrapper.cpp
 --- a/dom/media/platforms/ffmpeg/FFmpegLibWrapper.cpp
 +++ b/dom/media/platforms/ffmpeg/FFmpegLibWrapper.cpp
@@ -2985,7 +2984,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegLibWrapper.cpp b/dom/media/platfor
 diff --git a/dom/media/platforms/ffmpeg/FFmpegLibWrapper.h b/dom/media/platforms/ffmpeg/FFmpegLibWrapper.h
 --- a/dom/media/platforms/ffmpeg/FFmpegLibWrapper.h
 +++ b/dom/media/platforms/ffmpeg/FFmpegLibWrapper.h
-@@ -83,6 +83,7 @@
+@@ -80,6 +80,7 @@
    int mVersion;
  
    // libavcodec
@@ -3004,7 +3003,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp b/dom/media/platf
  #if LIBAVCODEC_VERSION_MAJOR >= 58
  #  include "libavutil/buffer.h"
  #  include "libavutil/frame.h"
-@@ -983,7 +984,8 @@
+@@ -995,7 +996,8 @@
      const FFmpegLibWrapper* aLib, const VideoInfo& aConfig,
      KnowsCompositor* aAllocator, ImageContainer* aImageContainer,
      bool aLowLatency, bool aDisableHardwareDecoding, bool a8BitOutput,
@@ -3014,7 +3013,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp b/dom/media/platf
      : FFmpegDataDecoder(aLib, GetCodecId(aConfig.mMimeType), aCDM),
        mImageAllocator(aAllocator),
        mImageContainer(aImageContainer),
-@@ -993,6 +995,11 @@
+@@ -1005,6 +1007,11 @@
            ShouldDisableHWDecoding(aDisableHardwareDecoding)),
  #endif  // MOZ_USE_HWDECODE
        mLowLatency(aLowLatency),
@@ -3026,7 +3025,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp b/dom/media/platf
        mTrackingId(std::move(aTrackingId)),
        // Value may be changed later when codec is known after initialization.
        m8BitOutput(a8BitOutput) {
-@@ -1501,6 +1508,13 @@
+@@ -1557,6 +1564,13 @@
      }
    }
  
@@ -3040,7 +3039,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp b/dom/media/platf
    // FFmpeg will call back to this to negotiate a video pixel format.
    mCodecContext->get_format = ChoosePixelFormat;
  #ifdef CUSTOMIZED_BUFFER_ALLOCATION
-@@ -2194,6 +2208,13 @@
+@@ -2199,6 +2213,13 @@
      v = r.unwrap();
    }
    MOZ_ASSERT(v);
@@ -3066,7 +3065,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h b/dom/media/platfor
  
    ~FFmpegVideoDecoder();
  
-@@ -396,6 +396,7 @@
+@@ -417,6 +417,7 @@
  #endif
  
    const bool mLowLatency;
@@ -3077,7 +3076,7 @@ diff --git a/dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h b/dom/media/platfor
 diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame.cpp
 --- a/dom/media/webcodecs/VideoFrame.cpp
 +++ b/dom/media/webcodecs/VideoFrame.cpp
-@@ -13,10 +13,12 @@
+@@ -14,10 +14,12 @@
  #include "ImageConversion.h"
  #include "MediaResult.h"
  #include "VideoColorSpace.h"
@@ -3207,7 +3206,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
    }
    return Err(MediaResult(
        NS_ERROR_DOM_NOT_SUPPORTED_ERR,
-@@ -1078,6 +1134,12 @@
+@@ -1058,6 +1114,12 @@
  
    MOZ_ASSERT(data);
    MOZ_ASSERT(data->GetSize() == codedSize);
@@ -3220,7 +3219,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
  
    // By spec, we should set visible* here. But if we don't change the image,
    // visible* is same as parsedRect here. The display{Width, Height} is
-@@ -1281,8 +1343,9 @@
+@@ -1247,8 +1309,9 @@
    VideoFrame::Format format(aFormat);
    gfx::SurfaceFormat surfaceFormat = format.ToSurfaceFormat();
  
@@ -3232,7 +3231,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
    if (NS_FAILED(r)) {
      return Err(
          MediaResult(r, nsPrintfCString("Failed to convert into %s image",
-@@ -1300,9 +1363,18 @@
+@@ -1266,9 +1329,18 @@
      }
    }
  
@@ -3252,7 +3251,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
  }
  
  static VideoColorSpaceInternal ConvertToColorSpace(
-@@ -1921,6 +1993,20 @@
+@@ -1922,6 +1994,20 @@
    return layout.mAllocationSize;
  }
  
@@ -3273,7 +3272,7 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
  // https://w3c.github.io/webcodecs/#dom-videoframe-copyto
  already_AddRefed<Promise> VideoFrame::CopyTo(
      const AllowSharedBufferSource& aDestination,
-@@ -1942,6 +2028,19 @@
+@@ -1943,6 +2029,19 @@
      return p.forget();
    }
  
@@ -3290,10 +3289,10 @@ diff --git a/dom/media/webcodecs/VideoFrame.cpp b/dom/media/webcodecs/VideoFrame
 +    return p.forget();
 +  }
 +
-   auto r = ParseVideoFrameCopyToOptions(aOptions, mVisibleRect, mCodedSize,
-                                         mResource->mFormat.ref());
+   auto r = ParseVideoFrameCopyToOptions(
+       aOptions, mVisibleRect, mResource->mCodedSize, mResource->mFormat.ref());
    if (r.isErr()) {
-@@ -2975,7 +3074,9 @@
+@@ -2932,7 +3031,9 @@
    // Attempt to copy data from the underlying SourceSurface. Only copying from
    // RGB format to RGB format is supported.
  
@@ -3342,9 +3341,9 @@ diff --git a/dom/webgpu/Adapter.cpp b/dom/webgpu/Adapter.cpp
  /* This Source Code Form is subject to the terms of the Mozilla Public
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
-@@ -321,6 +322,19 @@
+@@ -340,6 +341,19 @@
    // > devices created from such adapters.
-   mFeatures->Add(dom::GPUFeatureName::Core_features_and_limits, ignoredRv);
+   addFeature(dom::GPUFeatureName::Core_features_and_limits);
  
 +  if (const auto code = mParent->PersonaProfile()) {
 +    // Adapter and requestDevice validation use the same captured limit object.
@@ -3362,7 +3361,7 @@ diff --git a/dom/webgpu/Adapter.cpp b/dom/webgpu/Adapter.cpp
    // We clamp limits to defaults when requestDevice is called, but
    // we return the actual limits when only requestAdapter is called.
    // So, we should clamp the limits here too if we should RFP.
-@@ -336,9 +350,17 @@
+@@ -355,9 +369,17 @@
  const RefPtr<AdapterInfo>& Adapter::Info() const { return mInfo; }
  
  bool Adapter::SupportSharedTextureInSwapChain() const {
@@ -3406,7 +3405,7 @@ diff --git a/dom/webgpu/Adapter.h b/dom/webgpu/Adapter.h
 diff --git a/dom/webgpu/Buffer.cpp b/dom/webgpu/Buffer.cpp
 --- a/dom/webgpu/Buffer.cpp
 +++ b/dom/webgpu/Buffer.cpp
-@@ -199,6 +199,13 @@
+@@ -193,6 +193,13 @@
      return promise.forget();
    }
  
@@ -3432,9 +3431,9 @@ diff --git a/dom/webgpu/CanvasContext.cpp b/dom/webgpu/CanvasContext.cpp
 +#include "mozilla/dom/OffscreenCanvas.h"
 +#include "nsIPrincipal.h"
  
- #include "LayerUserData.h"
- #include "Utility.h"
-@@ -122,6 +126,37 @@
+ #include <memory>
+ 
+@@ -124,6 +128,37 @@
      return;
    }
  
@@ -3469,10 +3468,10 @@ diff --git a/dom/webgpu/CanvasContext.cpp b/dom/webgpu/CanvasContext.cpp
 +        "The GPU device does not match this canvas's privacy owner.");
 +    return;
 +  }
-   mConfiguration.reset(new dom::GPUCanvasConfiguration(aConfig));
+   mConfiguration = std::make_unique<dom::GPUCanvasConfiguration>(aConfig);
    mRemoteTextureOwnerId = Some(layers::RemoteTextureOwnerId::GetNext());
    mUseSharedTextureInSwapChain =
-@@ -342,6 +377,12 @@
+@@ -344,6 +379,12 @@
    *out_format = 0;
    *out_imageSize = {};
  
@@ -3485,7 +3484,7 @@ diff --git a/dom/webgpu/CanvasContext.cpp b/dom/webgpu/CanvasContext.cpp
    gfxAlphaType any;
    RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
    if (!snapshot) {
-@@ -367,6 +408,12 @@
+@@ -369,6 +410,12 @@
      const char* aMimeType, const nsAString& aEncoderOptions,
      mozilla::CanvasUtils::ImageExtraction aExtractionBehavior,
      const nsACString& aRandomizationKey, nsIInputStream** aStream) {
@@ -3498,7 +3497,7 @@ diff --git a/dom/webgpu/CanvasContext.cpp b/dom/webgpu/CanvasContext.cpp
    gfxAlphaType any;
    RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
    if (!snapshot) {
-@@ -394,6 +441,23 @@
+@@ -396,6 +443,23 @@
    return mConfiguration->mAlphaMode == dom::GPUCanvasAlphaMode::Opaque;
  }
  
@@ -3522,7 +3521,7 @@ diff --git a/dom/webgpu/CanvasContext.cpp b/dom/webgpu/CanvasContext.cpp
  already_AddRefed<gfx::SourceSurface> CanvasContext::GetSurfaceSnapshot(
      gfxAlphaType* aOutAlphaType) {
    const bool isOpaque = GetIsOpaque();
-@@ -462,6 +526,11 @@
+@@ -464,6 +528,11 @@
      }
    }
  
@@ -3815,7 +3814,7 @@ diff --git a/dom/webgpu/Instance.cpp b/dom/webgpu/Instance.cpp
  
  #include <optional>
  #include <string_view>
-@@ -61,6 +64,16 @@
+@@ -69,6 +72,16 @@
  
  Instance::Instance(nsIGlobalObject* aGlobal)
      : mGlobal(aGlobal), mWgslLanguageFeatures(new WGSLLanguageFeatures(this)) {
@@ -3832,16 +3831,16 @@ diff --git a/dom/webgpu/Instance.cpp b/dom/webgpu/Instance.cpp
    // Populate `mWgslLanguageFeatures`.
    IgnoredErrorResult rv;
    nsCString wgslFeature;
-@@ -125,6 +138,8 @@
+@@ -133,6 +146,8 @@
      }
    };
  
 +  rejectIf(mPersonaProfileRequired && !mPersonaProfile,
 +           "Owning-container GPU profile is invalid or unavailable.");
-   rejectIf(!gfx::gfxVars::AllowWebGPU(), "WebGPU is disabled by blocklist.");
-   rejectIf(!StaticPrefs::dom_webgpu_enabled(),
-            "WebGPU is disabled because the `dom.webgpu.enabled` pref. is set "
-@@ -223,7 +238,7 @@
+   rejectIf(
+       !gfx::gfxVars::AllowWebGPU(),
+       "WebGPU is disabled. Search for `WEBGPU` in `about:support` for details");
+@@ -228,7 +243,7 @@
    }
  
    RawId adapter_id = ffi::wgpu_client_request_adapter(
@@ -3862,7 +3861,7 @@ diff --git a/dom/webgpu/Instance.h b/dom/webgpu/Instance.h
  
    nsIGlobalObject* GetParentObject() const { return mGlobal; }
  
-@@ -80,6 +82,9 @@
+@@ -85,6 +87,9 @@
    virtual ~Instance() = default;
  
    nsCOMPtr<nsIGlobalObject> mGlobal;
@@ -3875,7 +3874,7 @@ diff --git a/dom/webgpu/Instance.h b/dom/webgpu/Instance.h
 diff --git a/dom/webgpu/Queue.cpp b/dom/webgpu/Queue.cpp
 --- a/dom/webgpu/Queue.cpp
 +++ b/dom/webgpu/Queue.cpp
-@@ -463,6 +463,11 @@
+@@ -462,6 +462,11 @@
      return;
    }
  
@@ -3890,7 +3889,7 @@ diff --git a/dom/webgpu/Queue.cpp b/dom/webgpu/Queue.cpp
 diff --git a/dom/webgpu/ipc/WebGPUChild.cpp b/dom/webgpu/ipc/WebGPUChild.cpp
 --- a/dom/webgpu/ipc/WebGPUChild.cpp
 +++ b/dom/webgpu/ipc/WebGPUChild.cpp
-@@ -77,8 +77,11 @@
+@@ -78,8 +78,11 @@
    } else {
      auto info = std::make_shared<WGPUAdapterInformation>(*aAdapterInfo);
      RefPtr<Adapter> adapter = new Adapter(pending_promise.instance, c, info);
@@ -3907,7 +3906,7 @@ diff --git a/dom/webgpu/ipc/WebGPUChild.cpp b/dom/webgpu/ipc/WebGPUChild.cpp
 diff --git a/dom/webgpu/ipc/WebGPUParent.cpp b/dom/webgpu/ipc/WebGPUParent.cpp
 --- a/dom/webgpu/ipc/WebGPUParent.cpp
 +++ b/dom/webgpu/ipc/WebGPUParent.cpp
-@@ -7,6 +7,11 @@
+@@ -8,6 +8,11 @@
  #include <unordered_set>
  
  #include "ExternalTexture.h"
@@ -3919,7 +3918,7 @@ diff --git a/dom/webgpu/ipc/WebGPUParent.cpp b/dom/webgpu/ipc/WebGPUParent.cpp
  #include "mozilla/ScopeExit.h"
  #include "mozilla/dom/WebGPUBinding.h"
  #include "mozilla/gfx/FileHandleWrapper.h"
-@@ -40,6 +45,11 @@
+@@ -42,6 +47,11 @@
  
  namespace ffi {
  
@@ -3931,7 +3930,7 @@ diff --git a/dom/webgpu/ipc/WebGPUParent.cpp b/dom/webgpu/ipc/WebGPUParent.cpp
  extern bool wgpu_server_use_shared_texture_for_swap_chain(
      WGPUWebGPUParentPtr aParent, WGPUSwapChainId aSwapChainId) {
    auto* parent = static_cast<WebGPUParent*>(aParent);
-@@ -444,6 +454,14 @@
+@@ -452,6 +462,14 @@
  
  WebGPUParent::WebGPUParent(const dom::ContentParentId& aContentId)
      : mContentId(aContentId), mContext(ffi::wgpu_server_new(this)) {
@@ -3949,7 +3948,7 @@ diff --git a/dom/webgpu/ipc/WebGPUParent.cpp b/dom/webgpu/ipc/WebGPUParent.cpp
 diff --git a/dom/webgpu/moz.build b/dom/webgpu/moz.build
 --- a/dom/webgpu/moz.build
 +++ b/dom/webgpu/moz.build
-@@ -117,3 +117,9 @@
+@@ -120,3 +120,9 @@
  include("/ipc/chromium/chromium-config.mozbuild")
  
  FINAL_LIBRARY = "xul"
@@ -3962,7 +3961,7 @@ diff --git a/dom/webgpu/moz.build b/dom/webgpu/moz.build
 diff --git a/gfx/2d/2D.h b/gfx/2d/2D.h
 --- a/gfx/2d/2D.h
 +++ b/gfx/2d/2D.h
-@@ -1384,6 +1384,12 @@
+@@ -1368,6 +1368,12 @@
  
    virtual FontType GetType() const = 0;
    virtual Float GetSize() const = 0;
@@ -3978,7 +3977,7 @@ diff --git a/gfx/2d/2D.h b/gfx/2d/2D.h
 diff --git a/gfx/2d/DrawTargetRecording.cpp b/gfx/2d/DrawTargetRecording.cpp
 --- a/gfx/2d/DrawTargetRecording.cpp
 +++ b/gfx/2d/DrawTargetRecording.cpp
-@@ -356,6 +356,11 @@
+@@ -382,6 +382,11 @@
      return;
    }
  
@@ -3993,7 +3992,7 @@ diff --git a/gfx/2d/DrawTargetRecording.cpp b/gfx/2d/DrawTargetRecording.cpp
 diff --git a/gfx/2d/DrawTargetSkia.cpp b/gfx/2d/DrawTargetSkia.cpp
 --- a/gfx/2d/DrawTargetSkia.cpp
 +++ b/gfx/2d/DrawTargetSkia.cpp
-@@ -1293,6 +1293,11 @@
+@@ -1301,6 +1301,11 @@
                                  const StrokeOptions* aStrokeOptions,
                                  const DrawOptions& aOptions,
                                  SkShader* aShader) {
@@ -4005,7 +4004,7 @@ diff --git a/gfx/2d/DrawTargetSkia.cpp b/gfx/2d/DrawTargetSkia.cpp
    if (!CanDrawFont(aFont)) {
      return;
    }
-@@ -1401,6 +1406,11 @@
+@@ -1443,6 +1448,11 @@
  Maybe<Rect> DrawTargetSkia::GetGlyphLocalBounds(
      ScaledFont* aFont, const GlyphBuffer& aBuffer, const Pattern& aPattern,
      const StrokeOptions* aStrokeOptions, const DrawOptions& aOptions) {
@@ -4020,7 +4019,7 @@ diff --git a/gfx/2d/DrawTargetSkia.cpp b/gfx/2d/DrawTargetSkia.cpp
 diff --git a/gfx/gl/GLContextProviderEGL.cpp b/gfx/gl/GLContextProviderEGL.cpp
 --- a/gfx/gl/GLContextProviderEGL.cpp
 +++ b/gfx/gl/GLContextProviderEGL.cpp
-@@ -1257,7 +1257,11 @@
+@@ -1296,7 +1296,11 @@
        StaticPrefs::gl_allow_high_power();
  
    std::shared_ptr<EglDisplay> display;
@@ -4033,7 +4032,7 @@ diff --git a/gfx/gl/GLContextProviderEGL.cpp b/gfx/gl/GLContextProviderEGL.cpp
      display = CreateSoftwareEglDisplay(out_failureId);
    } else if (useHighPowerDisplay) {
      display = CreateHighPowerEglDisplay(out_failureId);
-@@ -1268,6 +1272,12 @@
+@@ -1307,6 +1311,12 @@
      return nullptr;
    }
    auto ret = GLContextEGL::CreateWithoutSurface(display, desc, out_failureId);
@@ -4079,17 +4078,17 @@ diff --git a/gfx/gl/GLLibraryEGL.cpp b/gfx/gl/GLLibraryEGL.cpp
  
  #include "gfxConfig.h"
  #include "gfxCrashReporterUtils.h"
-@@ -51,6 +62,7 @@
- 
+@@ -52,6 +63,7 @@
  StaticMutex GLLibraryEGL::sMutex;
  StaticRefPtr<GLLibraryEGL> GLLibraryEGL::sInstance;
+ StaticRefPtr<GLLibraryEGL> GLLibraryEGL::sNativeInstance;
 +StaticRefPtr<GLLibraryEGL> GLLibraryEGL::sCanonicalInstance;
  
  // should match the order of EGLExtensions, and be null-terminated.
  static const char* sEGLLibraryExtensionNames[] = {
-@@ -510,11 +522,170 @@
-     }
-   }
+@@ -606,12 +618,171 @@
+ #endif
+ 
    return sInstance;
 +}
 +
@@ -4242,7 +4241,7 @@ diff --git a/gfx/gl/GLLibraryEGL.cpp b/gfx/gl/GLLibraryEGL.cpp
 +      *out_failureId = "FEATURE_FAILURE_CANONICAL_GPU_LIBRARY"_ns;
 +      return nullptr;
 +    }
-+    if (!candidate->Init(out_failureId) || !candidate->IsANGLE()) {
++    if (!candidate->Init(LibraryType::ANGLE, out_failureId) || !candidate->IsANGLE()) {
 +      *out_failureId = "FEATURE_FAILURE_CANONICAL_GPU_EGL"_ns;
 +      return nullptr;
 +    }
@@ -4254,11 +4253,12 @@ diff --git a/gfx/gl/GLLibraryEGL.cpp b/gfx/gl/GLLibraryEGL.cpp
  /* static */ void GLLibraryEGL::Shutdown() {
    StaticMutexAutoLock lock(sMutex);
    sInstance = nullptr;
+   sNativeInstance = nullptr;
 +  sCanonicalInstance = nullptr;
  }
  
- bool GLLibraryEGL::Init(nsACString* const out_failureId) {
-@@ -964,6 +1135,23 @@
+ bool GLLibraryEGL::Init(LibraryType type, nsACString* const out_failureId) {
+@@ -1096,6 +1267,23 @@
  
    MOZ_ASSERT(!(aFlags.mForceAccel && aFlags.mForceSoftware),
               "Cannot force accelerated and software display");
@@ -4285,31 +4285,31 @@ diff --git a/gfx/gl/GLLibraryEGL.cpp b/gfx/gl/GLLibraryEGL.cpp
 diff --git a/gfx/gl/GLLibraryEGL.h b/gfx/gl/GLLibraryEGL.h
 --- a/gfx/gl/GLLibraryEGL.h
 +++ b/gfx/gl/GLLibraryEGL.h
-@@ -153,6 +153,7 @@
+@@ -155,6 +155,7 @@
    PRLibrary* mEGLLibrary = nullptr;
    PRLibrary* mGLLibrary = nullptr;
    bool mIsANGLE = false;
 +  bool mCanonicalGpu = false;
    bool mIsD3DANGLE = false;
-   std::bitset<UnderlyingValue(EGLLibExtension::Max)> mAvailableExtensions;
-   std::weak_ptr<EglDisplay> mDefaultDisplay;
-@@ -160,6 +161,8 @@
- 
-  public:
-   static RefPtr<GLLibraryEGL> Get(nsACString* const out_failureId);
+   bool mIsMetalANGLE = false;
+   bool mIsGlANGLE = false;
+@@ -175,6 +176,8 @@
+   // not guarantee that their creation will succeed.
+   static bool IsANGLEAvailable();
+ #endif
 +  static RefPtr<GLLibraryEGL> GetCanonical(nsACString* const out_failureId);
 +  static bool VerifyCanonicalLibraries(nsACString* const out_failureId);
    static void Shutdown();
  
   private:
-@@ -167,6 +170,7 @@
- 
+@@ -183,6 +186,7 @@
    static StaticMutex sMutex;
    static StaticRefPtr<GLLibraryEGL> sInstance MOZ_GUARDED_BY(sMutex);
+   static StaticRefPtr<GLLibraryEGL> sNativeInstance MOZ_GUARDED_BY(sMutex);
 +  static StaticRefPtr<GLLibraryEGL> sCanonicalInstance MOZ_GUARDED_BY(sMutex);
  
-   bool Init(nsACString* const out_failureId);
-   void InitLibExtensions();
+   enum class LibraryType { Default, Native, ANGLE };
+   static RefPtr<GLLibraryEGL> GetImpl(LibraryType,
 diff --git a/gfx/gl/SharedSurface.cpp b/gfx/gl/SharedSurface.cpp
 --- a/gfx/gl/SharedSurface.cpp
 +++ b/gfx/gl/SharedSurface.cpp
@@ -4326,9 +4326,9 @@ diff --git a/gfx/gl/SharedSurface.cpp b/gfx/gl/SharedSurface.cpp
 diff --git a/gfx/gl/moz.build b/gfx/gl/moz.build
 --- a/gfx/gl/moz.build
 +++ b/gfx/gl/moz.build
-@@ -159,3 +159,6 @@
- LOCAL_INCLUDES += [
-     "/gfx/cairo/cairo/src",
+@@ -165,3 +165,6 @@
+ SOURCE_HEADERS += [
+     "GLDebugUtils.h",
  ]
 +
 +# Canonical GPU manifest/owning-policy JSON support.
@@ -4336,7 +4336,7 @@ diff --git a/gfx/gl/moz.build b/gfx/gl/moz.build
 diff --git a/gfx/ipc/GfxMessageUtils.h b/gfx/ipc/GfxMessageUtils.h
 --- a/gfx/ipc/GfxMessageUtils.h
 +++ b/gfx/ipc/GfxMessageUtils.h
-@@ -23,6 +23,7 @@
+@@ -24,6 +24,7 @@
  #include "ipc/EnumSerializer.h"
  #include "ipc/IPCMessageUtilsSpecializations.h"
  #include "mozilla/EnumTypeTraits.h"
@@ -4344,7 +4344,7 @@ diff --git a/gfx/ipc/GfxMessageUtils.h b/gfx/ipc/GfxMessageUtils.h
  #include "mozilla/gfx/CrossProcessPaint.h"
  #include "mozilla/gfx/FileHandleWrapper.h"
  #include "mozilla/gfx/Matrix.h"
-@@ -662,6 +663,27 @@
+@@ -670,6 +671,27 @@
      auto wrapper = mozilla::MakeRefPtr<mozilla::gfx::FileHandleWrapper>(
          desc.TakePlatformHandle());
      *aResult = std::move(wrapper);
@@ -4375,7 +4375,7 @@ diff --git a/gfx/ipc/GfxMessageUtils.h b/gfx/ipc/GfxMessageUtils.h
 diff --git a/gfx/layers/BufferTexture.cpp b/gfx/layers/BufferTexture.cpp
 --- a/gfx/layers/BufferTexture.cpp
 +++ b/gfx/layers/BufferTexture.cpp
-@@ -476,7 +476,8 @@
+@@ -484,7 +484,8 @@
    }
  
    uintptr_t ptr = reinterpret_cast<uintptr_t>(mBuffer);
@@ -4385,7 +4385,7 @@ diff --git a/gfx/layers/BufferTexture.cpp b/gfx/layers/BufferTexture.cpp
  
    return true;
  }
-@@ -567,7 +568,8 @@
+@@ -575,7 +576,8 @@
    }
  
    aOutDescriptor = SurfaceDescriptorBuffer(
@@ -4398,7 +4398,7 @@ diff --git a/gfx/layers/BufferTexture.cpp b/gfx/layers/BufferTexture.cpp
 diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
 --- a/gfx/layers/ImageContainer.cpp
 +++ b/gfx/layers/ImageContainer.cpp
-@@ -218,6 +218,8 @@
+@@ -243,6 +243,8 @@
      return NS_ERROR_INVALID_ARG;
    }
  
@@ -4407,7 +4407,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    aStride = stride.value();
  
    aSdBuffer.desc() = RGBDescriptor(aSize, aFormat, gfx::ColorSpace2::SRGB,
-@@ -273,6 +275,8 @@
+@@ -298,6 +300,8 @@
      return NS_ERROR_FAILURE;
    }
  
@@ -4416,7 +4416,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    return NS_OK;
  }
  
-@@ -790,6 +794,7 @@
+@@ -836,6 +840,7 @@
  nsresult PlanarYCbCrImage::BuildSurfaceDescriptorBuffer(
      SurfaceDescriptorBuffer& aSdBuffer, BuildSdbFlags aFlags,
      const std::function<MemoryOrShmem(uint32_t)>& aAllocate) {
@@ -4424,7 +4424,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    const PlanarYCbCrData* pdata = GetData();
    MOZ_ASSERT(pdata, "must have PlanarYCbCrData");
    MOZ_ASSERT(pdata->mYSkip == 0 && pdata->mCbSkip == 0 && pdata->mCrSkip == 0,
-@@ -807,6 +812,7 @@
+@@ -858,6 +863,7 @@
      if (NS_WARN_IF(NS_FAILED(rv))) {
        return rv;
      }
@@ -4432,7 +4432,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
  
      // If we can copy directly from the surface, let's do that to avoid the YUV
      // to RGB conversion.
-@@ -816,12 +822,20 @@
+@@ -867,12 +873,20 @@
        if (map.IsMapped() && SwizzleData(map.GetData(), map.GetStride(),
                                          sourceSurface->GetFormat(), buffer,
                                          stride, format, size)) {
@@ -4454,7 +4454,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
      return rv;
    }
  
-@@ -1029,12 +1043,16 @@
+@@ -1104,12 +1118,16 @@
      return nullptr;
    }
  
@@ -4473,7 +4473,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    mSourceSurface.Set(surface);
  
    return surface.forget();
-@@ -1131,11 +1149,15 @@
+@@ -1215,11 +1233,15 @@
      return nullptr;
    }
  
@@ -4491,7 +4491,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    mSourceSurface.Set(surface);
  
    return surface.forget();
-@@ -1144,6 +1166,7 @@
+@@ -1228,6 +1250,7 @@
  nsresult NVImage::BuildSurfaceDescriptorBuffer(
      SurfaceDescriptorBuffer& aSdBuffer, BuildSdbFlags aFlags,
      const std::function<MemoryOrShmem(uint32_t)>& aAllocate) {
@@ -4499,7 +4499,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    // Convert the current NV12 or NV21 data to YUV420P so that we can follow the
    // logics in PlanarYCbCrImage::GetAsSourceSurface().
    RefPtr<gfx::DataSourceSurface> sourceSurface = mSourceSurface.Get();
-@@ -1180,13 +1203,18 @@
+@@ -1264,13 +1287,18 @@
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return rv;
    }
@@ -4519,7 +4519,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
      return NS_OK;
    }
  
-@@ -1200,6 +1228,8 @@
+@@ -1284,6 +1312,8 @@
      return NS_ERROR_FAILURE;
    }
  
@@ -4528,7 +4528,7 @@ diff --git a/gfx/layers/ImageContainer.cpp b/gfx/layers/ImageContainer.cpp
    return NS_OK;
  }
  
-@@ -1261,17 +1291,34 @@
+@@ -1352,17 +1382,34 @@
      : Image(nullptr, ImageFormat::MOZ2D_SURFACE),
        mSize(aSize),
        mSourceSurface(aSourceSurface),
@@ -4622,7 +4622,7 @@ diff --git a/gfx/layers/ImageContainer.h b/gfx/layers/ImageContainer.h
    ImageFormat GetFormat() const { return mFormat; }
    void* GetImplData() const { return mImplData; }
  
-@@ -139,6 +179,10 @@
+@@ -143,6 +183,10 @@
    virtual void OnSetCurrent() {}
  
    virtual already_AddRefed<gfx::SourceSurface> GetAsSourceSurface() = 0;
@@ -4633,7 +4633,7 @@ diff --git a/gfx/layers/ImageContainer.h b/gfx/layers/ImageContainer.h
  
    enum class BuildSdbFlags : uint8_t {
      Default = 0,
-@@ -214,6 +258,9 @@
+@@ -218,6 +262,9 @@
                             size_t(mozilla::layers::LayersBackend::LAYERS_LAST)>
        mBackendData;
  
@@ -4643,7 +4643,7 @@ diff --git a/gfx/layers/ImageContainer.h b/gfx/layers/ImageContainer.h
    void* mImplData;
    int32_t mSerial;
    ImageFormat mFormat;
-@@ -1042,6 +1089,10 @@
+@@ -1053,6 +1100,10 @@
      return surface.forget();
    }
  
@@ -4654,7 +4654,7 @@ diff --git a/gfx/layers/ImageContainer.h b/gfx/layers/ImageContainer.h
    void SetTextureFlags(TextureFlags aTextureFlags) {
      mTextureFlags = aTextureFlags;
    }
-@@ -1052,11 +1103,14 @@
+@@ -1063,11 +1114,14 @@
    SourceSurfaceImage(const gfx::IntSize& aSize,
                       gfx::SourceSurface* aSourceSurface);
    explicit SourceSurfaceImage(gfx::SourceSurface* aSourceSurface);
@@ -4742,9 +4742,9 @@ diff --git a/gfx/layers/MacIOSurfaceHelpers.cpp b/gfx/layers/MacIOSurfaceHelpers
      size_t cbCrWidth = aSurface->GetDevicePixelWidth(1);
      size_t cbCrHeight = aSurface->GetDevicePixelHeight(1);
 -
-+    auto yPlane = MakeUnique<uint16_t[]>(size_t(aSize.width) * aSize.height);
-     auto cbPlane = MakeUnique<uint16_t[]>(cbCrWidth * cbCrHeight);
-     auto crPlane = MakeUnique<uint16_t[]>(cbCrWidth * cbCrHeight);
++    auto yPlane = std::make_unique<uint16_t[]>(size_t(aSize.width) * aSize.height);
+     auto cbPlane = std::make_unique<uint16_t[]>(cbCrWidth * cbCrHeight);
+     auto crPlane = std::make_unique<uint16_t[]>(cbCrWidth * cbCrHeight);
 -
 -    uint8_t* src = (uint8_t*)aSurface->GetBaseAddressOfPlane(1);
 -    uint16_t* cbDest = cbPlane.get();
@@ -4801,7 +4801,7 @@ diff --git a/gfx/layers/MacIOSurfaceHelpers.cpp b/gfx/layers/MacIOSurfaceHelpers
        // Optimization when width is aligned to 32.
        libyuv::ConvertToARGB((uint8_t*)aSurface->GetBaseAddress(),
                              0 /* not used */, aData, aStride, 0, 0, aSize.width,
-@@ -186,12 +202,13 @@
+@@ -187,12 +203,13 @@
        data.mPictureRect = IntRect(IntPoint(0, 0), aSize);
        data.mYUVColorSpace = aSurface->GetYUVColorSpace();
        data.mColorPrimaries = aSurface->mColorPrimaries;
@@ -4816,7 +4816,7 @@ diff --git a/gfx/layers/MacIOSurfaceHelpers.cpp b/gfx/layers/MacIOSurfaceHelpers
        MOZ_ASSERT(NS_SUCCEEDED(result), "Failed to convert YUV into RGB data");
        return result;
      }
-@@ -203,11 +220,20 @@
+@@ -204,11 +221,20 @@
      }
    }
  
@@ -4838,7 +4838,7 @@ diff --git a/gfx/layers/MacIOSurfaceHelpers.cpp b/gfx/layers/MacIOSurfaceHelpers
    if (NS_WARN_IF(!aSurface->Lock())) {
      return nullptr;
    }
-@@ -248,8 +274,8 @@
+@@ -249,8 +275,8 @@
      return nullptr;
    }
  
@@ -4849,7 +4849,7 @@ diff --git a/gfx/layers/MacIOSurfaceHelpers.cpp b/gfx/layers/MacIOSurfaceHelpers
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return nullptr;
    }
-@@ -260,7 +286,9 @@
+@@ -261,7 +287,9 @@
  nsresult CreateSurfaceDescriptorBufferFromMacIOSurface(
      MacIOSurface* aSurface, SurfaceDescriptorBuffer& aSdBuffer,
      Image::BuildSdbFlags aFlags,
@@ -4860,7 +4860,7 @@ diff --git a/gfx/layers/MacIOSurfaceHelpers.cpp b/gfx/layers/MacIOSurfaceHelpers
    if (NS_WARN_IF(!aSurface->Lock())) {
      return NS_ERROR_FAILURE;
    }
-@@ -287,7 +315,8 @@
+@@ -288,7 +316,8 @@
      return rv;
    }
  
@@ -4976,7 +4976,7 @@ diff --git a/gfx/layers/ipc/SharedSurfacesChild.cpp b/gfx/layers/ipc/SharedSurfa
  #include "mozilla/layers/CompositorBridgeChild.h"
  #include "mozilla/layers/CompositorManagerParent.h"
  #include "mozilla/layers/IpcResourceUpdateQueue.h"
-@@ -256,7 +257,8 @@
+@@ -257,7 +258,8 @@
    manager->SendAddSharedSurface(
        data->Id(),
        SurfaceDescriptorShared(aSurface->GetSize(), aSurface->Stride(), format,
@@ -4989,15 +4989,15 @@ diff --git a/gfx/layers/ipc/SharedSurfacesChild.cpp b/gfx/layers/ipc/SharedSurfa
 diff --git a/gfx/layers/ipc/SharedSurfacesParent.cpp b/gfx/layers/ipc/SharedSurfacesParent.cpp
 --- a/gfx/layers/ipc/SharedSurfacesParent.cpp
 +++ b/gfx/layers/ipc/SharedSurfacesParent.cpp
-@@ -6,6 +6,7 @@
+@@ -5,6 +5,7 @@
+ #include "SharedSurfacesParent.h"
  
- #include "mozilla/DebugOnly.h"
  #include "mozilla/StaticPrefs_image.h"
 +#include "mozilla/gfx/CanvasPrivacy.h"
  #include "mozilla/gfx/GPUProcessManager.h"
  #include "mozilla/gfx/Logging.h"
  #include "mozilla/gfx/gfxVars.h"
-@@ -259,6 +260,7 @@
+@@ -298,6 +299,7 @@
    // Note that the surface wrapper maps in the given handle as read only.
    surface->Init(aDesc.size(), aDesc.stride(), aDesc.format(),
                  std::move(aDesc.handle()), aPid);
@@ -5016,8 +5016,8 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
 +#include "mozilla/gfx/CanvasPrivacy.h"
  
  #include "COLRFonts.h"
- #include "GreekCasing.h"
-@@ -1912,6 +1914,15 @@
+ #include "FontPaletteCache.h"
+@@ -2047,6 +2049,15 @@
    }
  
    // Render the buffered glyphs to the draw target.
@@ -5033,7 +5033,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
    void FlushGlyphs() {
      gfx::GlyphBuffer buf;
      buf.mGlyphs = mBuffer;
-@@ -1952,13 +1963,10 @@
+@@ -2100,13 +2111,10 @@
          }
  
          if (pat) {
@@ -5049,7 +5049,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
        }
      }
  
-@@ -1993,6 +2001,11 @@
+@@ -2141,6 +2149,11 @@
    }
  
    void FlushStroke(gfx::GlyphBuffer& aBuf, const Pattern& aPattern) {
@@ -5061,7 +5061,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
      mRunParams.dt->StrokeGlyphs(mFontParams.scaledFont, aBuf, aPattern,
                                  *mRunParams.strokeOpts,
                                  mFontParams.drawOptions);
-@@ -2357,6 +2370,11 @@
+@@ -2535,6 +2548,11 @@
                     gfx::Point* aPt, TextRunDrawParams& aRunParams,
                     imgDrawingParams& aImgParams,
                     gfx::ShapedTextFlags aOrientation) {
@@ -5073,7 +5073,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
    NS_ASSERTION(aRunParams.drawMode == DrawMode::GLYPH_PATH ||
                     !(int(aRunParams.drawMode) & int(DrawMode::GLYPH_PATH)),
                 "GLYPH_PATH cannot be used with GLYPH_FILL, GLYPH_STROKE or "
-@@ -2366,6 +2384,15 @@
+@@ -2544,6 +2562,15 @@
      return;
    }
  
@@ -5089,7 +5089,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
    FontDrawParams fontParams;
  
    if (aRunParams.drawOpts) {
-@@ -5010,7 +5037,7 @@
+@@ -5234,7 +5261,7 @@
                        : mozilla::HashBytes(variationSettings.Elements(),
                                             variationSettings.Length() *
                                                 sizeof(gfxFontVariation));
@@ -5101,7 +5101,7 @@ diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
 diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
 --- a/gfx/thebes/gfxFont.h
 +++ b/gfx/thebes/gfxFont.h
-@@ -129,6 +129,10 @@
+@@ -128,6 +128,10 @@
  
    // The logical size of the font, in pixels
    gfxFloat size;
@@ -5112,7 +5112,7 @@ diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
  
    // The optical size value to apply (if supported); negative means none.
    float autoOpticalSize = -1.0f;
-@@ -241,6 +245,8 @@
+@@ -240,6 +244,8 @@
  
    bool Equals(const gfxFontStyle& other) const {
      return mozilla::NumbersAreBitwiseIdentical(size, other.size) &&
@@ -5121,7 +5121,7 @@ diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
             (style == other.style) && (weight == other.weight) &&
             (width == other.width) && (variantCaps == other.variantCaps) &&
             (variantSubSuper == other.variantSubSuper) &&
-@@ -2007,7 +2013,8 @@
+@@ -2012,7 +2018,8 @@
      FONT_TYPE_MAC,
      FONT_TYPE_OS2,
      FONT_TYPE_CAIRO,
@@ -5134,7 +5134,7 @@ diff --git a/gfx/thebes/gfxFont.h b/gfx/thebes/gfxFont.h
 diff --git a/gfx/thebes/gfxFontEntry.h b/gfx/thebes/gfxFontEntry.h
 --- a/gfx/thebes/gfxFontEntry.h
 +++ b/gfx/thebes/gfxFontEntry.h
-@@ -223,6 +223,7 @@
+@@ -228,6 +228,7 @@
    // (This is only to be used for system fonts in the platform font list,
    // not user fonts.)
    virtual gfxFontEntry* Clone() const = 0;
@@ -5182,7 +5182,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  
  #include "SharedFontList-impl.h"
  #include "TextDrawTarget.h"
-@@ -24,6 +25,7 @@
+@@ -25,6 +26,7 @@
  #include "mozilla/ServoStyleSetInlines.h"
  #include "mozilla/Sprintf.h"
  #include "mozilla/StaticPresData.h"
@@ -5190,7 +5190,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  #include "mozilla/UniquePtr.h"
  #include "mozilla/Utf16.h"
  #include "mozilla/dom/WorkerCommon.h"
-@@ -1859,7 +1861,64 @@
+@@ -1927,7 +1929,64 @@
    }
  }
  #endif
@@ -5255,7 +5255,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  gfxFontGroup::gfxFontGroup(FontVisibilityProvider* aFontVisibilityProvider,
                             const StyleFontFamilyList& aFontFamilyList,
                             const gfxFontStyle* aStyle, nsAtom* aLanguage,
-@@ -1884,8 +1943,10 @@
+@@ -1952,8 +2011,10 @@
  
    // Resolve container identity on the owning thread. Worker documents can only
    // be accessed on the main thread, so use the worker origin attributes there.
@@ -5268,7 +5268,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    if (preparedIdentity) {
      mUserContextId = uint32_t(*preparedIdentity >> 32);
    } else if (!NS_IsMainThread()) {
-@@ -1899,8 +1960,33 @@
+@@ -1967,8 +2028,33 @@
            mUserContextId = bc->OriginAttributesRef().mUserContextId;
          }
        }
@@ -5302,7 +5302,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  }
  
  uint32_t gfxFontGroup::GetSiteSeed() const {
-@@ -1983,6 +2069,38 @@
+@@ -2051,6 +2137,38 @@
      NS_DispatchToMainThread(new DeferredClearResolvedFonts(std::move(mFonts)));
    } else {
      mFonts.Clear();
@@ -5341,7 +5341,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    }
  
    // (Re-)build the list of fonts.
-@@ -2147,6 +2265,15 @@
+@@ -2215,6 +2333,15 @@
          return nullptr;
        }
      }
@@ -5357,7 +5357,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
      font = fe->FindOrMakeFont(&mStyle, unicodeRangeMap);
      if (!font || !font->Valid()) {
        ff.SetInvalid();
-@@ -2207,6 +2334,11 @@
+@@ -2274,6 +2401,11 @@
  }
  
  already_AddRefed<gfxFont> gfxFontGroup::GetDefaultFont() {
@@ -5369,7 +5369,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    if (mDefaultFont) {
      return do_AddRef(mDefaultFont);
    }
-@@ -3144,6 +3276,7 @@
+@@ -3211,6 +3343,7 @@
  already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
      gfxFontFamily* aFamily, uint32_t aCh, uint32_t aNextCh,
      FontPresentation aPresentation) {
@@ -5377,7 +5377,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    GlobalFontMatch data(aCh, aNextCh, mStyle, aPresentation);
    aFamily->SearchAllFontsForChar(&data);
    gfxFontEntry* fe = data.mBestMatch;
-@@ -3156,6 +3289,7 @@
+@@ -3223,6 +3356,7 @@
  already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
      fontlist::Family* aFamily, uint32_t aCh, uint32_t aNextCh,
      FontPresentation aPresentation) {
@@ -5385,7 +5385,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    auto* pfl = gfxPlatformFontList::PlatformFontList();
    auto* list = pfl->SharedFontList();
  
-@@ -3180,6 +3314,7 @@
+@@ -3247,6 +3381,7 @@
  already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
      const FamilyFace& aFamily, uint32_t aCh, uint32_t aNextCh,
      FontPresentation aPresentation) {
@@ -5393,7 +5393,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    if (aFamily.IsSharedFamily()) {
      return FindFallbackFaceForChar(aFamily.SharedFamily(), aCh, aNextCh,
                                     aPresentation);
-@@ -4042,6 +4177,7 @@
+@@ -4109,6 +4244,7 @@
  
  already_AddRefed<gfxFont> gfxFontGroup::WhichPrefFontSupportsChar(
      uint32_t aCh, uint32_t aNextCh, FontPresentation aPresentation) {
@@ -5401,7 +5401,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
    eFontPrefLang charLang;
    gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
  
-@@ -4148,6 +4284,12 @@
+@@ -4215,6 +4351,12 @@
  already_AddRefed<gfxFont> gfxFontGroup::WhichSystemFontSupportsChar(
      uint32_t aCh, uint32_t aNextCh, Script aRunScript,
      FontPresentation aPresentation) {
@@ -5417,7 +5417,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
 diff --git a/gfx/thebes/gfxTextRun.h b/gfx/thebes/gfxTextRun.h
 --- a/gfx/thebes/gfxTextRun.h
 +++ b/gfx/thebes/gfxTextRun.h
-@@ -961,6 +961,7 @@
+@@ -978,6 +978,7 @@
  
    const gfxFontStyle* GetStyle() const { return &mStyle; }
    uint32_t GetUserContextId() const { return mUserContextId; }
@@ -5425,7 +5425,7 @@ diff --git a/gfx/thebes/gfxTextRun.h b/gfx/thebes/gfxTextRun.h
    uint32_t GetSiteSeed() const;
  
    // Get the presContext for which this fontGroup was constructed. This may be
-@@ -1399,6 +1400,7 @@
+@@ -1416,6 +1417,7 @@
    // Code should be careful about addressing this array directly.
    nsTArray<FamilyFace> mFonts;
  
@@ -5472,9 +5472,9 @@ diff --git a/gfx/thebes/gfxUtils.cpp b/gfx/thebes/gfxUtils.cpp
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -207,6 +207,7 @@
-     "gfxAlphaRecovery.cpp",
-     "gfxBaseSharedMemorySurface.cpp",
+@@ -199,6 +199,7 @@
+     "COLRFonts.cpp",
+     "FontPaletteCache.cpp",
      "gfxBlur.cpp",
 +    "gfxCanonicalFont.cpp",
      "gfxContext.cpp",
@@ -5486,7 +5486,7 @@ diff --git a/gfx/wgpu_bindings/Cargo.toml b/gfx/wgpu_bindings/Cargo.toml
 @@ -37,7 +37,7 @@
  package = "wgpu-core"
  git = "https://github.com/gfx-rs/wgpu"
- rev = "4f4dc63098fae64a0e6d1d3dc6f4f328da8fd5c8"
+ rev = "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
 -features = ["metal"]
 +features = ["metal", "vulkan-portability"]
  
@@ -5495,7 +5495,7 @@ diff --git a/gfx/wgpu_bindings/Cargo.toml b/gfx/wgpu_bindings/Cargo.toml
 diff --git a/gfx/wgpu_bindings/src/client.rs b/gfx/wgpu_bindings/src/client.rs
 --- a/gfx/wgpu_bindings/src/client.rs
 +++ b/gfx/wgpu_bindings/src/client.rs
-@@ -853,13 +853,18 @@
+@@ -859,13 +859,18 @@
      client: &Client,
      power_preference: wgt::PowerPreference,
      force_fallback_adapter: bool,
@@ -5518,7 +5518,7 @@ diff --git a/gfx/wgpu_bindings/src/client.rs b/gfx/wgpu_bindings/src/client.rs
 diff --git a/gfx/wgpu_bindings/src/lib.rs b/gfx/wgpu_bindings/src/lib.rs
 --- a/gfx/wgpu_bindings/src/lib.rs
 +++ b/gfx/wgpu_bindings/src/lib.rs
-@@ -254,6 +254,7 @@
+@@ -256,6 +256,7 @@
      RequestAdapter {
          adapter_id: id::AdapterId,
          desc: RequestAdapterOptions,
@@ -5529,7 +5529,7 @@ diff --git a/gfx/wgpu_bindings/src/lib.rs b/gfx/wgpu_bindings/src/lib.rs
 diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
 --- a/gfx/wgpu_bindings/src/server.rs
 +++ b/gfx/wgpu_bindings/src/server.rs
-@@ -191,6 +191,9 @@
+@@ -302,6 +302,9 @@
  pub struct Global {
      owner: WebGPUParentPtr,
      global: wgpu_core_remote::global::Global,
@@ -5539,7 +5539,7 @@ diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
  
      /// Swap chain texture descriptors.
      ///
-@@ -269,6 +272,9 @@
+@@ -380,6 +383,9 @@
          owner,
          global,
          swap_chain_configs: Mutex::new(HashMap::new()),
@@ -5549,10 +5549,10 @@ diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
      };
      Box::into_raw(Box::new(global))
  }
-@@ -282,11 +288,64 @@
+@@ -393,11 +399,64 @@
  pub unsafe extern "C" fn wgpu_server_delete(global: *mut Global) {
      log::info!("Terminating WGPU server");
-     let _ = Box::from_raw(global);
+     let _ = unsafe { Box::from_raw(global) };
 +}
 +
 +#[cfg(target_os = "macos")]
@@ -5614,15 +5614,15 @@ diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
  }
  
  #[no_mangle]
-@@ -1640,6 +1699,7 @@
+@@ -1783,6 +1842,7 @@
      );
      #[cfg(target_os = "windows")]
-     fn wgpu_parent_get_compositor_device_luid(out_luid: *mut crate::FfiLUID);
+     fn wgpu_parent_get_compositor_device_luid(out_luid: *mut crate::FfiLUID) -> bool;
 +    fn wgpu_parent_verify_canonical_libraries() -> bool;
      fn wgpu_parent_post_request_device(parent: WebGPUParentPtr, device_id: id::DeviceId);
      fn wgpu_parent_build_buffer_map_closure(
          parent: WebGPUParentPtr,
-@@ -2594,8 +2654,39 @@
+@@ -2803,8 +2863,39 @@
      let response_byte_buf = &mut ByteBuf::new();
  
      match message {
@@ -5663,15 +5663,15 @@ diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
  
              // Prefer to use the dx12 backend, if one exists, and use the same DXGI adapter as WebRender.
              // If wgpu uses a different adapter than WebRender, textures created by
-@@ -2610,7 +2701,7 @@
-                     Some(adapter_luid.assume_init())
+@@ -2815,7 +2906,7 @@
+                     low_part: 0,
+                     high_part: 0,
                  };
- 
--                if adapter_luid.is_some() && !desc.force_fallback_adapter {
-+                if result.is_none() && adapter_luid.is_some() && !desc.force_fallback_adapter {
+-                if wgpu_parent_get_compositor_device_luid(&mut adapter_luid)
++                if result.is_none() && wgpu_parent_get_compositor_device_luid(&mut adapter_luid)
+                     && !desc.force_fallback_adapter
+                 {
                      // We can't unwrap here since instance creation could have failed.
-                     if let Some(instance) = global.instance().as_hal::<wgc::api::Dx12>() {
-                         for adapter in instance.enumerate_adapters(None) {
 diff --git a/gfx/ycbcr/YCbCrUtils.cpp b/gfx/ycbcr/YCbCrUtils.cpp
 --- a/gfx/ycbcr/YCbCrUtils.cpp
 +++ b/gfx/ycbcr/YCbCrUtils.cpp
@@ -5702,7 +5702,7 @@ diff --git a/gfx/ycbcr/YCbCrUtils.cpp b/gfx/ycbcr/YCbCrUtils.cpp
    YUVType yuvtype = GetYUVType(aData);
  
    // 'prescale' is true if the scaling is to be done as part of the
-@@ -287,12 +297,224 @@
+@@ -297,12 +307,224 @@
                               aData.mYUVColorSpace,
                               aData.mColorRange,
                               aRGB32Type);
@@ -5928,7 +5928,7 @@ diff --git a/gfx/ycbcr/YCbCrUtils.cpp b/gfx/ycbcr/YCbCrUtils.cpp
    // ConvertYCbCrToRGB et al. assume the chroma planes are rounded up if the
    // luma plane is odd sized. Monochrome images have 0-sized CbCr planes
    YUVType yuvtype = GetYUVType(aData);
-@@ -354,7 +576,25 @@
+@@ -364,7 +586,25 @@
  nsresult ConvertYCbCrToRGB32(const layers::PlanarYCbCrData& aData,
                               const SurfaceFormat& aDestFormat,
                               unsigned char* aDestBuffer, int32_t aStride,
@@ -6008,9 +6008,9 @@ diff --git a/gfx/ycbcr/moz.build b/gfx/ycbcr/moz.build
      'yuv_convert.cpp',
      'yuv_row_c.cpp',
      'yuv_row_table.cpp',
-@@ -79,3 +78,8 @@
- LICENSED_UNDER += [
-     "chromium",
+@@ -87,3 +86,8 @@
+ 	"yuv_convert.h",
+ 	"yuv_row.h",
  ]
 +
 +LOCAL_INCLUDES += ['/modules/fdlibm/src']
@@ -6164,7 +6164,7 @@ diff --git a/image/FrameAnimator.h b/image/FrameAnimator.h
 diff --git a/image/ISurfaceProvider.h b/image/ISurfaceProvider.h
 --- a/image/ISurfaceProvider.h
 +++ b/image/ISurfaceProvider.h
-@@ -252,6 +252,11 @@
+@@ -255,6 +255,11 @@
      mProvider.forget(aOutProvider);
    }
  
@@ -6309,7 +6309,16 @@ diff --git a/image/RasterImage.cpp b/image/RasterImage.cpp
    gfxContextMatrixAutoSaveRestore saveMatrix(aContext);
    ImageRegion region(aRegion);
    bool frameIsFinished = aSurface->IsFinished();
-@@ -1606,7 +1665,9 @@
+@@ -1598,15 +1657,17 @@
+     const OrientedIntRect& aInvalidRect /* = OrientedIntRect() */,
+     const Maybe<uint32_t>& aFrameCount /* = Nothing() */,
+     DecoderFlags aDecoderFlags /* = DefaultDecoderFlags() */,
+-    SurfaceFlags /*aSurfaceFlags*/ /* = DefaultSurfaceFlags() */) {
++    SurfaceFlags aSurfaceFlags /* = DefaultSurfaceFlags() */) {
+   MOZ_ASSERT(NS_IsMainThread());
+ 
+   // Ensure that we stay alive long enough to finish notifying.
+   RefPtr<RasterImage> image = this;
  
    OrientedIntRect invalidRect = aInvalidRect;
  
@@ -6405,7 +6414,7 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
    gfxContextAutoSaveRestore contextRestorer(aContext);
  
    // Clip to aFillRect so that we don't paint outside.
-@@ -638,6 +650,7 @@
+@@ -637,6 +649,7 @@
  NS_IMETHODIMP_(already_AddRefed<SourceSurface>)
  VectorImage::GetFrameAtSize(const IntSize& aSize, uint32_t aWhichFrame,
                              uint32_t aFlags) {
@@ -6421,7 +6430,7 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
    MOZ_ASSERT(NS_IsMainThread());
    MOZ_ASSERT(aRenderer);
    MOZ_ASSERT(!(aFlags & FLAG_BYPASS_SURFACE_CACHE), "Unsupported flags");
-@@ -900,6 +914,7 @@
+@@ -901,6 +915,7 @@
                    SamplingFilter aSamplingFilter,
                    const SVGImageContext& aSVGContext, uint32_t aFlags,
                    float aOpacity) {
@@ -6429,10 +6438,10 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
    if (aWhichFrame > FRAME_MAX_VALUE) {
      return ImgDrawResult::BAD_ARGS;
    }
-@@ -915,6 +930,14 @@
-   if (!mIsFullyLoaded) {
-     return ImgDrawResult::NOT_READY;
+@@ -918,6 +933,14 @@
    }
+ 
+   RefPtr<VectorImage> kungFuDeathGrip(this);
 +
 +  const auto ownPolicy = CloakfoxSVGOwner(mSVGDocumentWrapper);
 +  Cloakfox::CanvasProducerAudit::Observe(
@@ -6444,7 +6453,7 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
  
    if (mAnimationConsumers == 0 && mHaveAnimations) {
      SendOnUnlockedDraw(aFlags);
-@@ -1241,6 +1264,56 @@
+@@ -1248,6 +1271,56 @@
    return svgDrawable.forget();
  }
  
@@ -6501,7 +6510,7 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
  std::tuple<RefPtr<SourceSurface>, IntSize> VectorImage::LookupCachedSurface(
      const IntSize& aSize, const SVGImageContext& aSVGContext, uint32_t aFlags) {
    // We can't use cached surfaces if we:
-@@ -1278,6 +1351,10 @@
+@@ -1285,6 +1358,10 @@
      return std::make_tuple(RefPtr<SourceSurface>(), rasterSize);
    }
  
@@ -6512,7 +6521,7 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
    return std::make_tuple(std::move(sourceSurface), rasterSize);
  }
  
-@@ -1321,6 +1398,17 @@
+@@ -1328,6 +1405,17 @@
    BackendType backend =
        aParams.context ? aParams.context->GetDrawTarget()->GetBackendType()
                        : gfxPlatform::GetPlatform()->GetDefaultContentBackend();
@@ -6530,7 +6539,7 @@ diff --git a/image/VectorImage.cpp b/image/VectorImage.cpp
  
    // Try to create an imgFrame, initializing the surface it contains by drawing
    // our gfxDrawable into it. (We use FILTER_NEAREST since we never scale here.)
-@@ -1345,6 +1433,11 @@
+@@ -1352,6 +1440,11 @@
      return nullptr;
    }
  
@@ -6558,48 +6567,7 @@ diff --git a/image/VectorImage.h b/image/VectorImage.h
 diff --git a/image/decoders/nsAVIFDecoder.cpp b/image/decoders/nsAVIFDecoder.cpp
 --- a/image/decoders/nsAVIFDecoder.cpp
 +++ b/image/decoders/nsAVIFDecoder.cpp
-@@ -1028,7 +1028,8 @@
- 
-   data->mYChannel = static_cast<uint8_t*>(aPicture->data[0]);
-   data->mYStride = aPicture->stride[0];
--  data->mYSkip = aPicture->stride[0] - aPicture->p.w;
-+  // Planar samples are contiguous; row padding belongs to stride.
-+  data->mYSkip = 0;
-   data->mCbChannel = static_cast<uint8_t*>(aPicture->data[1]);
-   data->mCrChannel = static_cast<uint8_t*>(aPicture->data[2]);
-   data->mCbCrStride = aPicture->stride[1];
-@@ -1048,8 +1049,8 @@
-       MOZ_ASSERT_UNREACHABLE("Unknown pixel layout");
-   }
- 
--  data->mCbSkip = aPicture->stride[1] - aPicture->p.w;
--  data->mCrSkip = aPicture->stride[1] - aPicture->p.w;
-+  data->mCbSkip = 0;
-+  data->mCrSkip = 0;
-   data->mPictureRect = IntRect(0, 0, aPicture->p.w, aPicture->p.h);
-   data->mStereoMode = StereoMode::MONO;
-   data->mColorDepth = ColorDepthForBitDepth(aPicture->p.bpc);
-@@ -1135,15 +1136,13 @@
- 
-   data->mYChannel = colorImage->planes[AOM_PLANE_Y];
-   data->mYStride = colorImage->stride[AOM_PLANE_Y];
--  data->mYSkip = colorImage->stride[AOM_PLANE_Y] -
--                 aom_img_plane_width(colorImage, AOM_PLANE_Y);
-+  // Planar samples are contiguous; row padding belongs to stride.
-+  data->mYSkip = 0;
-   data->mCbChannel = colorImage->planes[AOM_PLANE_U];
-   data->mCrChannel = colorImage->planes[AOM_PLANE_V];
-   data->mCbCrStride = colorImage->stride[AOM_PLANE_U];
--  data->mCbSkip = colorImage->stride[AOM_PLANE_U] -
--                  aom_img_plane_width(colorImage, AOM_PLANE_U);
--  data->mCrSkip = colorImage->stride[AOM_PLANE_V] -
--                  aom_img_plane_width(colorImage, AOM_PLANE_V);
-+  data->mCbSkip = 0;
-+  data->mCrSkip = 0;
-   data->mPictureRect = gfx::IntRect(0, 0, colorImage->d_w, colorImage->d_h);
-   data->mStereoMode = StereoMode::MONO;
-   data->mColorDepth = ColorDepthForBitDepth(colorImage->bit_depth);
-@@ -1796,12 +1795,12 @@
+@@ -1791,12 +1791,12 @@
    }
  
    if (mInProfile && GetCMSOutputProfile() && !mTransform) {
@@ -6617,7 +6585,7 @@ diff --git a/image/decoders/nsAVIFDecoder.cpp b/image/decoders/nsAVIFDecoder.cpp
 diff --git a/image/decoders/nsJPEGDecoder.cpp b/image/decoders/nsJPEGDecoder.cpp
 --- a/image/decoders/nsJPEGDecoder.cpp
 +++ b/image/decoders/nsJPEGDecoder.cpp
-@@ -339,7 +339,7 @@
+@@ -346,7 +346,7 @@
  
            if (inputType) {
              // Calculate rendering intent.
@@ -6629,7 +6597,7 @@ diff --git a/image/decoders/nsJPEGDecoder.cpp b/image/decoders/nsJPEGDecoder.cpp
 diff --git a/image/decoders/nsJXLDecoder.cpp b/image/decoders/nsJXLDecoder.cpp
 --- a/image/decoders/nsJXLDecoder.cpp
 +++ b/image/decoders/nsJXLDecoder.cpp
-@@ -700,7 +700,7 @@
+@@ -735,7 +735,7 @@
      return;
    }
  
@@ -6653,7 +6621,7 @@ diff --git a/image/decoders/nsPNGDecoder.cpp b/image/decoders/nsPNGDecoder.cpp
 diff --git a/image/decoders/nsWebPDecoder.cpp b/image/decoders/nsWebPDecoder.cpp
 --- a/image/decoders/nsWebPDecoder.cpp
 +++ b/image/decoders/nsWebPDecoder.cpp
-@@ -339,7 +339,7 @@
+@@ -375,7 +375,7 @@
    }
  
    // Calculate rendering intent.
@@ -6694,7 +6662,7 @@ diff --git a/image/imgFrame.cpp b/image/imgFrame.cpp
 diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
 --- a/layout/base/nsLayoutUtils.cpp
 +++ b/layout/base/nsLayoutUtils.cpp
-@@ -104,6 +104,7 @@
+@@ -105,6 +105,7 @@
  #include "mozilla/dom/VideoFrame.h"
  #include "mozilla/dom/VideoFrameBinding.h"
  #include "mozilla/gfx/2D.h"
@@ -6702,7 +6670,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
  #include "mozilla/gfx/DataSurfaceHelpers.h"
  #include "mozilla/gfx/PathHelpers.h"
  #include "mozilla/gfx/gfxVars.h"
-@@ -7119,6 +7120,7 @@
+@@ -7165,6 +7166,7 @@
        RefPtr<SourceSurface> opt =
            aTarget->OptimizeSourceSurface(result.mSourceSurface);
        if (opt) {
@@ -6710,7 +6678,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
          result.mSourceSurface = opt;
        }
      }
-@@ -7171,6 +7173,7 @@
+@@ -7217,6 +7219,7 @@
      if (!surface) {
        return result;
      }
@@ -6718,7 +6686,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
  
      RefPtr<DrawTarget> ref = aTarget
                                   ? aTarget
-@@ -7195,6 +7198,7 @@
+@@ -7241,6 +7244,7 @@
      if (NS_WARN_IF(!result.mSourceSurface)) {
        return result;
      }
@@ -6726,7 +6694,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
  
      result.mSize = displaySize;
      result.mIntrinsicSize = displaySize;
-@@ -7235,12 +7239,15 @@
+@@ -7281,12 +7285,15 @@
      if (result.mLayersImage) {
        MOZ_ASSERT(!result.mSourceSurface);
        result.mSourceSurface = result.mLayersImage->GetAsSourceSurface();
@@ -6742,7 +6710,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
          result.mSourceSurface = std::move(opt);
        }
      }
-@@ -7358,6 +7365,9 @@
+@@ -7404,6 +7411,9 @@
    if (aSurfaceFlags & SFE_ALLOW_NON_PREMULT) {
      frameFlags |= imgIContainer::FLAG_DECODE_NO_PREMULTIPLY_ALPHA;
    }
@@ -6752,7 +6720,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
  
    int32_t imgWidth, imgHeight;
    HTMLImageElement* element = HTMLImageElement::FromNodeOrNull(content);
-@@ -7431,6 +7441,7 @@
+@@ -7477,6 +7487,7 @@
        RefPtr<SourceSurface> optSurface =
            aTarget->OptimizeSourceSurface(result.mSourceSurface);
        if (optSurface) {
@@ -6760,7 +6728,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
          result.mSourceSurface = optSurface;
        }
      }
-@@ -7518,6 +7529,7 @@
+@@ -7564,6 +7575,7 @@
        RefPtr<SourceSurface> opt =
            aTarget->OptimizeSourceSurface(result.mSourceSurface);
        if (opt) {
@@ -6768,7 +6736,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
          result.mSourceSurface = opt;
        }
      }
-@@ -7581,6 +7593,7 @@
+@@ -7627,6 +7639,7 @@
        RefPtr<SourceSurface> opt =
            aTarget->OptimizeSourceSurface(result.mSourceSurface);
        if (opt) {
@@ -6776,7 +6744,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
          result.mSourceSurface = opt;
        }
      }
-@@ -8661,6 +8674,10 @@
+@@ -8688,6 +8701,10 @@
      mSourceSurface = mLayersImage->GetAsSourceSurface();
    }
  
@@ -6790,7 +6758,7 @@ diff --git a/layout/base/nsLayoutUtils.cpp b/layout/base/nsLayoutUtils.cpp
 diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
 --- a/layout/base/nsPresContext.cpp
 +++ b/layout/base/nsPresContext.cpp
-@@ -334,6 +334,7 @@
+@@ -335,6 +335,7 @@
  static const char* gExactCallbackPrefs[] = {
      "cloakfox.enabled",
      "cloakfox.font_identity_epoch",
@@ -6826,7 +6794,7 @@ diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
 diff --git a/media/ffvpx/README_MOZILLA b/media/ffvpx/README_MOZILLA
 --- a/media/ffvpx/README_MOZILLA
 +++ b/media/ffvpx/README_MOZILLA
-@@ -182,3 +182,12 @@
+@@ -238,3 +238,12 @@
    nasm cannot parse a relational operator inside parentheses until 2.15, and
    our minimum supported nasm (used by the base-toolchains builds) is 2.14.02.
    Drop this patch once that minimum is raised past 2.15.
@@ -6842,7 +6810,7 @@ diff --git a/media/ffvpx/README_MOZILLA b/media/ffvpx/README_MOZILLA
 diff --git a/media/ffvpx/config_override.h b/media/ffvpx/config_override.h
 --- a/media/ffvpx/config_override.h
 +++ b/media/ffvpx/config_override.h
-@@ -141,3 +141,47 @@
+@@ -146,3 +146,47 @@
  
  #define CONFIG_H264_MEDIACODEC_DECODER_EXTRADATA 0
  #define CONFIG_HEVC_MEDIACODEC_DECODER_EXTRADATA 0
@@ -6893,7 +6861,7 @@ diff --git a/media/ffvpx/config_override.h b/media/ffvpx/config_override.h
 diff --git a/media/ffvpx/libavcodec/codec_list.c b/media/ffvpx/libavcodec/codec_list.c
 --- a/media/ffvpx/libavcodec/codec_list.c
 +++ b/media/ffvpx/libavcodec/codec_list.c
-@@ -78,6 +78,12 @@
+@@ -87,6 +87,12 @@
  #if CONFIG_VP9_MEDIACODEC_DECODER
      &ff_vp9_mediacodec_decoder,
  #endif
@@ -6945,10 +6913,10 @@ diff --git a/media/ffvpx/libavcodec/moz.build b/media/ffvpx/libavcodec/moz.build
          USE_LIBS += [
              'dav1d',
              'media_libdav1d_asm',
-@@ -210,3 +212,54 @@
-     OS_LIBS += ['android', 'mediandk']
- 
- include("../ffvpxcommon.mozbuild")
+@@ -356,3 +358,54 @@
+ 	"xiph.h",
+ 	"xvididct.h",
+ ]
 +
 +# Exact FFmpeg 9.0.1 LGPL decoder subset, C implementations only.
 +# Imported AV1 lifecycle/T.35 code uses these providers on every video target.
@@ -7003,7 +6971,7 @@ diff --git a/media/ffvpx/libavcodec/moz.build b/media/ffvpx/libavcodec/moz.build
 diff --git a/media/ffvpx/libavutil/avutil.symbols b/media/ffvpx/libavutil/avutil.symbols
 --- a/media/ffvpx/libavutil/avutil.symbols
 +++ b/media/ffvpx/libavutil/avutil.symbols
-@@ -364,3 +364,31 @@
+@@ -369,3 +369,31 @@
  ff_emms_asm
  #endif
  ff_timecode_set_smpte
@@ -7038,10 +7006,10 @@ diff --git a/media/ffvpx/libavutil/avutil.symbols b/media/ffvpx/libavutil/avutil
 diff --git a/media/ffvpx/libavutil/moz.build b/media/ffvpx/libavutil/moz.build
 --- a/media/ffvpx/libavutil/moz.build
 +++ b/media/ffvpx/libavutil/moz.build
-@@ -121,3 +121,15 @@
-     OS_LIBS += ['android']
- 
- include("../ffvpxcommon.mozbuild")
+@@ -226,3 +226,15 @@
+ 	"vulkan_loader.h",
+ 	"wchar_filename.h",
+ ]
 +
 +# The imported AV1 Dolby Vision parser is shared by all video platforms.
 +if not CONFIG['MOZ_FFVPX_AUDIOONLY']:
@@ -7057,7 +7025,7 @@ diff --git a/media/ffvpx/libavutil/moz.build b/media/ffvpx/libavutil/moz.build
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -2424,6 +2424,19 @@
+@@ -2458,6 +2458,19 @@
    value: true
    mirror: always
  
@@ -7109,18 +7077,10 @@ diff --git a/python/mozbuild/mozpack/files.py b/python/mozbuild/mozpack/files.py
                  strip(dest)
              if may_elfhack(dest):
                  elfhack(dest)
-diff --git a/third_party/rust/wgpu-hal/.cargo-checksum.json b/third_party/rust/wgpu-hal/.cargo-checksum.json
---- a/third_party/rust/wgpu-hal/.cargo-checksum.json
-+++ b/third_party/rust/wgpu-hal/.cargo-checksum.json
-@@ -1 +1 @@
--{"files":{"Cargo.toml":"280b02b08b23d9a147b71d478dbefa3d742a852996e77f07ae99a955a87f5315","LICENSE.APACHE":"a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9","LICENSE.MIT":"dc0d97139e8205818c703741c7be7cb3b96888bd5917b8d6fc6133731e403c21","README.md":"63e14778edffc17348751acfd2b537638a1e77596d1928c255d6ed7123904591","build.rs":"854fe4fe855316a8c3a2e281c73cabafcc80f752fbd802535e30c8f4fbce179c","examples/halmark/main.rs":"0ec89cd9758000e247b902725fea6ec2a4e6dcb4781e6b6b968715d9d2fedc1d","examples/halmark/shader.wgsl":"26c256ec36d6f0e9a1647431ca772766bee4382d64eaa718ba7b488dcfb6bcca","examples/raw-gles.em.html":"3d39e534faa0e66d4f49883fbc55f10c84c84136f944d58542efeea29b340758","examples/raw-gles.rs":"1d2da11be1078b9d1a2e84c390aa5cc31a2cfca169966e77106f87cdacf23e15","examples/ray-traced-triangle/main.rs":"1b71df70cc2e91beca497ab7ccabe83f9f412b0c091e8662486d8e98dd231722","examples/ray-traced-triangle/shader.wgsl":"90a66ffa57a642fd806a5b3c96347448158cd562d8951b5afd067bfd0b3d1e98","src/auxil/dxgi/conv.rs":"c2cdc3d1a6ae34f88432e36227558a3f54fcec39fea1ceb4862b74d4d94405f4","src/auxil/dxgi/dxgi_lib.rs":"1709783b4ad555109602e05c210e9939192e956d7e0f905f9d0105361f743e23","src/auxil/dxgi/exception.rs":"a1cbc7f6090c2f45e36853ac287236f4a0f76c1335f2cb3c6e0aadf5decacf0f","src/auxil/dxgi/factory.rs":"cc3e3545b4831816880d64fa07640947b67b8d1694efe87ae861682a641e2ad0","src/auxil/dxgi/hdr.rs":"3579a8ad7a039956029bb04b580d2b73f91a22e3c54cc4831ee42ffc35380098","src/auxil/dxgi/mod.rs":"2816a2b832180bb33f6687c42045ca46eac742591751297e805ff0f99b6db07e","src/auxil/dxgi/name.rs":"ff942da0da1a497ee4d2be21604f7ba9fae963588105b3d1f63aae1a0c536e82","src/auxil/dxgi/result.rs":"ae8317767376c2d011d7562b37a99e14d72f2c8e37b107cd5e15e601c9abba8a","src/auxil/dxgi/time.rs":"d4cb85205f93a1c00f4ad7d6f7bec2bd18746b5724adcb4cf62c7d392680cca2","src/auxil/dyn_lib.rs":"23c12484d9325421c14bc156678c12ee72367344f62c36144d650be2299e1bd3","src/auxil/mod.rs":"50def244804cadc41503d1e415331c062ff38300dc8ca66c151c6ef6402ed564","src/auxil/renderdoc.rs":"94898f747476e269b2910d42e769f2bbb6be0cb466ad92f9d381f55799d2756e","src/dx12/adapter.rs":"183f1739bb30fb1de7622a697aebdfc9d171eda6bdaaa6311381864dc3b103d9","src/dx12/command.rs":"26d1faac15a36e9c3af27367e443f09185fbd8a9e38235c395f47bc4025e86d5","src/dx12/conv.rs":"ac6d0e518b960d9ea46216532434bf2e16fa7bdbf95edb7a300a16f513f88d5d","src/dx12/dcomp.rs":"937c029796a87c8bde7e764c2e042e996d5484676666a076176ea5f958de4ed7","src/dx12/descriptor.rs":"2b57dd84464bd79298e9f30e417ed648755088d361085af82ba6565fb36b5120","src/dx12/device.rs":"5cc9f3b6fe0980964a28b9323988252ceee69ab0890ede75834cbd2944dab920","src/dx12/device_creation.rs":"fbaf9487c63f936e3556ea6376d9b41b072c700aa69303f67ea20012ad61a54a","src/dx12/instance.rs":"c32194dacd2dd9e457225ea1de8bec8bb814e5740bd9470c348ef6c77e18da25","src/dx12/mod.rs":"f9177c09f8c920736e1e39ab93417dd53aa9466d535f573b9d275c13e3bf402a","src/dx12/pipeline_desc.rs":"631c72108f6735debe9f7059e22574ad50b11aca4dc0ca804e6d89b1373d19ff","src/dx12/sampler.rs":"23d72ded3348f3b948f6bed897a2b2765db08c80f063c9b8debae34c96c4ebd0","src/dx12/shader_compilation.rs":"b0eb5e04d1a2b0e481fbbcf116df9f253f5bb6672a47afe68156a0f38d48704b","src/dx12/suballocation.rs":"f6bd48db63ddf0a474e63e27a66be17ce9bff2317a4cd4d6296770b4399a635c","src/dx12/types.rs":"3fc7619fc09303eb3c936d4ded6889f94ce9e8b9aa62742ce900baa1b1e1cca7","src/dx12/view.rs":"54a8ba59471c0a4b5db1d9c3950b75d46678fcd30d0345ca5eb1737287b9fc7d","src/dynamic/adapter.rs":"df93d7856ec0c7c42ff6eb65435a16cc918c5d3b4f718ebcd6c695423ab9ca41","src/dynamic/command.rs":"2bfaad457abe5431b3f210530de4e139eb62d441e1c82f00ba3acb17a2009526","src/dynamic/device.rs":"6f29d65926ceddc938a2cf2a3265a9233570c01ab7ccee425af12ce3e075fae5","src/dynamic/instance.rs":"c5c9f1d3089c0b508c3619aceecaf99234e77af833cf124de792ca3ea8a56f70","src/dynamic/mod.rs":"8a447369289290fed459e7fb333e51f8ba22adacfea45362b07d4f193d1dd94f","src/dynamic/queue.rs":"c993c79029b182d21b48006e37715c1083817258764356c9b131b0637e7e8c86","src/dynamic/surface.rs":"a7b67292ead4c2f3978b4ba17e6a83d94fd80db81b2afbf1aa18da9d392b54b2","src/gles/adapter.rs":"6ec29317fb7a2c8662cbcf4debdf8ed6b6a6ace629f37839e9d99cb84a95ed93","src/gles/command.rs":"20bcf6d18c9d13bd8d9723f2466856597c93e473ceeaa5a9ca6cf296a10110d8","src/gles/conv.rs":"1013e1e48bc6b5b0df60a026251b97653528b112600eb3f8d4e905dbf791d897","src/gles/device.rs":"85e6ac9292f6789180324be9437c6fb006033b2e3a5d1474922267eb7422460f","src/gles/egl.rs":"de97bd14d9fd043ec003cced55ef690be10bcf6298bb6b6bbdfac9112cc4dee8","src/gles/emscripten.rs":"316d2bb6f2a4bb126dbe68a223f7393399080d116b61c39504454acdf4f9cfaf","src/gles/fence.rs":"af80bc4542e90052ae88d25f7112308b247860af4ff1d12cf1908caf7285cbfb","src/gles/mod.rs":"c1d1063ea3b929382c5898f1614e94850486b1ec7ee957d1164b7a3fb5ce807d","src/gles/queue.rs":"fedddcfb152443a43bd3eb587d41c483c552728ca384fb385ca2bea3969d92cf","src/gles/shaders/clear.frag":"9133ed8ed97d3641fbb6b5f5ea894a3554c629ccc1b80a5fc9221d7293aa1954","src/gles/shaders/clear.vert":"a543768725f4121ff2e9e1fb5b00644931e9d6f2f946c0ef01968afb5a135abd","src/gles/shaders/srgb_present.frag":"dd9a43c339a2fa4ccf7f6a1854c6f400cabf271a7d5e9230768e9f39d47f3ff5","src/gles/shaders/srgb_present.vert":"6e85d489403d80b81cc94790730bb53b309dfc5eeede8f1ea3412a660f31d357","src/gles/web.rs":"41f6b9d6a3e4e5e614fecbf021d71c2187f40daa236ac2135711a4760910e1c9","src/gles/wgl.rs":"fb2458e693ee480e335a2e2d9a947f8f5480712d078638420033697013fe9efd","src/lib.rs":"e65d336105a40658908989e83c27f913c63b1b0b85159d096296fedfd418838d","src/metal/adapter.rs":"7a348d6f98b2a39c8ed0d02152fad4f2f9697759ec863e45c4c4f0286db7afc8","src/metal/command.rs":"dd3829aacc99549c69e55435176e4ed7e2d6845fad7d2b78808c8b4dfcb94b87","src/metal/conv.rs":"e9aa554c9ab19054c91007b56a505e77a6544a00f99baad0242bc415e8c89dcb","src/metal/device.rs":"dab57c5ef4cfb68db2121d4cc7b528c7a7c24f614fc99c6bb19c4de00620f4e7","src/metal/library_from_metallib.rs":"4484f4d622c39fac5038cd0bb9ea76eccaf12619b31ec231e2f34415bb72c386","src/metal/mod.rs":"7287f557a542122f182393fd763f3cce8a33234ed7ae3864809d377f2429b200","src/metal/surface.rs":"690b272462f5f267af5941fa70c9a6bf6a7d6b395924c0ea69cd9506a6d75a17","src/metal/time.rs":"c32d69f30e846dfcc0e39e01097fb80df63b2bebb6586143bb62494999850246","src/noop/buffer.rs":"b27558a74dc4724d503538f43f398f2045d1e3331822581b880ca00359ee39da","src/noop/command.rs":"858948feef6b328e2333aedc051dfb4bba4d25e6c7b47ac481d4161a3410b473","src/noop/mod.rs":"31b6cb24a6521e03255656745660e3c5e97e5799521456cfbe62f3d67720746e","src/validation_canary.rs":"5e1062cbe041b322b163c83e2e92d22ded0383e1745b2b3438915df549ae228c","src/vulkan/adapter.rs":"ba03c847da1a9d549a888f3d031309e42ff19e7dc26e72ff0f7bdac37be8bfef","src/vulkan/command.rs":"d6e87dcc21efe7a46d7c540dc2772a3bf6b6a3505c50f7d316f820afd88779f9","src/vulkan/conv.rs":"c1ecb25d83ebc901e10daffe654b00ef26fcf94ede7aa06ffab5b0ba1c086e92","src/vulkan/descriptor.rs":"dbae2553fa9a7d6c8ce75b6efb47e9968b556913d0c5076445aff0b98a010df6","src/vulkan/device.rs":"2a0a4dc12b352007763b71478a0b00ca067c1198b55150e68f4231c79abbb4ef","src/vulkan/drm.rs":"b071e1092164bf7c9952f33aff26ad8d74789f233516ac986ac63b2e6a0a0210","src/vulkan/instance.rs":"0bd8ff2bd0ae83d5586ba9d36fff72cfed3e9b5cfe5e827589e2465ca49d7438","src/vulkan/mod.rs":"808dc4712b327f7b9d15cc0f69a75fb7debfa6c5255a4092505843554d2d33e7","src/vulkan/pnext_chain.rs":"45fa5e7a62e6dcb6ea36dc1c1f8fb5998bf8a19dd350ef0e005bdd9773edf9cb","src/vulkan/sampler.rs":"f65729d6df5cce681b7756b3e48074017f0c7f42da69ca55e26cc723cd14ad59","src/vulkan/semaphore_list.rs":"919c7dfd5864fa2f2ebb478268aa8bfe8a540ca759efb777066fa1f7216a6f9e","src/vulkan/swapchain/mod.rs":"68dc4eb82e3d9aa9d0a0343c430777f9c0a2870314da8806b96ca8a8cd8df0c6","src/vulkan/swapchain/native.rs":"ac45825f6b879bb6b8e775c915701470977a723322eee96fe43881fada71d46f"},"package":null}
-\ No newline at end of file
-+{"files":{"Cargo.toml":"280b02b08b23d9a147b71d478dbefa3d742a852996e77f07ae99a955a87f5315","LICENSE.APACHE":"a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9","LICENSE.MIT":"dc0d97139e8205818c703741c7be7cb3b96888bd5917b8d6fc6133731e403c21","README.md":"63e14778edffc17348751acfd2b537638a1e77596d1928c255d6ed7123904591","build.rs":"854fe4fe855316a8c3a2e281c73cabafcc80f752fbd802535e30c8f4fbce179c","examples/halmark/main.rs":"0ec89cd9758000e247b902725fea6ec2a4e6dcb4781e6b6b968715d9d2fedc1d","examples/halmark/shader.wgsl":"26c256ec36d6f0e9a1647431ca772766bee4382d64eaa718ba7b488dcfb6bcca","examples/raw-gles.em.html":"3d39e534faa0e66d4f49883fbc55f10c84c84136f944d58542efeea29b340758","examples/raw-gles.rs":"1d2da11be1078b9d1a2e84c390aa5cc31a2cfca169966e77106f87cdacf23e15","examples/ray-traced-triangle/main.rs":"1b71df70cc2e91beca497ab7ccabe83f9f412b0c091e8662486d8e98dd231722","examples/ray-traced-triangle/shader.wgsl":"90a66ffa57a642fd806a5b3c96347448158cd562d8951b5afd067bfd0b3d1e98","src/auxil/dxgi/conv.rs":"c2cdc3d1a6ae34f88432e36227558a3f54fcec39fea1ceb4862b74d4d94405f4","src/auxil/dxgi/dxgi_lib.rs":"1709783b4ad555109602e05c210e9939192e956d7e0f905f9d0105361f743e23","src/auxil/dxgi/exception.rs":"a1cbc7f6090c2f45e36853ac287236f4a0f76c1335f2cb3c6e0aadf5decacf0f","src/auxil/dxgi/factory.rs":"cc3e3545b4831816880d64fa07640947b67b8d1694efe87ae861682a641e2ad0","src/auxil/dxgi/hdr.rs":"3579a8ad7a039956029bb04b580d2b73f91a22e3c54cc4831ee42ffc35380098","src/auxil/dxgi/mod.rs":"2816a2b832180bb33f6687c42045ca46eac742591751297e805ff0f99b6db07e","src/auxil/dxgi/name.rs":"ff942da0da1a497ee4d2be21604f7ba9fae963588105b3d1f63aae1a0c536e82","src/auxil/dxgi/result.rs":"ae8317767376c2d011d7562b37a99e14d72f2c8e37b107cd5e15e601c9abba8a","src/auxil/dxgi/time.rs":"d4cb85205f93a1c00f4ad7d6f7bec2bd18746b5724adcb4cf62c7d392680cca2","src/auxil/dyn_lib.rs":"23c12484d9325421c14bc156678c12ee72367344f62c36144d650be2299e1bd3","src/auxil/mod.rs":"50def244804cadc41503d1e415331c062ff38300dc8ca66c151c6ef6402ed564","src/auxil/renderdoc.rs":"94898f747476e269b2910d42e769f2bbb6be0cb466ad92f9d381f55799d2756e","src/dx12/adapter.rs":"183f1739bb30fb1de7622a697aebdfc9d171eda6bdaaa6311381864dc3b103d9","src/dx12/command.rs":"26d1faac15a36e9c3af27367e443f09185fbd8a9e38235c395f47bc4025e86d5","src/dx12/conv.rs":"ac6d0e518b960d9ea46216532434bf2e16fa7bdbf95edb7a300a16f513f88d5d","src/dx12/dcomp.rs":"937c029796a87c8bde7e764c2e042e996d5484676666a076176ea5f958de4ed7","src/dx12/descriptor.rs":"2b57dd84464bd79298e9f30e417ed648755088d361085af82ba6565fb36b5120","src/dx12/device.rs":"5cc9f3b6fe0980964a28b9323988252ceee69ab0890ede75834cbd2944dab920","src/dx12/device_creation.rs":"fbaf9487c63f936e3556ea6376d9b41b072c700aa69303f67ea20012ad61a54a","src/dx12/instance.rs":"c32194dacd2dd9e457225ea1de8bec8bb814e5740bd9470c348ef6c77e18da25","src/dx12/mod.rs":"f9177c09f8c920736e1e39ab93417dd53aa9466d535f573b9d275c13e3bf402a","src/dx12/pipeline_desc.rs":"631c72108f6735debe9f7059e22574ad50b11aca4dc0ca804e6d89b1373d19ff","src/dx12/sampler.rs":"23d72ded3348f3b948f6bed897a2b2765db08c80f063c9b8debae34c96c4ebd0","src/dx12/shader_compilation.rs":"b0eb5e04d1a2b0e481fbbcf116df9f253f5bb6672a47afe68156a0f38d48704b","src/dx12/suballocation.rs":"f6bd48db63ddf0a474e63e27a66be17ce9bff2317a4cd4d6296770b4399a635c","src/dx12/types.rs":"3fc7619fc09303eb3c936d4ded6889f94ce9e8b9aa62742ce900baa1b1e1cca7","src/dx12/view.rs":"54a8ba59471c0a4b5db1d9c3950b75d46678fcd30d0345ca5eb1737287b9fc7d","src/dynamic/adapter.rs":"df93d7856ec0c7c42ff6eb65435a16cc918c5d3b4f718ebcd6c695423ab9ca41","src/dynamic/command.rs":"2bfaad457abe5431b3f210530de4e139eb62d441e1c82f00ba3acb17a2009526","src/dynamic/device.rs":"6f29d65926ceddc938a2cf2a3265a9233570c01ab7ccee425af12ce3e075fae5","src/dynamic/instance.rs":"c5c9f1d3089c0b508c3619aceecaf99234e77af833cf124de792ca3ea8a56f70","src/dynamic/mod.rs":"8a447369289290fed459e7fb333e51f8ba22adacfea45362b07d4f193d1dd94f","src/dynamic/queue.rs":"c993c79029b182d21b48006e37715c1083817258764356c9b131b0637e7e8c86","src/dynamic/surface.rs":"a7b67292ead4c2f3978b4ba17e6a83d94fd80db81b2afbf1aa18da9d392b54b2","src/gles/adapter.rs":"6ec29317fb7a2c8662cbcf4debdf8ed6b6a6ace629f37839e9d99cb84a95ed93","src/gles/command.rs":"20bcf6d18c9d13bd8d9723f2466856597c93e473ceeaa5a9ca6cf296a10110d8","src/gles/conv.rs":"1013e1e48bc6b5b0df60a026251b97653528b112600eb3f8d4e905dbf791d897","src/gles/device.rs":"85e6ac9292f6789180324be9437c6fb006033b2e3a5d1474922267eb7422460f","src/gles/egl.rs":"de97bd14d9fd043ec003cced55ef690be10bcf6298bb6b6bbdfac9112cc4dee8","src/gles/emscripten.rs":"316d2bb6f2a4bb126dbe68a223f7393399080d116b61c39504454acdf4f9cfaf","src/gles/fence.rs":"af80bc4542e90052ae88d25f7112308b247860af4ff1d12cf1908caf7285cbfb","src/gles/mod.rs":"c1d1063ea3b929382c5898f1614e94850486b1ec7ee957d1164b7a3fb5ce807d","src/gles/queue.rs":"fedddcfb152443a43bd3eb587d41c483c552728ca384fb385ca2bea3969d92cf","src/gles/shaders/clear.frag":"9133ed8ed97d3641fbb6b5f5ea894a3554c629ccc1b80a5fc9221d7293aa1954","src/gles/shaders/clear.vert":"a543768725f4121ff2e9e1fb5b00644931e9d6f2f946c0ef01968afb5a135abd","src/gles/shaders/srgb_present.frag":"dd9a43c339a2fa4ccf7f6a1854c6f400cabf271a7d5e9230768e9f39d47f3ff5","src/gles/shaders/srgb_present.vert":"6e85d489403d80b81cc94790730bb53b309dfc5eeede8f1ea3412a660f31d357","src/gles/web.rs":"41f6b9d6a3e4e5e614fecbf021d71c2187f40daa236ac2135711a4760910e1c9","src/gles/wgl.rs":"fb2458e693ee480e335a2e2d9a947f8f5480712d078638420033697013fe9efd","src/lib.rs":"e65d336105a40658908989e83c27f913c63b1b0b85159d096296fedfd418838d","src/metal/adapter.rs":"7a348d6f98b2a39c8ed0d02152fad4f2f9697759ec863e45c4c4f0286db7afc8","src/metal/command.rs":"dd3829aacc99549c69e55435176e4ed7e2d6845fad7d2b78808c8b4dfcb94b87","src/metal/conv.rs":"e9aa554c9ab19054c91007b56a505e77a6544a00f99baad0242bc415e8c89dcb","src/metal/device.rs":"dab57c5ef4cfb68db2121d4cc7b528c7a7c24f614fc99c6bb19c4de00620f4e7","src/metal/library_from_metallib.rs":"4484f4d622c39fac5038cd0bb9ea76eccaf12619b31ec231e2f34415bb72c386","src/metal/mod.rs":"7287f557a542122f182393fd763f3cce8a33234ed7ae3864809d377f2429b200","src/metal/surface.rs":"690b272462f5f267af5941fa70c9a6bf6a7d6b395924c0ea69cd9506a6d75a17","src/metal/time.rs":"c32d69f30e846dfcc0e39e01097fb80df63b2bebb6586143bb62494999850246","src/noop/buffer.rs":"b27558a74dc4724d503538f43f398f2045d1e3331822581b880ca00359ee39da","src/noop/command.rs":"858948feef6b328e2333aedc051dfb4bba4d25e6c7b47ac481d4161a3410b473","src/noop/mod.rs":"31b6cb24a6521e03255656745660e3c5e97e5799521456cfbe62f3d67720746e","src/validation_canary.rs":"5e1062cbe041b322b163c83e2e92d22ded0383e1745b2b3438915df549ae228c","src/vulkan/adapter.rs":"ba03c847da1a9d549a888f3d031309e42ff19e7dc26e72ff0f7bdac37be8bfef","src/vulkan/command.rs":"d6e87dcc21efe7a46d7c540dc2772a3bf6b6a3505c50f7d316f820afd88779f9","src/vulkan/conv.rs":"c1ecb25d83ebc901e10daffe654b00ef26fcf94ede7aa06ffab5b0ba1c086e92","src/vulkan/descriptor.rs":"dbae2553fa9a7d6c8ce75b6efb47e9968b556913d0c5076445aff0b98a010df6","src/vulkan/device.rs":"2a0a4dc12b352007763b71478a0b00ca067c1198b55150e68f4231c79abbb4ef","src/vulkan/drm.rs":"b071e1092164bf7c9952f33aff26ad8d74789f233516ac986ac63b2e6a0a0210","src/vulkan/instance.rs":"d49b7f16b7592d6d7b07d485cc3daac29840e7e8d70da95daac55e64e4d6118a","src/vulkan/mod.rs":"808dc4712b327f7b9d15cc0f69a75fb7debfa6c5255a4092505843554d2d33e7","src/vulkan/pnext_chain.rs":"45fa5e7a62e6dcb6ea36dc1c1f8fb5998bf8a19dd350ef0e005bdd9773edf9cb","src/vulkan/sampler.rs":"f65729d6df5cce681b7756b3e48074017f0c7f42da69ca55e26cc723cd14ad59","src/vulkan/semaphore_list.rs":"919c7dfd5864fa2f2ebb478268aa8bfe8a540ca759efb777066fa1f7216a6f9e","src/vulkan/swapchain/mod.rs":"68dc4eb82e3d9aa9d0a0343c430777f9c0a2870314da8806b96ca8a8cd8df0c6","src/vulkan/swapchain/native.rs":"ac45825f6b879bb6b8e775c915701470977a723322eee96fe43881fada71d46f"},"package":null}
-\ No newline at end of file
 diff --git a/third_party/rust/wgpu-hal/src/vulkan/instance.rs b/third_party/rust/wgpu-hal/src/vulkan/instance.rs
 --- a/third_party/rust/wgpu-hal/src/vulkan/instance.rs
 +++ b/third_party/rust/wgpu-hal/src/vulkan/instance.rs
-@@ -765,6 +765,20 @@
+@@ -781,6 +781,20 @@
          .map_err(|err| {
              crate::InstanceError::with_source(String::from("missing Vulkan entry points"), err)
          })?;
@@ -7141,3 +7101,11 @@ diff --git a/third_party/rust/wgpu-hal/src/vulkan/instance.rs b/third_party/rust
          let version = {
              profiling::scope!("vkEnumerateInstanceVersion");
              unsafe { entry.try_enumerate_instance_version() }
+diff --git a/third_party/rust/wgpu-hal/.cargo-checksum.json b/third_party/rust/wgpu-hal/.cargo-checksum.json
+--- a/third_party/rust/wgpu-hal/.cargo-checksum.json
++++ b/third_party/rust/wgpu-hal/.cargo-checksum.json
+@@ -1 +1 @@
+-{"files":{"Cargo.toml":"e50a9e3775a078f35841371da735a85ceb7b83357bf23c0606c19d8d642aabe3","LICENSE.APACHE":"a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9","LICENSE.MIT":"f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25","README.md":"63e14778edffc17348751acfd2b537638a1e77596d1928c255d6ed7123904591","build.rs":"854fe4fe855316a8c3a2e281c73cabafcc80f752fbd802535e30c8f4fbce179c","examples/halmark/main.rs":"6ec5c5a2d0c76ebc0caac914e2d90c191a02256f4b3ae43239a6d2c647015b98","examples/halmark/shader.wgsl":"26c256ec36d6f0e9a1647431ca772766bee4382d64eaa718ba7b488dcfb6bcca","examples/raw-gles.em.html":"3d39e534faa0e66d4f49883fbc55f10c84c84136f944d58542efeea29b340758","examples/raw-gles.rs":"2ae9184e9fc3d8709456a9c70b50a3ee1c63c6459d77d428c14dfa7abdd3bbd9","examples/ray-traced-triangle/main.rs":"d53fd80ec73bafc9561d0f9573bc889d8cbda5480eb8e3c53c7029a4114b9b03","examples/ray-traced-triangle/shader.wgsl":"90a66ffa57a642fd806a5b3c96347448158cd562d8951b5afd067bfd0b3d1e98","src/auxil/dxgi/conv.rs":"a8edbb2700b2f3280bf87a3bd6e6d99a58e48d8ee9fa83e6ffc09d60f06b184c","src/auxil/dxgi/dxgi_lib.rs":"1709783b4ad555109602e05c210e9939192e956d7e0f905f9d0105361f743e23","src/auxil/dxgi/exception.rs":"a1cbc7f6090c2f45e36853ac287236f4a0f76c1335f2cb3c6e0aadf5decacf0f","src/auxil/dxgi/factory.rs":"cc3e3545b4831816880d64fa07640947b67b8d1694efe87ae861682a641e2ad0","src/auxil/dxgi/hdr.rs":"3579a8ad7a039956029bb04b580d2b73f91a22e3c54cc4831ee42ffc35380098","src/auxil/dxgi/mod.rs":"2816a2b832180bb33f6687c42045ca46eac742591751297e805ff0f99b6db07e","src/auxil/dxgi/name.rs":"ff942da0da1a497ee4d2be21604f7ba9fae963588105b3d1f63aae1a0c536e82","src/auxil/dxgi/result.rs":"ae8317767376c2d011d7562b37a99e14d72f2c8e37b107cd5e15e601c9abba8a","src/auxil/dxgi/time.rs":"d4cb85205f93a1c00f4ad7d6f7bec2bd18746b5724adcb4cf62c7d392680cca2","src/auxil/dyn_lib.rs":"23c12484d9325421c14bc156678c12ee72367344f62c36144d650be2299e1bd3","src/auxil/mod.rs":"826821de4a696669e57678b85b0d4c91bc4158caaf2e71babac5f1bb22d2dba6","src/auxil/renderdoc.rs":"94898f747476e269b2910d42e769f2bbb6be0cb466ad92f9d381f55799d2756e","src/dx12/adapter.rs":"f96dbd22639e3c8fbefcc825e2d354b8b4dbadbaf1f42300a195a5a0cdf46e1d","src/dx12/command.rs":"2a42299a2804864b98498d8183181a7d915abafb057de0e58575ff4b657c1e32","src/dx12/conv.rs":"ff3b1dd270afd5fdace588e75a0646cbf01cb409477ce6bd5361dcaf3ad4b485","src/dx12/dcomp.rs":"937c029796a87c8bde7e764c2e042e996d5484676666a076176ea5f958de4ed7","src/dx12/descriptor.rs":"2b57dd84464bd79298e9f30e417ed648755088d361085af82ba6565fb36b5120","src/dx12/device.rs":"e26b86d2ffb0a17de5eb0c4fbd91d787e92fcfc7c2440fe774fe62fca45fc4bd","src/dx12/device_creation.rs":"fbaf9487c63f936e3556ea6376d9b41b072c700aa69303f67ea20012ad61a54a","src/dx12/instance.rs":"c32194dacd2dd9e457225ea1de8bec8bb814e5740bd9470c348ef6c77e18da25","src/dx12/mod.rs":"2cb0deb2c84519098c585a008f2d5f4498fe4cea05acf43338611c76a59e494e","src/dx12/pipeline_desc.rs":"631c72108f6735debe9f7059e22574ad50b11aca4dc0ca804e6d89b1373d19ff","src/dx12/sampler.rs":"23d72ded3348f3b948f6bed897a2b2765db08c80f063c9b8debae34c96c4ebd0","src/dx12/shader_compilation.rs":"b0eb5e04d1a2b0e481fbbcf116df9f253f5bb6672a47afe68156a0f38d48704b","src/dx12/suballocation.rs":"f6bd48db63ddf0a474e63e27a66be17ce9bff2317a4cd4d6296770b4399a635c","src/dx12/types.rs":"3fc7619fc09303eb3c936d4ded6889f94ce9e8b9aa62742ce900baa1b1e1cca7","src/dx12/view.rs":"54a8ba59471c0a4b5db1d9c3950b75d46678fcd30d0345ca5eb1737287b9fc7d","src/dynamic/adapter.rs":"df93d7856ec0c7c42ff6eb65435a16cc918c5d3b4f718ebcd6c695423ab9ca41","src/dynamic/command.rs":"af1766604f457e0d841a4b2e7152ee82a59d9f93c2c33a43f051f952d67cea34","src/dynamic/device.rs":"47e5386af57bbf07d387ebe44534e1641cc77560af333e77732676aa6c1521a2","src/dynamic/instance.rs":"c5c9f1d3089c0b508c3619aceecaf99234e77af833cf124de792ca3ea8a56f70","src/dynamic/mod.rs":"8a33726e52fe301d9ebc002572c5d1fb720fd8e50106a8174dacd3aeb21d4f8a","src/dynamic/queue.rs":"c993c79029b182d21b48006e37715c1083817258764356c9b131b0637e7e8c86","src/dynamic/surface.rs":"a7b67292ead4c2f3978b4ba17e6a83d94fd80db81b2afbf1aa18da9d392b54b2","src/gles/adapter.rs":"3bcc018d05cbd306c746d0ee3be298410112c284e67968907cabc903fe9d7dc7","src/gles/command.rs":"eadc274f8df3fbf7e4e7bc98ef5dbc115d6e935e4914fc979d7112f77da87f22","src/gles/conv.rs":"e30696c44423e1446f38934dfefa1554a5ca568b3f7f247e4d854cd39e10ba7f","src/gles/device.rs":"d485f028982c77183f006c20badf8225d86e128e03b9345bc0891ed9de0aa75d","src/gles/egl.rs":"2663a1da95a05dc6f0ce33f1479934cf7a67736973dc353c3ac90073260e865b","src/gles/emscripten.rs":"316d2bb6f2a4bb126dbe68a223f7393399080d116b61c39504454acdf4f9cfaf","src/gles/fence.rs":"af80bc4542e90052ae88d25f7112308b247860af4ff1d12cf1908caf7285cbfb","src/gles/mod.rs":"992171a994a1ac6a2ba0067a8ac7ca73548e47d107a12f910a0672d014a9b60e","src/gles/queue.rs":"fedddcfb152443a43bd3eb587d41c483c552728ca384fb385ca2bea3969d92cf","src/gles/shaders/clear.frag":"9133ed8ed97d3641fbb6b5f5ea894a3554c629ccc1b80a5fc9221d7293aa1954","src/gles/shaders/clear.vert":"a543768725f4121ff2e9e1fb5b00644931e9d6f2f946c0ef01968afb5a135abd","src/gles/shaders/srgb_present.frag":"dd9a43c339a2fa4ccf7f6a1854c6f400cabf271a7d5e9230768e9f39d47f3ff5","src/gles/shaders/srgb_present.vert":"6e85d489403d80b81cc94790730bb53b309dfc5eeede8f1ea3412a660f31d357","src/gles/web.rs":"41f6b9d6a3e4e5e614fecbf021d71c2187f40daa236ac2135711a4760910e1c9","src/gles/wgl.rs":"fb2458e693ee480e335a2e2d9a947f8f5480712d078638420033697013fe9efd","src/lib.rs":"5c08ef9ac1ae0c324880a90ca91bbc1424df5f125b3528337c6483743a51b93e","src/metal/adapter.rs":"abb0c4ee065b099fde89c42a2deb19f4a30045834f93b8228c8b3b37d4f46dd4","src/metal/command.rs":"9a907a34a2dcf7a7c5b2a5a82773ece64a88ab210f0968abd05dc3263033a163","src/metal/conv.rs":"e4b8d3870bb5f9ec3833433538b695de42cf1dccefb91892e32e5a0dddc83148","src/metal/device.rs":"e39727fcde4f4753dab15d19c28c311eded9111da4ad88266f53f0fa0d52abca","src/metal/icb.rs":"08e0a28ac94df88a79c022669d6ebedee0d0a3b20f96d2e582fd615c79252f4e","src/metal/icb_probe.rs":"a8d7a5298b378da660a4ec40bcbc546c8fd3fc0e2be2a11b89fc723d40b9b7e4","src/metal/library_from_metallib.rs":"4484f4d622c39fac5038cd0bb9ea76eccaf12619b31ec231e2f34415bb72c386","src/metal/mod.rs":"d26106d288628e7597df57a5f7251d35e532124e4ee68e43380c4b4503b37b57","src/metal/shaders/icb_generation.metal":"cefbd2f2e810e54aec2df136179a546a59213ac0a2766004305c72e5f48386ae","src/metal/shaders/icb_mesh_generation.metal":"243d92ed3055d9913ca46d91389edb9e745afee3b58210673423d0e7048904c0","src/metal/shaders/icb_probe.metal":"9ff615a3ace88126e173abee2ac51866297771eddf7e824959f2f90a64ff9df8","src/metal/surface.rs":"06a4837b46f6448492fe528af939e5d4088d50ceaaf460aa75688d9b19c709ea","src/metal/time.rs":"c32d69f30e846dfcc0e39e01097fb80df63b2bebb6586143bb62494999850246","src/noop/buffer.rs":"975b4a8286d1e713c30431d01e811b143159f79fdd4ed8019708993d5bf49fa0","src/noop/command.rs":"d51ca6bd6705164124bd1bc31b60fa063082be0045592103ec9a527b7803053e","src/noop/mod.rs":"537191026ccef2811c04faa4c24483e47592a2fd2d759d4565d2278f7275bf66","src/validation_canary.rs":"5e1062cbe041b322b163c83e2e92d22ded0383e1745b2b3438915df549ae228c","src/vulkan/adapter.rs":"d9da20bfe49b11d3b3d9f9613f16bea4a9820114b42d06cfdc111e7c8838ef83","src/vulkan/command.rs":"7574166f556fd3408580df34516c21194f06996ef6d71fc510300fdd8b0fd9af","src/vulkan/conv.rs":"77900728a209d65eb9daa739dc0321f1e505d0fe79aad01ca57a9d4a047f3ec2","src/vulkan/descriptor.rs":"f99e81d7a627c41b57f92ca780d80ac1ab159cb001795bb7cb02b18b5b55fa9c","src/vulkan/device.rs":"af792bcb87677d411fce4d22b8bb8a9726fa77b0f12f39c1d24a4bec80c05b2b","src/vulkan/drm.rs":"b071e1092164bf7c9952f33aff26ad8d74789f233516ac986ac63b2e6a0a0210","src/vulkan/instance.rs":"a9904af15c8204f922fee5130d0f58b4374ff23884c469d998a7bd7089b39904","src/vulkan/memory.rs":"e20f44a0078623b07b16ecce9e1f52ac7ac6b7217f9e9a41c888ae986cc3e899","src/vulkan/mod.rs":"f16bb8f82fc569b308bcb223d72e660e43f3beab70bbb0ee54d97abbbe41ac6d","src/vulkan/pnext_chain.rs":"45fa5e7a62e6dcb6ea36dc1c1f8fb5998bf8a19dd350ef0e005bdd9773edf9cb","src/vulkan/sampler.rs":"f65729d6df5cce681b7756b3e48074017f0c7f42da69ca55e26cc723cd14ad59","src/vulkan/semaphore_list.rs":"919c7dfd5864fa2f2ebb478268aa8bfe8a540ca759efb777066fa1f7216a6f9e","src/vulkan/swapchain/mod.rs":"68dc4eb82e3d9aa9d0a0343c430777f9c0a2870314da8806b96ca8a8cd8df0c6","src/vulkan/swapchain/native.rs":"b888e194ebe2c8f85c67148aebe88819d4d3683efe7e3348aa613bd32e0bce5e"},"package":null}
+\ No newline at end of file
++{"files":{"Cargo.toml":"e50a9e3775a078f35841371da735a85ceb7b83357bf23c0606c19d8d642aabe3","LICENSE.APACHE":"a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9","LICENSE.MIT":"f427ebe372a8ed2317b681a2ff8ff8a58ba98e64921e7d9428ea36ec7c2cbe25","README.md":"63e14778edffc17348751acfd2b537638a1e77596d1928c255d6ed7123904591","build.rs":"854fe4fe855316a8c3a2e281c73cabafcc80f752fbd802535e30c8f4fbce179c","examples/halmark/main.rs":"6ec5c5a2d0c76ebc0caac914e2d90c191a02256f4b3ae43239a6d2c647015b98","examples/halmark/shader.wgsl":"26c256ec36d6f0e9a1647431ca772766bee4382d64eaa718ba7b488dcfb6bcca","examples/raw-gles.em.html":"3d39e534faa0e66d4f49883fbc55f10c84c84136f944d58542efeea29b340758","examples/raw-gles.rs":"2ae9184e9fc3d8709456a9c70b50a3ee1c63c6459d77d428c14dfa7abdd3bbd9","examples/ray-traced-triangle/main.rs":"d53fd80ec73bafc9561d0f9573bc889d8cbda5480eb8e3c53c7029a4114b9b03","examples/ray-traced-triangle/shader.wgsl":"90a66ffa57a642fd806a5b3c96347448158cd562d8951b5afd067bfd0b3d1e98","src/auxil/dxgi/conv.rs":"a8edbb2700b2f3280bf87a3bd6e6d99a58e48d8ee9fa83e6ffc09d60f06b184c","src/auxil/dxgi/dxgi_lib.rs":"1709783b4ad555109602e05c210e9939192e956d7e0f905f9d0105361f743e23","src/auxil/dxgi/exception.rs":"a1cbc7f6090c2f45e36853ac287236f4a0f76c1335f2cb3c6e0aadf5decacf0f","src/auxil/dxgi/factory.rs":"cc3e3545b4831816880d64fa07640947b67b8d1694efe87ae861682a641e2ad0","src/auxil/dxgi/hdr.rs":"3579a8ad7a039956029bb04b580d2b73f91a22e3c54cc4831ee42ffc35380098","src/auxil/dxgi/mod.rs":"2816a2b832180bb33f6687c42045ca46eac742591751297e805ff0f99b6db07e","src/auxil/dxgi/name.rs":"ff942da0da1a497ee4d2be21604f7ba9fae963588105b3d1f63aae1a0c536e82","src/auxil/dxgi/result.rs":"ae8317767376c2d011d7562b37a99e14d72f2c8e37b107cd5e15e601c9abba8a","src/auxil/dxgi/time.rs":"d4cb85205f93a1c00f4ad7d6f7bec2bd18746b5724adcb4cf62c7d392680cca2","src/auxil/dyn_lib.rs":"23c12484d9325421c14bc156678c12ee72367344f62c36144d650be2299e1bd3","src/auxil/mod.rs":"826821de4a696669e57678b85b0d4c91bc4158caaf2e71babac5f1bb22d2dba6","src/auxil/renderdoc.rs":"94898f747476e269b2910d42e769f2bbb6be0cb466ad92f9d381f55799d2756e","src/dx12/adapter.rs":"f96dbd22639e3c8fbefcc825e2d354b8b4dbadbaf1f42300a195a5a0cdf46e1d","src/dx12/command.rs":"2a42299a2804864b98498d8183181a7d915abafb057de0e58575ff4b657c1e32","src/dx12/conv.rs":"ff3b1dd270afd5fdace588e75a0646cbf01cb409477ce6bd5361dcaf3ad4b485","src/dx12/dcomp.rs":"937c029796a87c8bde7e764c2e042e996d5484676666a076176ea5f958de4ed7","src/dx12/descriptor.rs":"2b57dd84464bd79298e9f30e417ed648755088d361085af82ba6565fb36b5120","src/dx12/device.rs":"e26b86d2ffb0a17de5eb0c4fbd91d787e92fcfc7c2440fe774fe62fca45fc4bd","src/dx12/device_creation.rs":"fbaf9487c63f936e3556ea6376d9b41b072c700aa69303f67ea20012ad61a54a","src/dx12/instance.rs":"c32194dacd2dd9e457225ea1de8bec8bb814e5740bd9470c348ef6c77e18da25","src/dx12/mod.rs":"2cb0deb2c84519098c585a008f2d5f4498fe4cea05acf43338611c76a59e494e","src/dx12/pipeline_desc.rs":"631c72108f6735debe9f7059e22574ad50b11aca4dc0ca804e6d89b1373d19ff","src/dx12/sampler.rs":"23d72ded3348f3b948f6bed897a2b2765db08c80f063c9b8debae34c96c4ebd0","src/dx12/shader_compilation.rs":"b0eb5e04d1a2b0e481fbbcf116df9f253f5bb6672a47afe68156a0f38d48704b","src/dx12/suballocation.rs":"f6bd48db63ddf0a474e63e27a66be17ce9bff2317a4cd4d6296770b4399a635c","src/dx12/types.rs":"3fc7619fc09303eb3c936d4ded6889f94ce9e8b9aa62742ce900baa1b1e1cca7","src/dx12/view.rs":"54a8ba59471c0a4b5db1d9c3950b75d46678fcd30d0345ca5eb1737287b9fc7d","src/dynamic/adapter.rs":"df93d7856ec0c7c42ff6eb65435a16cc918c5d3b4f718ebcd6c695423ab9ca41","src/dynamic/command.rs":"af1766604f457e0d841a4b2e7152ee82a59d9f93c2c33a43f051f952d67cea34","src/dynamic/device.rs":"47e5386af57bbf07d387ebe44534e1641cc77560af333e77732676aa6c1521a2","src/dynamic/instance.rs":"c5c9f1d3089c0b508c3619aceecaf99234e77af833cf124de792ca3ea8a56f70","src/dynamic/mod.rs":"8a33726e52fe301d9ebc002572c5d1fb720fd8e50106a8174dacd3aeb21d4f8a","src/dynamic/queue.rs":"c993c79029b182d21b48006e37715c1083817258764356c9b131b0637e7e8c86","src/dynamic/surface.rs":"a7b67292ead4c2f3978b4ba17e6a83d94fd80db81b2afbf1aa18da9d392b54b2","src/gles/adapter.rs":"3bcc018d05cbd306c746d0ee3be298410112c284e67968907cabc903fe9d7dc7","src/gles/command.rs":"eadc274f8df3fbf7e4e7bc98ef5dbc115d6e935e4914fc979d7112f77da87f22","src/gles/conv.rs":"e30696c44423e1446f38934dfefa1554a5ca568b3f7f247e4d854cd39e10ba7f","src/gles/device.rs":"d485f028982c77183f006c20badf8225d86e128e03b9345bc0891ed9de0aa75d","src/gles/egl.rs":"2663a1da95a05dc6f0ce33f1479934cf7a67736973dc353c3ac90073260e865b","src/gles/emscripten.rs":"316d2bb6f2a4bb126dbe68a223f7393399080d116b61c39504454acdf4f9cfaf","src/gles/fence.rs":"af80bc4542e90052ae88d25f7112308b247860af4ff1d12cf1908caf7285cbfb","src/gles/mod.rs":"992171a994a1ac6a2ba0067a8ac7ca73548e47d107a12f910a0672d014a9b60e","src/gles/queue.rs":"fedddcfb152443a43bd3eb587d41c483c552728ca384fb385ca2bea3969d92cf","src/gles/shaders/clear.frag":"9133ed8ed97d3641fbb6b5f5ea894a3554c629ccc1b80a5fc9221d7293aa1954","src/gles/shaders/clear.vert":"a543768725f4121ff2e9e1fb5b00644931e9d6f2f946c0ef01968afb5a135abd","src/gles/shaders/srgb_present.frag":"dd9a43c339a2fa4ccf7f6a1854c6f400cabf271a7d5e9230768e9f39d47f3ff5","src/gles/shaders/srgb_present.vert":"6e85d489403d80b81cc94790730bb53b309dfc5eeede8f1ea3412a660f31d357","src/gles/web.rs":"41f6b9d6a3e4e5e614fecbf021d71c2187f40daa236ac2135711a4760910e1c9","src/gles/wgl.rs":"fb2458e693ee480e335a2e2d9a947f8f5480712d078638420033697013fe9efd","src/lib.rs":"5c08ef9ac1ae0c324880a90ca91bbc1424df5f125b3528337c6483743a51b93e","src/metal/adapter.rs":"abb0c4ee065b099fde89c42a2deb19f4a30045834f93b8228c8b3b37d4f46dd4","src/metal/command.rs":"9a907a34a2dcf7a7c5b2a5a82773ece64a88ab210f0968abd05dc3263033a163","src/metal/conv.rs":"e4b8d3870bb5f9ec3833433538b695de42cf1dccefb91892e32e5a0dddc83148","src/metal/device.rs":"e39727fcde4f4753dab15d19c28c311eded9111da4ad88266f53f0fa0d52abca","src/metal/icb.rs":"08e0a28ac94df88a79c022669d6ebedee0d0a3b20f96d2e582fd615c79252f4e","src/metal/icb_probe.rs":"a8d7a5298b378da660a4ec40bcbc546c8fd3fc0e2be2a11b89fc723d40b9b7e4","src/metal/library_from_metallib.rs":"4484f4d622c39fac5038cd0bb9ea76eccaf12619b31ec231e2f34415bb72c386","src/metal/mod.rs":"d26106d288628e7597df57a5f7251d35e532124e4ee68e43380c4b4503b37b57","src/metal/shaders/icb_generation.metal":"cefbd2f2e810e54aec2df136179a546a59213ac0a2766004305c72e5f48386ae","src/metal/shaders/icb_mesh_generation.metal":"243d92ed3055d9913ca46d91389edb9e745afee3b58210673423d0e7048904c0","src/metal/shaders/icb_probe.metal":"9ff615a3ace88126e173abee2ac51866297771eddf7e824959f2f90a64ff9df8","src/metal/surface.rs":"06a4837b46f6448492fe528af939e5d4088d50ceaaf460aa75688d9b19c709ea","src/metal/time.rs":"c32d69f30e846dfcc0e39e01097fb80df63b2bebb6586143bb62494999850246","src/noop/buffer.rs":"975b4a8286d1e713c30431d01e811b143159f79fdd4ed8019708993d5bf49fa0","src/noop/command.rs":"d51ca6bd6705164124bd1bc31b60fa063082be0045592103ec9a527b7803053e","src/noop/mod.rs":"537191026ccef2811c04faa4c24483e47592a2fd2d759d4565d2278f7275bf66","src/validation_canary.rs":"5e1062cbe041b322b163c83e2e92d22ded0383e1745b2b3438915df549ae228c","src/vulkan/adapter.rs":"d9da20bfe49b11d3b3d9f9613f16bea4a9820114b42d06cfdc111e7c8838ef83","src/vulkan/command.rs":"7574166f556fd3408580df34516c21194f06996ef6d71fc510300fdd8b0fd9af","src/vulkan/conv.rs":"77900728a209d65eb9daa739dc0321f1e505d0fe79aad01ca57a9d4a047f3ec2","src/vulkan/descriptor.rs":"f99e81d7a627c41b57f92ca780d80ac1ab159cb001795bb7cb02b18b5b55fa9c","src/vulkan/device.rs":"af792bcb87677d411fce4d22b8bb8a9726fa77b0f12f39c1d24a4bec80c05b2b","src/vulkan/drm.rs":"b071e1092164bf7c9952f33aff26ad8d74789f233516ac986ac63b2e6a0a0210","src/vulkan/instance.rs":"772db8d57399b90412b121051aab1bebc4a87b93f6e2359e78d2fe059ef0d68d","src/vulkan/memory.rs":"e20f44a0078623b07b16ecce9e1f52ac7ac6b7217f9e9a41c888ae986cc3e899","src/vulkan/mod.rs":"f16bb8f82fc569b308bcb223d72e660e43f3beab70bbb0ee54d97abbbe41ac6d","src/vulkan/pnext_chain.rs":"45fa5e7a62e6dcb6ea36dc1c1f8fb5998bf8a19dd350ef0e005bdd9773edf9cb","src/vulkan/sampler.rs":"f65729d6df5cce681b7756b3e48074017f0c7f42da69ca55e26cc723cd14ad59","src/vulkan/semaphore_list.rs":"919c7dfd5864fa2f2ebb478268aa8bfe8a540ca759efb777066fa1f7216a6f9e","src/vulkan/swapchain/mod.rs":"68dc4eb82e3d9aa9d0a0343c430777f9c0a2870314da8806b96ca8a8cd8df0c6","src/vulkan/swapchain/native.rs":"b888e194ebe2c8f85c67148aebe88819d4d3683efe7e3348aa613bd32e0bce5e"},"package":null}
+\ No newline at end of file

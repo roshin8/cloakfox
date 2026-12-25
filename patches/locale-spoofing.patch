@@ -1,15 +1,10 @@
 diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
 --- a/browser/base/content/browser-init.js
 +++ b/browser/base/content/browser-init.js
-@@ -216,16 +216,32 @@
-         jsGlobal: globalThis,
-       },
-       window
-     );
- 
+@@ -256,7 +256,23 @@
      // Update the customtitlebar attribute so the window can be sized
      // correctly.
-     window.TabBarVisibility.update();
+     TabBarVisibility.update();
 +    // If a list of languages were passed, use them.
 +    let camouLocale = ChromeUtils.camouGetString("locale:all")
 +      || ChromeUtils.camouGetString("navigator.language");
@@ -25,15 +20,11 @@ diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser
 +    // Set the locale if it was found.
 +    if (camouLocale)
 +      Services.prefs.setCharPref("intl.accept_languages", camouLocale);
-+
  
++
      if (
        Services.prefs.getBoolPref(
          "toolkit.legacyUserProfileCustomizations.windowIcon",
-         false
-       )
-     ) {
-       document.documentElement.setAttribute("icon", "main-window");
 diff --git a/intl/components/moz.build b/intl/components/moz.build
 --- a/intl/components/moz.build
 +++ b/intl/components/moz.build

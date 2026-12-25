@@ -248,7 +248,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
  #include "nsThreadUtils.h"
  #include "nsUTF8Utils.h"
  
-@@ -3270,16 +3271,35 @@
+@@ -3262,16 +3263,35 @@
    JS::UniqueChars defaultLocale = JS_GetDefaultLocale(aCx);
    if (NS_WARN_IF(!defaultLocale)) {
      aRv.Throw(NS_ERROR_UNEXPECTED);
@@ -284,7 +284,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
      aRv.Throw(NS_ERROR_UNEXPECTED);
      return nullptr;
    }
-@@ -6778,17 +6798,24 @@
+@@ -6770,17 +6790,24 @@
    //      defineProperty. Non-wrapped functions still see the real
    //      toString output. Window-scope spoofer relies on
    //      Cu.exportFunction for the same effect; workers have no Cu so

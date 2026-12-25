@@ -1,18 +1,20 @@
+diff --git a/widget/moz.build b/widget/moz.build
 --- a/widget/moz.build
 +++ b/widget/moz.build
-@@ -58,6 +58,7 @@
- 
+@@ -59,6 +59,7 @@
  if toolkit == "cocoa":
      XPIDL_SOURCES += [
 +        "nsICloakfoxEngineHost.idl",
+         "nsICocoaAppShellTestUtils.idl",
          "nsIMacDockSupport.idl",
          "nsIMacFinderProgress.idl",
          "nsIMacSharingService.idl",
+diff --git a/widget/cocoa/moz.build b/widget/cocoa/moz.build
 --- a/widget/cocoa/moz.build
 +++ b/widget/cocoa/moz.build
-@@ -185,3 +185,14 @@
- LICENSED_UNDER["chromium"].paths = [
-     "GfxInfo.mm",
+@@ -246,3 +246,14 @@
+     "VibrancyManager.h",
+     "ViewRegion.h",
  ]
 +
 +# Shared native dual-engine ownership boundary; one source, used by both engines.
@@ -51,7 +53,7 @@
  
  #include "CocoaCompositorWidget.h"
  #include "GLContextCGL.h"
-@@ -3242,6 +3243,8 @@
+@@ -3392,6 +3393,8 @@
  
  - (void)keyDown:(NSEvent*)theEvent {
    NS_OBJC_BEGIN_TRY_IGNORE_BLOCK;

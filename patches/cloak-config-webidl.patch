@@ -237,23 +237,15 @@ diff --git a/dom/base/CloakConfigOverlay.cpp b/dom/base/CloakConfigOverlay.cpp
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -709,9 +709,10 @@
-         "/servo/components/style/properties/data.py",
-         "/servo/components/style/properties/longhands.toml",
-         "/servo/components/style/properties/shorthands.toml",
-         "/servo/components/style/properties/counted_unknown_properties.py",
-     ],
- )
+@@ -761,3 +761,4 @@
  
  # DOM Mask
--LOCAL_INCLUDES += ["/cloakcfg"]
-\ No newline at end of file
-+LOCAL_INCLUDES += ["/cloakcfg"]
+ LOCAL_INCLUDES += ["/cloakcfg"]
 +SOURCES += ["CloakConfigOverlay.cpp"]
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -8208,16 +8208,36 @@
+@@ -8056,16 +8056,36 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setWebGLRenderer", undef);
@@ -315,7 +307,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -1003,16 +1003,21 @@
+@@ -1006,16 +1006,21 @@
    undefined setWebRTCIPv4(DOMString ipv4);
  };
  

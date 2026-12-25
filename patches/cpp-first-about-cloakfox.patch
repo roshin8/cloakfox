@@ -1,7 +1,7 @@
 diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
 --- a/browser/components/about/AboutRedirector.cpp
 +++ b/browser/components/about/AboutRedirector.cpp
-@@ -42,16 +42,21 @@
+@@ -41,16 +41,21 @@
    unless your about: page really needs chrome privileges. Security review is
    required before adding new map entries without
    URI_SAFE_FOR_UNTRUSTED_CONTENT.
@@ -46,7 +46,7 @@ diff --git a/browser/components/about/components.conf b/browser/components/about
 diff --git a/browser/components/moz.build b/browser/components/moz.build
 --- a/browser/components/moz.build
 +++ b/browser/components/moz.build
-@@ -22,16 +22,17 @@
+@@ -19,16 +19,17 @@
  
  with Files("controlcenter/**"):
      BUG_COMPONENT = ("Firefox", "General")

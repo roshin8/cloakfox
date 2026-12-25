@@ -1,93 +1,44 @@
 diff --git a/browser/components/sessionstore/SessionFile.sys.mjs b/browser/components/sessionstore/SessionFile.sys.mjs
 --- a/browser/components/sessionstore/SessionFile.sys.mjs
 +++ b/browser/components/sessionstore/SessionFile.sys.mjs
-@@ -41,18 +41,23 @@
-   read() {
-     return SessionFileInternal.read();
-   },
+@@ -51,6 +51,11 @@
+ }
+ 
+ export class SessionFile {
++  static async pruneContainerRestoreFiles(userContextId) {
++    const writer = await SessionFile.#getWriter();
++    return writer.pruneContainerRestoreFiles(userContextId);
++  }
++
    /**
-    * Write the contents of the session file, asynchronously.
+    * The paths to the files used to store, backup, etc. the state of the file.
+    */
+@@ -492,7 +497,7 @@
     *
     * @param aData - May get changed on shutdown.
     */
--  write(aData) {
--    return SessionFileInternal.write(aData);
-+  write(aData, options = {}) {
-+    return SessionFileInternal.write(aData, options);
-+  },
-+
-+  async pruneContainerRestoreFiles(userContextId) {
-+    const writer = await SessionFileInternal.getWriter();
-+    return writer.pruneContainerRestoreFiles(userContextId);
-   },
-   /**
-    * Wipe the contents of the session file, asynchronously.
-    */
-   wipe() {
-     return SessionFileInternal.wipe();
-   },
- 
-@@ -421,17 +426,17 @@
-           ),
-         }
-       );
-     }
- 
-     return Promise.resolve(lazy.SessionWriter);
-   },
- 
--  write(aData) {
-+  write(aData, { throwOnFailure = false } = {}) {
+-  static write(aData) {
++  static write(aData, { throwOnFailure = false } = {}) {
      if (lazy.RunState.isClosed) {
        return Promise.reject(new Error("SessionFile is closed"));
      }
- 
-     let isFinalWrite = false;
-     if (lazy.RunState.isClosing) {
-       // If shutdown has started, we will want to stop receiving
-       // write instructions.
-@@ -439,16 +444,17 @@
-       lazy.RunState.setClosed();
-     }
- 
-     let performShutdownCleanup =
-       isFinalWrite && !lazy.SessionStore.willAutoRestore;
- 
-     this._attempts++;
+@@ -511,6 +516,7 @@
+     SessionFile.#attempts++;
+     Glean.sessionRestore.writeAttempts.add(1);
      let options = { isFinalWrite, performShutdownCleanup };
 +    let writeError;
-     let write = this.getWriter().then(writer => writer.write(aData, options));
- 
-     // Wait until the write is done.
-     let promise = write.then(
-       msg => {
-         // Record how long the write took.
-         if (msg.telemetry.writeFileMs) {
-           Glean.sessionRestore.writeFile.accumulateSingleSample(
-@@ -474,16 +480,17 @@
-       err => {
+     let write = SessionFile.#getWriter().then(writer =>
+       writer.write(aData, options)
+     );
+@@ -545,6 +551,7 @@
          // Catch and report any errors.
-         lazy.sessionStoreLogger.error(
-           "Could not write session state file ",
-           err,
-           err.stack
-         );
-         this._failures++;
+         SessionFile.#failures++;
+         SessionFile.#recordWriteFailure(err, isFinalWrite);
 +        writeError = err;
          // By not doing anything special here we ensure that |promise| cannot
          // be rejected anymore. The shutdown/cleanup code at the end of the
          // function will thus always be executed.
-       }
-     );
- 
-     // Ensure that we can write sessionstore.js cleanly before the profile
-     // becomes unaccessible.
-@@ -501,16 +508,17 @@
-     );
- 
-     // This code will always be executed because |promise| can't fail anymore.
-     // We ensured that by having a reject handler that reports the failure but
-     // doesn't forward the rejection.
+@@ -572,6 +579,7 @@
      return promise.then(() => {
        // Remove the blocker, no matter if writing failed or not.
        IOUtils.profileBeforeChange.removeBlocker(promise);
@@ -95,20 +46,10 @@ diff --git a/browser/components/sessionstore/SessionFile.sys.mjs b/browser/compo
  
        if (isFinalWrite) {
          Services.obs.notifyObservers(
-           null,
-           "sessionstore-final-state-write-complete"
-         );
-       }
-     });
 diff --git a/browser/components/sessionstore/SessionSaver.sys.mjs b/browser/components/sessionstore/SessionSaver.sys.mjs
 --- a/browser/components/sessionstore/SessionSaver.sys.mjs
 +++ b/browser/components/sessionstore/SessionSaver.sys.mjs
-@@ -51,21 +51,21 @@
- 
- /**
-  * The external API implemented by the SessionSaver module.
-  */
- export var SessionSaver = Object.freeze({
+@@ -146,11 +146,11 @@
    /**
     * Immediately saves the current session to disk.
     */
@@ -117,97 +58,39 @@ diff --git a/browser/components/sessionstore/SessionSaver.sys.mjs b/browser/comp
      if (!lazy.RunState.isRunning) {
        lazy.sessionStoreLogger.debug("SessionSave run called during shutdown");
      }
--    return SessionSaverInternal.run();
-+    return SessionSaverInternal.run(options);
-   },
+-    return this.#saveState(true /* force-update all windows */);
++    return this.#saveState(true /* force-update all windows */, options);
+   }
  
    /**
-    * Saves the current session to disk delayed by a given amount of time. Should
-    * another delayed run be scheduled already, we will ignore the given delay
-    * and state saving may occur a little earlier.
-    */
-   runDelayed() {
-@@ -146,18 +146,18 @@
-   /**
-    * How long before we assume that the user is idle (ms).
-    */
-   _idleDelay: null,
- 
-   /**
-    * Immediately saves the current session to disk.
-    */
--  run() {
--    return this._saveState(true /* force-update all windows */);
-+  run(options = {}) {
-+    return this._saveState(true /* force-update all windows */, options);
-   },
- 
-   /**
-    * Saves the current session to disk delayed by a given amount of time. Should
-    * another delayed run be scheduled already, we will ignore the given delay
-    * and state saving may occur a little earlier.
-    *
-    * @param delay (optional)
-@@ -241,17 +241,17 @@
- 
-   /**
-    * Saves the current session state. Collects data and writes to disk.
-    *
-    * @param forceUpdateAllWindows (optional)
+@@ -251,7 +251,7 @@
     *        Forces us to recollect data for all windows and will bypass and
     *        update the corresponding caches.
     */
--  _saveState(forceUpdateAllWindows = false) {
-+  _saveState(forceUpdateAllWindows = false, options = {}) {
+-  #saveState(forceUpdateAllWindows = false) {
++  #saveState(forceUpdateAllWindows = false, options = {}) {
      // Cancel any pending timeouts.
      this.cancel();
  
-     if (lazy.PrivateBrowsingUtils.permanentPrivateBrowsing) {
-       // Don't save (or even collect) anything in permanent private
-       // browsing mode
- 
-       this.updateLastSaveTime();
-@@ -300,17 +300,17 @@
-         state.windows.unshift(state._closedWindows.pop());
-       }
-     }
- 
-     // Clear cookies and storage on clean shutdown.
-     this._maybeClearCookiesAndStorage(state);
+@@ -310,7 +310,7 @@
+     this.#maybeClearCookiesAndStorage(state);
  
      Glean.sessionRestore.collectData.stopAndAccumulate(timerId);
--    return this._writeState(state);
-+    return this._writeState(state, options);
-   },
+-    return this.#writeState(state);
++    return this.#writeState(state, options);
+   }
  
    /**
-    * Purges cookies and DOMSessionStorage data from the session on clean
-    * shutdown, only if requested by the user's preferences.
-    */
-   _maybeClearCookiesAndStorage(state) {
-     // Only do this on shutdown.
-@@ -352,46 +352,47 @@
- 
-     // Write to disk.
-     this._saveState();
-   },
- 
+@@ -362,7 +362,7 @@
    /**
     * Write the given state object to disk.
     */
--  _writeState(state) {
-+  _writeState(state, { throwOnFailure = false } = {}) {
+-  #writeState(state) {
++  #writeState(state, { throwOnFailure = false } = {}) {
      if (!lazy.RunState.isRunning) {
        lazy.sessionStoreLogger.debug(
          "SessionSaver writing state during shutdown"
-       );
-     }
-     // We update the time stamp before writing so that we don't write again
-     // too soon, if saving is requested before the write completes. Without
-     // this update we may save repeatedly if actions cause a runDelayed
-     // before writing has completed. See Bug 902280
-     this.updateLastSaveTime();
- 
+@@ -381,7 +381,7 @@
      // Write (atomically) to a session file, using a tmp file. Once the session
      // file is successfully updated, save the time stamp of the last save and
      // notify the observers.
@@ -216,30 +99,18 @@ diff --git a/browser/components/sessionstore/SessionSaver.sys.mjs b/browser/comp
        () => {
          this.updateLastSaveTime();
          if (!lazy.RunState.isRunning) {
-           lazy.sessionStoreLogger.debug(
-             "SessionSaver sessionstore-state-write-complete during shutdown"
-           );
-         }
-         notify(null, "sessionstore-state-write-complete");
-       },
-       err => {
-         lazy.sessionStoreLogger.error(
+@@ -396,6 +396,7 @@
            "SessionSaver write() rejected with error",
            err
          );
 +        if (throwOnFailure) throw err;
        }
      );
-   },
- };
- 
- XPCOMUtils.defineLazyPreferenceGetter(
-   SessionSaverInternal,
-   "_intervalWhileActive",
+   }
 diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
 --- a/browser/components/sessionstore/SessionStore.sys.mjs
 +++ b/browser/components/sessionstore/SessionStore.sys.mjs
-@@ -390,6 +390,27 @@
+@@ -394,6 +394,27 @@
      "nsISupportsWeakReference",
    ]);
  
@@ -267,7 +138,7 @@ diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/comp
    #globalState = new GlobalState();
  
    // A counter to be used to generate a unique ID for each closed tab or window.
-@@ -1215,12 +1236,11 @@
+@@ -1253,12 +1274,11 @@
          this.#notifyOfClosedObjectsChange();
          break;
        case "clear-origin-attributes-data": {
@@ -285,7 +156,7 @@ diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/comp
          }
          break;
        }
-@@ -5286,48 +5306,42 @@
+@@ -5310,48 +5330,42 @@
  
    // This method deletes all the closedTabs matching userContextId.
    #forgetTabsWithUserContextId(userContextId) {
@@ -372,7 +243,7 @@ diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/comp
 diff --git a/browser/components/sessionstore/SessionWriter.sys.mjs b/browser/components/sessionstore/SessionWriter.sys.mjs
 --- a/browser/components/sessionstore/SessionWriter.sys.mjs
 +++ b/browser/components/sessionstore/SessionWriter.sys.mjs
-@@ -138,6 +138,17 @@
+@@ -168,6 +168,17 @@
      const unlock = await lockIOWithMutex();
      try {
        return await this.#write(state, options);

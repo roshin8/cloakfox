@@ -254,7 +254,7 @@ diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
    }
    if (aDocument->ShouldResistFingerprinting(RFPTarget::CSSPrefersContrast)) {
      return StylePrefersContrast::NoPreference;
-@@ -397,19 +420,18 @@
+@@ -415,19 +438,18 @@
    // https://www.w3.org/TR/WCAG21/#contrast-enhanced
    if (ratio >= 7.0f) {
      return StylePrefersContrast::More;
@@ -276,7 +276,7 @@ diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
  }
  
  StyleScripting Gecko_MediaFeatures_Scripting(const Document* aDocument) {
-@@ -475,29 +497,35 @@
+@@ -493,29 +515,35 @@
    if (dom::BrowsingContext* bc = aDocument->GetBrowsingContext()) {
      // The touch-events-override happens only for the Responsive Design Mode so
      // that we don't need to care about ResistFingerprinting.

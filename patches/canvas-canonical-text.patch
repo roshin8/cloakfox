@@ -13,7 +13,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  
  #include <algorithm>
  #include <numbers>
-@@ -307,6 +312,8 @@
+@@ -343,6 +348,8 @@
            gradient->mCenter, gradient->mAngle, 0, 1,
            gradient->GetGradientStopsForTarget(aRT));
      } else if (state.patternStyles[aStyle]) {
@@ -22,7 +22,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        aCtx->DoSecurityCheck(state.patternStyles[aStyle]->mPrincipal,
                              state.patternStyles[aStyle]->mForceWriteOnly,
                              state.patternStyles[aStyle]->mCORSUsed);
-@@ -1786,6 +1793,9 @@
+@@ -1825,6 +1832,9 @@
        CloakfoxSiteSeed::ExactConfig(
            principal->OriginAttributesRef().mUserContextId),
        StaticPrefs::cloakfox_enabled(), true);
@@ -32,7 +32,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  }
  
  // Experimental additive glyph protection. Extraction and metric privacy remain
-@@ -2505,6 +2515,9 @@
+@@ -2546,6 +2556,9 @@
    RefPtr<SourceSurface> snapshot = mBufferProvider->BorrowSnapshot(aTarget);
    RefPtr<SourceSurface> retSurface = snapshot;
    mBufferProvider->ReturnSnapshot(snapshot.forget());
@@ -42,7 +42,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    return retSurface.forget();
  }
  
-@@ -2768,6 +2781,10 @@
+@@ -2809,6 +2822,10 @@
  already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
      const CanvasImageSource& aSource, const nsAString& aRepeat,
      ErrorResult& aError) {
@@ -53,7 +53,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    CanvasPattern::RepeatMode repeatMode = CanvasPattern::RepeatMode::NOREPEAT;
  
    if (aRepeat.IsEmpty() || aRepeat.EqualsLiteral("repeat")) {
-@@ -2807,6 +2824,7 @@
+@@ -2848,6 +2865,7 @@
      if (srcCanvas) {
        // This might not be an Azure canvas!
        RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
@@ -61,7 +61,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        if (!srcSurf) {
          aError.ThrowInvalidStateError(
              "CanvasRenderingContext2D.createPattern() failed to snapshot source"
-@@ -2849,6 +2867,7 @@
+@@ -2890,6 +2908,7 @@
          offscreenCanvas->GetContext();
      if (srcCanvas) {
        RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
@@ -69,7 +69,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        if (!srcSurf) {
          aError.ThrowInvalidStateError(
              "Passed-in canvas failed to create snapshot");
-@@ -2883,6 +2902,8 @@
+@@ -2924,6 +2943,8 @@
      MOZ_ASSERT(IsTargetValid());
  
      RefPtr<SourceSurface> srcSurf = imgBitmap.PrepareForDrawTarget(mTarget);
@@ -78,7 +78,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
      if (!srcSurf) {
        aError.ThrowInvalidStateError(
            "Passed-in ImageBitmap has been transferred");
-@@ -2938,6 +2959,7 @@
+@@ -2979,6 +3000,7 @@
    }
  
    RefPtr<SourceSurface> surface = res.GetSourceSurface();
@@ -86,7 +86,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    if (!surface) {
      return nullptr;
    }
-@@ -5315,6 +5337,53 @@
+@@ -5373,6 +5395,53 @@
    bool mIgnoreSetText = false;
  };
  
@@ -121,7 +121,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +  if (done != bytes.size()) return nullptr;
 +  static hb_unicode_funcs_t* unicode =
 +      mozilla_harfbuzz_glue_set_up_unicode_funcs();
-+  mCanonicalText = MakeUnique<CanonicalCanvasText>(bytes.data(), bytes.size(), unicode);
++  mCanonicalText = std::make_unique<CanonicalCanvasText>(bytes.data(), bytes.size(), unicode);
 +  return mCanonicalText.get();
 +}
 +
@@ -140,7 +140,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  UniquePtr<TextMetrics> CanvasRenderingContext2D::DrawOrMeasureText(
      const nsAString& aText, float aX, float aY,
      const Optional<double>& aMaxWidth, TextDrawOperation aOp,
-@@ -5406,6 +5475,103 @@
+@@ -5464,6 +5533,103 @@
      return nullptr;
    }
  
@@ -204,7 +204,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 +          }
 +          if (aOp == TextDrawOperation::MEASURE) {
 +            aError = NS_OK;
-+            return MakeUnique<TextMetrics>(
++            return std::make_unique<TextMetrics>(
 +                run.advance, offset - ink.X(), ink.XMost() - offset,
 +                run.ascent - baseline, run.descent + baseline,
 +                -ink.Y() - baseline, ink.YMost() + baseline,
@@ -244,7 +244,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    auto* paletteValueSet =
        presContext ? presContext->GetFontPaletteValueSet() : nullptr;
    CanvasBidiProcessor processor(paletteValueSet);
-@@ -6197,6 +6363,7 @@
+@@ -6292,6 +6458,7 @@
                                           double aDw, double aDh,
                                           uint8_t aOptional_argc,
                                           ErrorResult& aError) {
@@ -252,7 +252,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    MOZ_ASSERT(aOptional_argc == 0 || aOptional_argc == 2 || aOptional_argc == 6);
  
    if (!ValidateRect(aDx, aDy, aDw, aDh, true)) {
-@@ -6242,6 +6409,7 @@
+@@ -6338,6 +6505,7 @@
  
      srcSurf = offscreenCanvas->GetSurfaceSnapshot();
      if (srcSurf) {
@@ -260,7 +260,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
        imgSize = intrinsicImgSize = srcSurf->GetSize();
      }
  
-@@ -6251,6 +6419,7 @@
+@@ -6347,6 +6515,7 @@
    } else if (aImage.IsImageBitmap()) {
      ImageBitmap& imageBitmap = aImage.GetAsImageBitmap();
      srcSurf = imageBitmap.PrepareForDrawTarget(mTarget);
@@ -268,7 +268,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  
      if (!srcSurf) {
        if (imageBitmap.IsClosed()) {
-@@ -6389,6 +6558,10 @@
+@@ -6484,6 +6653,10 @@
      }
    }
  
@@ -282,7 +282,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
 diff --git a/dom/canvas/CanvasRenderingContext2D.h b/dom/canvas/CanvasRenderingContext2D.h
 --- a/dom/canvas/CanvasRenderingContext2D.h
 +++ b/dom/canvas/CanvasRenderingContext2D.h
-@@ -61,6 +61,7 @@
+@@ -62,6 +62,7 @@
  class CanvasGradient;
  class CanvasPath;
  class CanvasPattern;
@@ -290,7 +290,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.h b/dom/canvas/CanvasRenderingC
  
  extern const mozilla::gfx::Float SIGMA_MAX;
  
-@@ -822,6 +823,10 @@
+@@ -844,6 +845,10 @@
    void CaptureCanonicalCanvasPolicy();
    bool mCanonicalCanvasPolicyCaptured = false;
    bool mCanonicalCanvasBacking = false;
@@ -304,7 +304,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.h b/dom/canvas/CanvasRenderingC
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -101,6 +101,7 @@
+@@ -102,6 +102,7 @@
  ]
  
  SOURCES += [
@@ -312,7 +312,7 @@ diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
      "DrawTargetWebgl.cpp",  # Isolate Skia
      "FilterNodeWebgl.cpp",
      "ImageUtils.cpp",
-@@ -183,7 +184,7 @@
+@@ -184,7 +185,7 @@
  # WorkerPrivate.h for OffscreenCanvas worker context support
  LOCAL_INCLUDES += ["/dom/workers"]
  

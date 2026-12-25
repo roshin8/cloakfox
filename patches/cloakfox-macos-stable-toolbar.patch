@@ -1,6 +1,7 @@
+diff --git a/browser/themes/osx/browser.css b/browser/themes/osx/browser.css
 --- a/browser/themes/osx/browser.css
 +++ b/browser/themes/osx/browser.css
-@@ -72,11 +72,23 @@
+@@ -74,13 +74,25 @@
    list-style-image: none;
  }
  
@@ -8,7 +9,7 @@
 -.toolbarbutton-1:not(:hover):-moz-window-inactive,
 -.bookmark-item:not(:hover):-moz-window-inactive,
 -:root:not([customizing]) .toolbarbutton-1:-moz-window-inactive[disabled] {
--  opacity: 0.5;
+-  opacity: var(--toolbarbutton-opacity-disabled);
 +/* Cloakfox keeps browser chrome readable when another application is active.
 + * This is visual only: native focus and capture/permission indicators stay real.
 + * Disabled controls retain their ordinary shared toolbar styling. */
@@ -17,8 +18,8 @@
 +  --toolbox-text-color-inactive: var(--toolbox-text-color) !important;
 +  --inactive-titlebar-opacity: 1 !important;
 +  --lwt-accent-color-inactive: var(--lwt-accent-color) !important;
-+}
-+
+ }
+ 
 +/* Native titlebar vibrancy changes on deactivation; use the same opaque surface
 + * for both states so recordings and app switching have identical chrome. */
 +@media (-moz-native-theme) {
@@ -26,6 +27,8 @@
 +    background-color: var(--toolbox-background-color) !important;
 +    &::after { appearance: none; }
 +  }
- }
- 
++}
++
  /* Address bar */
+ 
+ .urlbar,

@@ -17,7 +17,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
  #include "Geolocation.h"
  #include "base/basictypes.h"
  #include "mozilla/Components.h"
-@@ -280,16 +281,26 @@
+@@ -282,16 +283,26 @@
  
    mSharePromise = nullptr;
  
@@ -44,7 +44,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
      if (BrowsingContext* bc = mWindow->GetBrowsingContext()) {
        userContextId = bc->OriginAttributesRef().mUserContextId;
      }
-@@ -305,17 +316,17 @@
+@@ -307,17 +318,17 @@
    // reported ONE user agent while platform and oscpu came from their own
    // per-container config. Measured on a real container whose cfg said Windows:
    //     userAgent = Mozilla/5.0 (X11; Linux x86_64; …)   <- global
@@ -63,7 +63,7 @@ diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
        return;
      }
    }
-@@ -361,21 +372,21 @@
+@@ -363,21 +374,21 @@
    // That getter is context-BLIND: it resolves the container via
    // CloakConfigOverlay_CurrentUserContextId() instead of this window's own
    // BrowsingContext the way GetUserAgent does. When that missed, appVersion
@@ -417,12 +417,7 @@ diff --git a/dom/base/NavigatorUAData.h b/dom/base/NavigatorUAData.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -220,16 +220,17 @@
-     "MessageManagerGlobal.h",
-     "MessageSender.h",
-     "MimeType.h",
-     "MozQueryInterface.h",
-     "MutationObservers.h",
+@@ -225,6 +225,7 @@
      "NameSpaceConstants.h",
      "Navigator.h",
      "NavigatorManager.h",
@@ -430,17 +425,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
      "NodeInfo.h",
      "NodeInfoInlines.h",
      "NodeIterator.h",
-     "NodeList.h",
-     "ParentProcessMessageManager.h",
-     "PlacesBookmark.h",
-     "PlacesBookmarkAddition.h",
-     "PlacesBookmarkChanged.h",
-@@ -571,17 +572,17 @@
-     # Because of OS X headers.
-     "nsObjectLoadingContent.cpp",
-     # nsPluginArray.cpp includes npapi.h indirectly, and that includes a lot of system headers
-     "nsPluginArray.cpp",
- ]
+@@ -582,7 +583,7 @@
  
  # NavigatorManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
@@ -449,11 +434,6 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
  
  # CanvasFingerprintManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
- SOURCES += ["CanvasFingerprintManager.cpp"]
- 
- EXPORTS.mozilla.dom += [
-     "CanvasFingerprintManager.h",
- ]
 diff --git a/dom/webidl/Navigator.webidl b/dom/webidl/Navigator.webidl
 --- a/dom/webidl/Navigator.webidl
 +++ b/dom/webidl/Navigator.webidl
@@ -547,7 +527,7 @@ diff --git a/dom/webidl/WorkerNavigator.webidl b/dom/webidl/WorkerNavigator.webi
 diff --git a/dom/webidl/moz.build b/dom/webidl/moz.build
 --- a/dom/webidl/moz.build
 +++ b/dom/webidl/moz.build
-@@ -838,16 +838,17 @@
+@@ -842,16 +842,17 @@
      "Navigation.webidl",
      "NavigationActivation.webidl",
      "NavigationDestination.webidl",

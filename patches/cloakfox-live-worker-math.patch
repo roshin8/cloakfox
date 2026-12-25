@@ -1,7 +1,7 @@
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -6739,31 +6739,61 @@
+@@ -6731,31 +6731,61 @@
    globalScope->DispatchEvent(*event);
  
    return true;
@@ -65,7 +65,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
    }
    args.rval().set(result);
    return true;
-@@ -6845,20 +6875,20 @@
+@@ -6837,20 +6867,20 @@
      uint32_t ucid = GetOriginAttributes().mUserContextId;
      nsAutoString tz;
      if (mozilla::dom::TimezoneManager::GetTimezone(ucid, tz) && !tz.IsEmpty()) {

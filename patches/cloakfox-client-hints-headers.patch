@@ -84,7 +84,7 @@ diff --git a/netwerk/protocol/http/CloakfoxClientHints.h b/netwerk/protocol/http
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -275,16 +275,17 @@
+@@ -279,16 +279,17 @@
  #include "mozilla/dom/UserActivation.h"
  #include "mozilla/dom/ViewTransition.h"
  #include "mozilla/dom/WakeLockJS.h"
@@ -102,7 +102,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
  #include "mozilla/dom/XULPersist.h"
  #include "mozilla/dom/fragmentdirectives_ffi_generated.h"
  #include "mozilla/dom/nsCSPContext.h"
-@@ -4367,16 +4368,49 @@
+@@ -4433,16 +4434,49 @@
      return NS_OK;
    }
  
@@ -152,7 +152,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    permissionsPolicy->ResetDeclaredPolicy();
  
    permissionsPolicy->SetDefaultOrigin(NodePrincipal());
-@@ -4394,16 +4428,17 @@
+@@ -4460,16 +4494,17 @@
          // exists.
          if (RefPtr<dom::PermissionsPolicy> containerPermissionsPolicy =
                  GetPermissionsPolicyFromElement(aContainer)) {
@@ -170,7 +170,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
    }
    if (!aBrowsingContext->IsContentSubframe()) {
      return nullptr;
-@@ -4424,30 +4459,31 @@
+@@ -4490,30 +4525,31 @@
    }
  
    nsCOMPtr<nsIHttpChannel> httpChannel;
@@ -219,12 +219,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
 --- a/dom/security/PolicyContainer.cpp
 +++ b/dom/security/PolicyContainer.cpp
-@@ -14,17 +14,17 @@
- #include "nsIObjectOutputStream.h"
- 
- using namespace mozilla;
- using namespace mozilla::dom;
- 
+@@ -23,7 +23,7 @@
  PolicyContainer::PolicyContainer() = default;
  PolicyContainer::~PolicyContainer() = default;
  
@@ -233,17 +228,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
  
  NS_IMETHODIMP
  PolicyContainer::Read(nsIObjectInputStream* aStream) {
-   uint32_t version = 0;
-   MOZ_TRY(aStream->Read32(&version));
- 
-   if (version < 1 || version > kPolicyContainerSerializationVersion) {
-     return NS_ERROR_FAILURE;
-@@ -63,16 +63,23 @@
-   mIntegrityPolicy = do_QueryInterface(integrityPolicy);
- 
-   if (version >= 2) {
-     uint16_t ipAS = 0;
-     MOZ_TRY(aStream->Read16(&ipAS));
+@@ -72,6 +72,13 @@
      mIPAddressSpace = static_cast<nsILoadInfo::IPAddressSpace>(ipAS);
    }
  
@@ -257,17 +242,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
    return NS_OK;
  }
  
- NS_IMETHODIMP
- PolicyContainer::Write(nsIObjectOutputStream* aStream) {
-   MOZ_TRY(aStream->Write32(kPolicyContainerSerializationVersion));
- 
-   MOZ_TRY(NS_WriteOptionalCompoundObject(
-@@ -82,23 +89,25 @@
-                                          NS_GET_IID(nsIIntegrityPolicy), true));
- 
-   // TODO(Bug 2017654): (De)Serialize the WAICT state as part of the
-   // Policy-Container
- 
+@@ -91,6 +98,7 @@
    // TODO(Bug 2073404): Support ConnectionAllowlists
  
    MOZ_TRY(aStream->Write16(static_cast<uint16_t>(mIPAddressSpace)));
@@ -275,7 +250,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
  
    return NS_OK;
  }
- 
+@@ -196,6 +204,7 @@
  void PolicyContainer::ToArgs(const PolicyContainer* aPolicy,
                               mozilla::ipc::PolicyContainerArgs& aArgs) {
    if (!aPolicy) {
@@ -283,17 +258,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
      return;
    }
  
-   if (aPolicy->mCSP) {
-     mozilla::ipc::CSPInfo cspInfo;
-     mozilla::ipc::CSPToCSPInfo(aPolicy->mCSP, &cspInfo);
-     aArgs.csp() = Some(cspInfo);
-   }
-@@ -112,16 +121,17 @@
- 
-   if (aPolicy->mConnectionAllowlists) {
-     mozilla::ipc::ConnectionAllowlistsArgs connectionAllowlistsArgs;
-     aPolicy->mConnectionAllowlists->ToArgs(connectionAllowlistsArgs);
-     aArgs.connectionAllowlists() = Some(std::move(connectionAllowlistsArgs));
+@@ -219,6 +228,7 @@
    }
  
    aArgs.ipAddressSpace() = aPolicy->mIPAddressSpace;
@@ -301,17 +266,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
  }
  
  void PolicyContainer::FromArgs(const mozilla::ipc::PolicyContainerArgs& aArgs,
-                                mozilla::dom::Document* aRequestingDocument,
-                                PolicyContainer** aPolicy) {
-   RefPtr<PolicyContainer> policy = new PolicyContainer();
- 
-   if (aArgs.csp().isSome()) {
-@@ -139,18 +149,31 @@
- 
-   if (aArgs.connectionAllowlists().isSome()) {
-     RefPtr<ConnectionAllowlists> connectionAllowlists =
-         ConnectionAllowlists::FromArgs(*aArgs.connectionAllowlists());
-     policy->SetConnectionAllowlists(connectionAllowlists);
+@@ -246,8 +256,21 @@
    }
  
    policy->SetIPAddressSpace(aArgs.ipAddressSpace());
@@ -333,17 +288,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
  }
  
  void PolicyContainer::InitFromOther(PolicyContainer* aOther) {
-   if (!aOther) {
-     return;
-   }
- 
-   if (aOther->mCSP) {
-@@ -169,16 +192,17 @@
-   if (aOther->mConnectionAllowlists) {
-     // Unlike CSP, connection allowlists are not mutable, so they don't need to
-     // be cloned.
-     mConnectionAllowlists = aOther->mConnectionAllowlists;
-     mConnectionAllowlists->Freeze();  // Avoid accidental modifications.
+@@ -276,6 +299,7 @@
    }
  
    mIPAddressSpace = aOther->mIPAddressSpace;
@@ -351,17 +296,7 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
  }
  
  NS_IMETHODIMP PolicyContainer::InitFromCSP(nsIContentSecurityPolicy* aCSP) {
-   SetCSP(aCSP);
- 
-   return NS_OK;
- }
- 
-@@ -201,17 +225,19 @@
-   if (!IntegrityPolicy::Equals(
-           IntegrityPolicy::Cast(aContainer->mIntegrityPolicy),
-           IntegrityPolicy::Cast(aOtherContainer->mIntegrityPolicy))) {
-     return false;
-   }
+@@ -308,7 +332,9 @@
  
    // TODO(Bug 2073404): Support ConnectionAllowlists
  
@@ -372,20 +307,10 @@ diff --git a/dom/security/PolicyContainer.cpp b/dom/security/PolicyContainer.cpp
      return false;
    }
  
-   // TODO(Bug 2017654): Handle equality for WAICT.
- 
-   return true;
- }
- 
 diff --git a/dom/security/PolicyContainer.h b/dom/security/PolicyContainer.h
 --- a/dom/security/PolicyContainer.h
 +++ b/dom/security/PolicyContainer.h
-@@ -89,20 +89,34 @@
-   // == IP Address Space ==
-   // Stored per
-   // https://wicg.github.io/local-network-access/#integration-with-html to allow
-   // worker contexts (which have no browsing context) to perform Local Network
-   // Access checks against their parent document's address space.
+@@ -127,6 +127,19 @@
    nsILoadInfo::IPAddressSpace GetIPAddressSpace() const;
    void SetIPAddressSpace(nsILoadInfo::IPAddressSpace aIPAddressSpace);
  
@@ -403,8 +328,9 @@ diff --git a/dom/security/PolicyContainer.h b/dom/security/PolicyContainer.h
 +  already_AddRefed<PolicyContainer> CloneContainerForClientHints() const;
 +
   private:
-   nsCOMPtr<nsIContentSecurityPolicy> mCSP;
-   nsCOMPtr<nsIIntegrityPolicy> mIntegrityPolicy;
+   struct Options {
+     nsCString mReferrer;
+@@ -143,6 +156,7 @@
    RefPtr<mozilla::dom::IntegrityPolicyWAICT> mIntegrityPolicyWAICT;
    RefPtr<mozilla::dom::ConnectionAllowlists> mConnectionAllowlists;
    nsILoadInfo::IPAddressSpace mIPAddressSpace = nsILoadInfo::Unknown;
@@ -412,9 +338,6 @@ diff --git a/dom/security/PolicyContainer.h b/dom/security/PolicyContainer.h
  
   protected:
    virtual ~PolicyContainer();
- };
- 
- #endif /* PolicyContainer_h_ */
 diff --git a/dom/security/permissionspolicy/PermissionsPolicyUtils.cpp b/dom/security/permissionspolicy/PermissionsPolicyUtils.cpp
 --- a/dom/security/permissionspolicy/PermissionsPolicyUtils.cpp
 +++ b/dom/security/permissionspolicy/PermissionsPolicyUtils.cpp
@@ -506,12 +429,7 @@ diff --git a/dom/security/permissionspolicy/PermissionsPolicyUtils.h b/dom/secur
 diff --git a/dom/workers/WorkerLoadInfo.h b/dom/workers/WorkerLoadInfo.h
 --- a/dom/workers/WorkerLoadInfo.h
 +++ b/dom/workers/WorkerLoadInfo.h
-@@ -70,16 +70,17 @@
-   nsCOMPtr<nsPIDOMWindowInner> mWindow;
-   nsCOMPtr<nsIContentSecurityPolicy> mCSP;
-   UniquePtr<OffThreadCSPContext> mCSPContext;
- 
-   // IP address space inherited from the parent document's policy container.
+@@ -79,6 +79,7 @@
    // Stored as uint16_t to avoid including nsILoadInfo.h in this header.
    // Maps to nsILoadInfo::IPAddressSpace enum values.
    uint16_t mIPAddressSpace = 0;  // nsILoadInfo::Unknown
@@ -519,39 +437,19 @@ diff --git a/dom/workers/WorkerLoadInfo.h b/dom/workers/WorkerLoadInfo.h
  
    nsCOMPtr<nsIChannel> mChannel;
    nsCOMPtr<nsILoadGroup> mLoadGroup;
- 
-   class InterfaceRequestor final : public nsIInterfaceRequestor {
-     NS_DECL_ISUPPORTS
- 
-    public:
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -1540,16 +1540,18 @@
-   mozilla::ipc::PolicyContainerArgs policyContainerArgs;
- 
-   if (mLoadInfo.mCSPContext) {
-     policyContainerArgs.csp() = Some(mLoadInfo.mCSPContext->CSPInfo());
-   }
+@@ -1504,6 +1504,8 @@
  
    policyContainerArgs.ipAddressSpace() =
        static_cast<nsILoadInfo::IPAddressSpace>(mLoadInfo.mIPAddressSpace);
 +  policyContainerArgs.cloakfoxClientHintsDenied() =
 +      mLoadInfo.mCloakfoxClientHintsDenied;
-   // TODO(Bug 2017654): Check if integrity policy args need to be propagated
-   // to workers as well. Currently not set explicitly here.
  
    clientSource.SetPolicyContainerArgs(policyContainerArgs);
  }
- 
- void WorkerPrivate::UpdateReferrerInfoFromHeader(
-     const nsACString& aReferrerPolicyHeaderValue) {
-@@ -3520,16 +3522,18 @@
-     loadInfo.mShouldResistFingerprinting = aParent->ShouldResistFingerprinting(
-         RFPTarget::IsAlwaysEnabledForPrecompute);
-     loadInfo.mOverriddenFingerprintingSettings =
-         aParent->GetOverriddenFingerprintingSettings();
-     loadInfo.mParentController = aParent->GlobalScope()->GetController();
+@@ -3518,6 +3520,8 @@
      loadInfo.mWatchedByDevTools = aParent->IsWatchedByDevTools();
      loadInfo.mIsOn3PCBExceptionList = aParent->IsOn3PCBExceptionList();
      loadInfo.mIPAddressSpace = aParent->mLoadInfo.mIPAddressSpace;
@@ -560,17 +458,7 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
      loadInfo.mTimezoneOverride = aParent->TimezoneOverride();
    } else {
      AssertIsOnMainThread();
- 
-     // Make sure that the IndexedDatabaseManager is set up
-     IndexedDatabaseManager* idm = IndexedDatabaseManager::GetOrCreate();
-     if (idm) {
-       (void)NS_WARN_IF(NS_FAILED(idm->EnsureLocale()));
-@@ -3674,16 +3678,19 @@
-       }
- 
-       // Inherit the document's IP address space for Local Network Access
-       // checks in workers.
-       if (document->GetPolicyContainer()) {
+@@ -3672,6 +3676,9 @@
          loadInfo.mIPAddressSpace = static_cast<uint16_t>(
              PolicyContainer::Cast(document->GetPolicyContainer())
                  ->GetIPAddressSpace());
@@ -580,20 +468,10 @@ diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
        }
        loadInfo.mStorageAccess = StorageAllowedForWindow(globalWindow);
        loadInfo.mUseRegularPrincipal = document->UseRegularPrincipal();
-       loadInfo.mUsingStorageAccess = document->UsingStorageAccess();
-       loadInfo.mSerialAllowed =
-           PermissionsPolicyUtils::IsFeatureAllowed(document, u"serial"_ns);
-       loadInfo.mShouldResistFingerprinting =
-           document->ShouldResistFingerprinting(
 diff --git a/dom/workers/remoteworkers/RemoteWorkerChild.cpp b/dom/workers/remoteworkers/RemoteWorkerChild.cpp
 --- a/dom/workers/remoteworkers/RemoteWorkerChild.cpp
 +++ b/dom/workers/remoteworkers/RemoteWorkerChild.cpp
-@@ -384,16 +384,18 @@
-     info.mCSPContext = ctx.unwrap();
-   }
- 
-   // Extract IP address space from clientInfo for all worker types
-   // (shared and service workers) for Local Network Access checks.
+@@ -393,6 +393,8 @@
    if (policyContainerArgs.isSome()) {
      info.mIPAddressSpace =
          static_cast<uint16_t>(policyContainerArgs->ipAddressSpace());
@@ -601,21 +479,11 @@ diff --git a/dom/workers/remoteworkers/RemoteWorkerChild.cpp b/dom/workers/remot
 +        policyContainerArgs->cloakfoxClientHintsDenied();
    }
  
-   nsresult rv = info.SetPrincipalsAndCSPOnMainThread(
-       info.mPrincipal, info.mPartitionedPrincipal, info.mLoadGroup, info.mCSP);
-   if (NS_WARN_IF(NS_FAILED(rv))) {
-     return rv;
-   }
- 
+   nsresult rv = info.SetPrincipalsOnMainThread(
 diff --git a/ipc/glue/PBackgroundSharedTypes.ipdlh b/ipc/glue/PBackgroundSharedTypes.ipdlh
 --- a/ipc/glue/PBackgroundSharedTypes.ipdlh
 +++ b/ipc/glue/PBackgroundSharedTypes.ipdlh
-@@ -108,16 +108,17 @@
- };
- 
- [Comparable] struct PolicyContainerArgs
- {
-   CSPInfo? csp;
+@@ -113,6 +113,7 @@
    IntegrityPolicyArgs? integrityPolicy;
    ConnectionAllowlistsArgs? connectionAllowlists;
    IPAddressSpace ipAddressSpace;
@@ -623,20 +491,10 @@ diff --git a/ipc/glue/PBackgroundSharedTypes.ipdlh b/ipc/glue/PBackgroundSharedT
  };
  
  [Comparable] struct WebTransportHash {
-   nsCString algorithm;
-   uint8_t[] value;
- };
- 
- } // namespace ipc
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -5,16 +5,19 @@
- // HttpLog.h should generally be included first
- #include "mozilla/net/HttpBaseChannel.h"
- 
- #include <algorithm>
- #include <utility>
+@@ -11,6 +11,9 @@
  
  #include "HttpBaseChannel.h"
  #include "MaskConfig.hpp"
@@ -646,17 +504,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  #include "HttpLog.h"
  #include "LoadInfo.h"
  #include "ReferrerInfo.h"
- #include "mozIRemoteLazyInputStream.h"
- #include "mozIThirdPartyUtil.h"
- #include "mozilla/AntiTrackingUtils.h"
- #include "mozilla/BasePrincipal.h"
- #include "mozilla/BinarySearch.h"
-@@ -170,38 +173,48 @@
-     }
-   };
- 
-   size_t unused;
-   return BinarySearchIf(blackList, 0, std::size(blackList),
+@@ -176,17 +179,26 @@
                          HttpAtomComparator(aHeader), &unused);
  }
  
@@ -686,11 +534,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
        DebugOnly<nsresult> rv =
            mChannel->SetRequestHeader(aHeader, aValue, false);
        MOZ_ASSERT(NS_SUCCEEDED(rv));
-     }
-     return NS_OK;
-   }
- 
-  private:
+@@ -198,6 +210,7 @@
    ~AddHeadersToChannelVisitor() = default;
  
    nsCOMPtr<nsIHttpChannel> mChannel;
@@ -698,17 +542,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  };
  
  NS_IMPL_ISUPPORTS(AddHeadersToChannelVisitor, nsIHttpHeaderVisitor)
- 
- static OpaqueResponseFilterFetch ConfiguredFilterFetchResponseBehaviour() {
-   uint32_t pref = StaticPrefs::
-       browser_opaqueResponseBlocking_filterFetchResponse_DoNotUseDirectly();
-   if (NS_WARN_IF(pref >
-@@ -322,16 +335,77 @@
-     mFirstPartyClassificationFlags |= aClassificationFlags;
-   }
- }
- 
- static bool isSecureOrTrustworthyURL(nsIURI* aURI) {
+@@ -328,6 +341,67 @@
    return aURI->SchemeIs("https") ||
           (StaticPrefs::network_http_encoding_trustworthy_is_https() &&
            nsMixedContentBlocker::IsPotentiallyTrustworthyLoopbackURL(aURI));
@@ -776,17 +610,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  }
  
  nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
-                                nsProxyInfo* aProxyInfo,
-                                uint32_t aProxyResolveFlags, nsIURI* aProxyURI,
-                                uint64_t aChannelId, nsILoadInfo* aLoadInfo) {
-   LOG1(("HttpBaseChannel::Init [this=%p]\n", this));
- 
-@@ -2109,16 +2183,17 @@
-   // Verify header names are valid HTTP tokens and header values are reasonably
-   // close to whats allowed in RFC 2616.
-   if (!nsHttp::IsValidToken(flatHeader) ||
-       !nsHttp::IsReasonableHeaderValue(flatValue)) {
-     return NS_ERROR_INVALID_ARG;
+@@ -2135,6 +2209,7 @@
    }
  
    // Mark that the User-Agent header has been modified.
@@ -794,17 +618,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
    if (nsHttp::ResolveAtom(aHeader) == nsHttp::User_Agent) {
      StoreIsUserAgentHeaderModified(true);
    }
- 
-   return mRequestHead.SetHeader(aHeader, flatValue, aMerge, aVariety);
- }
- 
- NS_IMETHODIMP
-@@ -2147,16 +2222,17 @@
- 
-   // Verify header names are valid HTTP tokens and header values are reasonably
-   // close to whats allowed in RFC 2616.
-   if (!nsHttp::IsValidToken(flatHeader)) {
-     return NS_ERROR_INVALID_ARG;
+@@ -2173,6 +2248,7 @@
    }
  
    // Mark that the User-Agent header has been modified.
@@ -812,17 +626,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
    if (nsHttp::ResolveAtom(aHeader) == nsHttp::User_Agent) {
      StoreIsUserAgentHeaderModified(true);
    }
- 
-   return mRequestHead.SetEmptyHeader(aHeader);
- }
- 
- NS_IMETHODIMP
-@@ -5431,16 +5507,17 @@
-     // Such as nsHttpChannel and InterceptedChannel.
-     // Even thought InterceptedChannel itself doesn't require these information,
-     // it may still be necessary for the following redirections.
-     // E.g. nsHttpChannel -> InterceptedChannel -> nsHttpChannel
-     RefPtr<HttpBaseChannel> realChannel;
+@@ -5475,6 +5551,7 @@
      CallQueryInterface(newChannel, realChannel.StartAssignment());
      if (realChannel) {
        realChannel->SetTopWindowURI(mTopWindowURI);
@@ -830,17 +634,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
  
        realChannel->StoreTaintedOriginFlag(
            ShouldTaintReplacementChannelOrigin(newChannel, redirectFlags));
-     }
- 
-     // update the DocumentURI indicator since we are being redirected.
-     // if this was a top-level document channel, then the new channel
-     // should have its mDocumentURI point to newURI; otherwise, we
-@@ -5501,17 +5578,18 @@
-       (void)cacheInfoChan->SetForceValidateCacheContent(true);
-     }
-   }
- 
-   if (redirectFlags & (nsIChannelEventSink::REDIRECT_INTERNAL |
+@@ -5545,7 +5622,8 @@
                         nsIChannelEventSink::REDIRECT_STS_UPGRADE)) {
      // Copy non-origin related headers to the new channel.
      nsCOMPtr<nsIHttpHeaderVisitor> visitor =
@@ -850,11 +644,6 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/H
      rv = mRequestHead.VisitHeaders(visitor);
      MOZ_ASSERT(NS_SUCCEEDED(rv));
    }
- 
-   // we need to strip Authentication headers for cross-origin requests
-   // Ref: https://fetch.spec.whatwg.org/#http-redirect-fetch
-   nsAutoCString authHeader;
-   if (NS_SUCCEEDED(
 diff --git a/netwerk/protocol/http/HttpBaseChannel.h b/netwerk/protocol/http/HttpBaseChannel.h
 --- a/netwerk/protocol/http/HttpBaseChannel.h
 +++ b/netwerk/protocol/http/HttpBaseChannel.h
@@ -879,7 +668,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.h b/netwerk/protocol/http/Htt
    NS_IMETHOD GetOwner(nsISupports** aOwner) override;
    NS_IMETHOD SetOwner(nsISupports* aOwner) override;
    NS_IMETHOD GetLoadInfo(nsILoadInfo** aLoadInfo) override;
-@@ -813,16 +817,17 @@
+@@ -821,16 +825,17 @@
    nsCString mMatchedFullHash;
  
    nsTArray<nsCString> mMatchedTrackingLists;
@@ -900,12 +689,7 @@ diff --git a/netwerk/protocol/http/HttpBaseChannel.h b/netwerk/protocol/http/Htt
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
-@@ -51,16 +51,17 @@
-     "AltSvcTransactionParent.h",
-     "BackgroundChannelRegistrar.h",
-     "BackgroundDataBridgeChild.h",
-     "BackgroundDataBridgeParent.h",
-     "CacheControlParser.h",
+@@ -50,6 +50,7 @@
      "CacheEntryWriteHandleChild.h",
      "CacheEntryWriteHandleParent.h",
      "ClassOfService.h",
@@ -913,15 +697,10 @@ diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
      "EarlyHintPreloader.h",
      "EarlyHintRegistrar.h",
      "EarlyHintsService.h",
-     "HttpAuthUtils.h",
-     "HttpBackgroundChannelChild.h",
-     "HttpBackgroundChannelParent.h",
-     "HttpBaseChannel.h",
-     "HttpChannelChild.h",
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
 +++ b/netwerk/protocol/http/nsHttpChannel.cpp
-@@ -893,16 +893,20 @@
+@@ -905,16 +905,20 @@
    if (!value.IsEmpty()) {
      SetRequestHeader("Priority"_ns, value, false);
    }
@@ -942,7 +721,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
    // Check to see if we should redirect this channel elsewhere by
    // nsIHttpChannel.redirectTo API request
    if (mAPIRedirectTo) {
-@@ -1883,16 +1887,19 @@
+@@ -1869,16 +1873,19 @@
  
  nsresult nsHttpChannel::SetupChannelForTransaction() {
    LOG((
@@ -962,7 +741,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
    }
  
    StoreUsedNetwork(1);
-@@ -7979,16 +7986,17 @@
+@@ -7999,16 +8006,17 @@
      // represents both user cookies and cookies from cookieService
      mUserSetCookieHeader = std::move(cookieHeader);
    }
@@ -983,7 +762,7 @@ diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsH
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 --- a/netwerk/protocol/http/nsHttpHandler.cpp
 +++ b/netwerk/protocol/http/nsHttpHandler.cpp
-@@ -767,20 +767,22 @@
+@@ -752,20 +752,22 @@
      return value->get<std::string>();
    }
    return std::nullopt;

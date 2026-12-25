@@ -1,7 +1,7 @@
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -5085,16 +5085,17 @@
+@@ -5203,16 +5203,17 @@
    }
    if (mPresShell) {
      // Fullscreen selector results change with the policy even if the native
@@ -22,12 +22,7 @@ diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
 --- a/dom/events/EventStateManager.cpp
 +++ b/dom/events/EventStateManager.cpp
-@@ -8,16 +8,17 @@
- #include "IMEContentObserver.h"
- #include "RemoteDragStartData.h"
- #include "Units.h"
- #include "WheelHandlingHelper.h"
- #include "imgIContainer.h"
+@@ -13,6 +13,7 @@
  #include "mozilla/AppShutdown.h"
  #include "mozilla/AsyncEventDispatcher.h"
  #include "mozilla/Attributes.h"
@@ -35,17 +30,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
  #include "mozilla/ConnectedAncestorTracker.h"
  #include "mozilla/EditorBase.h"
  #include "mozilla/EventDispatcher.h"
- #include "mozilla/EventForwards.h"
- #include "mozilla/FocusModel.h"
- #include "mozilla/HTMLEditor.h"
- #include "mozilla/Hal.h"
- #include "mozilla/IMEStateManager.h"
-@@ -1198,20 +1199,27 @@
-       // event was sent twice into child process of content.
-       // (From specific widget code (sending is not permanent) and
-       // from ESM::DispatchMouseOrPointerBoundaryEvent (sending is permanent)).
-       // IsCrossProcessForwardingStopped() helps to suppress sending accidental
-       // event from widget code.
+@@ -1227,10 +1228,17 @@
        aEvent->StopCrossProcessForwarding();
        break;
      case eMouseExitFromWidget:
@@ -64,20 +49,12 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
            mouseEvent->mFlags.mOnlySystemGroupDispatchInContent &&
            mPresContext->Document()->ShouldMaskWindowActivity()) {
          mCloakfoxMouseEntryFromOutside = true;
-         mCloakfoxPointerEntryFromOutside = true;
-       }
-       // If this is a remote frame, we receive eMouseExitFromWidget from the
-       // parent the mouse exits our content. Since the parent may update the
-       // cursor while the mouse is outside our frame, and since PuppetWidget
-@@ -4847,17 +4855,31 @@
-   // as if the new presentation is resized, a new element may be hovered.
-   ResetHoverState();
- 
+@@ -4878,9 +4886,23 @@
    mMouseEnterLeaveHelper = nullptr;
    mPointersEnterLeaveHelper.Clear();
    PointerEventHandler::NotifyDestroyPresContext(presContext);
- }
- 
++}
++
 +void EventStateManager::RefreshCloakfoxHoverState() {
 +  if (!mPresContext->Document()->ShouldMaskWindowActivity()) {
 +    if (mCloakfoxHoverRetained) {
@@ -89,24 +66,14 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
 +    mCloakfoxMouseEntryFromOutside = false;
 +    mCloakfoxPointerEntryFromOutside = false;
 +  }
-+}
-+
+ }
+ 
  void EventStateManager::ResetHoverState() {
 +  mCloakfoxHoverRetained = false;
    if (mHoverContent) {
      SetContentState(nullptr, ElementState::HOVER);
    }
- }
- 
- void EventStateManager::SetPresContext(nsPresContext* aPresContext) {
-   mPresContext = aPresContext;
- }
-@@ -5364,16 +5386,18 @@
-   // Then, when the event is synthesized by a test API and handled in a remote
-   // process, it won't be ignored.  See PresShell::HandleEvent().
-   newEvent->mFlags.mIsSynthesizedForTests =
-       aMouseEvent->mFlags.mIsSynthesizedForTests;
-   // Preserve the page-boundary policy while forwarding exits through the
+@@ -5398,6 +5420,8 @@
    // OOP-frame ancestor chain. DOM dispatch rechecks the live document policy.
    newEvent->mFlags.mOnlySystemGroupDispatchInContent =
        aMouseEvent->mFlags.mOnlySystemGroupDispatchInContent;
@@ -115,17 +82,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
  
    newEvent->mRelatedTarget = aRelatedTarget;
    newEvent->mRefPoint = aMouseEvent->mRefPoint;
-   newEvent->mModifiers = aMouseEvent->mModifiers;
-   newEvent->mInputSource = aMouseEvent->mInputSource;
-   newEvent->pointerId = aMouseEvent->pointerId;
-   newEvent->mMovement = aMouseEvent->mMovement;
-   // NOTE: If you need to change this if-expression, you need to update
-@@ -5509,30 +5533,50 @@
-       if (aMessage == eMouseOut) {
-         // For remote content, send a puppet widget mouse exit event.
-         UniquePtr<WidgetMouseEvent> remoteEvent =
-             CreateMouseOrPointerWidgetEvent(aMouseEvent, eMouseExitFromWidget,
-                                             relatedContent);
+@@ -5543,6 +5567,11 @@
          remoteEvent->mExitFrom = Some(WidgetMouseEvent::ePuppet);
          remoteEvent->mFlags.mOnlySystemGroupDispatchInContent =
              remotePrivateBoundary;
@@ -137,14 +94,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
  
          // mCurrentTarget is set to the new target, so we must reset it to the
          // old target and then dispatch a cross-process event. (mCurrentTarget
-         // will be set back below.) HandleCrossProcessEvent will query for the
-         // proper target via GetEventTarget which will return mCurrentTarget.
-         mCurrentTarget = mPresContext->GetPrimaryFrameFor(targetContent);
-         HandleCrossProcessEvent(remoteEvent.get(), &status);
-       } else if (aMessage == eMouseOver) {
-         UniquePtr<WidgetMouseEvent> remoteEvent =
-             CreateMouseOrPointerWidgetEvent(aMouseEvent, eMouseEnterIntoWidget,
-                                             relatedContent);
+@@ -5558,6 +5587,21 @@
          remoteEvent->mFlags.mOnlySystemGroupDispatchInContent =
              remotePrivateBoundary;
          HandleCrossProcessEvent(remoteEvent.get(), &status);
@@ -166,17 +116,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
        }
      }
    }
- 
-   mCurrentTargetContent = nullptr;
-   mCurrentTarget = previousTarget;
- 
-   return targetWidget.forget();
-@@ -5635,36 +5679,49 @@
-       if (nsIDocShell* docshell = bc->GetDocShell()) {
-         if (RefPtr<nsPresContext> presContext = docshell->GetPresContext()) {
-           EventStateManager* kidESM = presContext->EventStateManager();
-           // Not moving into any element in this subdocument
-           MOZ_LOG(logModule, LogLevel::Info,
+@@ -5670,6 +5714,11 @@
                    ("Notifying child EventStateManager (%p) of \"out\" "
                     "event...",
                     kidESM));
@@ -188,11 +128,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
            kidESM->NotifyMouseOut(aMouseEvent, nullptr);
          }
        }
-     }
-   }
-   // That could have caused DOM events which could wreak havoc. Reverify
-   // things and be careful.
-   if (!wrapper->GetDeepestLeaveEventTarget()) {
+@@ -5681,6 +5730,12 @@
      return;
    }
  
@@ -205,7 +141,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
    wrapper->WillDispatchOutAndOrLeaveEvent();
  
    // Don't touch hover state if aMovingInto is non-null.  Caller will update
-   // hover state itself, and we have optimizations for hover switching between
+@@ -5688,8 +5743,10 @@
    // two nearby elements both deep in the DOM tree that would be defeated by
    // switching the hover state to null here.
    if (!aMovingInto && (!isPointer || aMouseEvent->InputSourceSupportsHover())) {
@@ -218,17 +154,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
    }
  
    EnterLeaveDispatcher leaveDispatcher(
-       this, wrapper->GetDeepestLeaveEventTarget(), aMovingInto, aMouseEvent,
-       isPointer ? ePointerLeave : eMouseLeave);
- 
-   // "out" events hould be fired only when the deepest "leave" event target
-   // is the last "over" event target.
-@@ -5685,17 +5742,17 @@
-            wrapper->GetDeepestLeaveEventTarget()
-                ? ToString(*wrapper->GetDeepestLeaveEventTarget()).c_str()
-                : "nullptr",
-            wrapper->GetDeepestLeaveEventTarget()));
-   leaveDispatcher.Dispatch();
+@@ -5720,7 +5777,7 @@
  
    MOZ_LOG(logModule, LogLevel::Info,
            ("Dispatched \"out\" and/or \"leave\" events"));
@@ -237,17 +163,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
  }
  
  void EventStateManager::RecomputeMouseEnterStateForRemoteFrame(
-     Element& aElement) {
-   if (!mMouseEnterLeaveHelper ||
-       mMouseEnterLeaveHelper->GetDeepestLeaveEventTarget() != &aElement) {
-     return;
-   }
-@@ -5708,21 +5765,35 @@
- void EventStateManager::NotifyMouseOver(WidgetMouseEvent* aMouseEvent,
-                                         nsIContent* aContent) {
-   NS_ASSERTION(aContent, "Mouse must be over something");
- 
-   const bool isPointer = aMouseEvent->mClass == ePointerEventClass;
+@@ -5743,11 +5800,25 @@
    LogModule* const logModule =
        isPointer ? sPointerBoundaryLog : sMouseBoundaryLog;
  
@@ -274,17 +190,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
      return;
    }
  
-   // Before firing "over" and "enter" events, check for recursion
-   if (wrapper->IsDispatchingOverEventOn(aContent)) {
-     return;
-   }
- 
-@@ -5745,35 +5816,38 @@
-                  "event...",
-                  parentESM.get()));
-         parentESM->NotifyMouseOver(aMouseEvent, docContent);
-       }
-     }
+@@ -5780,7 +5851,7 @@
    }
    // Firing the DOM event in the parent document could cause all kinds
    // of havoc.  Reverify and take care.
@@ -293,14 +199,7 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
      return;
    }
  
-   // Remember the deepest leave event target as the related content for the
-   // DispatchMouseOrPointerBoundaryEvent() call below, since NotifyMouseOut()
-   // resets it, bug 298477.
-   nsCOMPtr<nsIContent> deepestLeaveEventTarget =
-       wrapper->GetDeepestLeaveEventTarget();
- 
-   EnterLeaveDispatcher enterDispatcher(this, aContent, deepestLeaveEventTarget,
-                                        aMouseEvent,
+@@ -5795,10 +5866,13 @@
                                         isPointer ? ePointerEnter : eMouseEnter);
  
    if (!isPointer || aMouseEvent->InputSourceSupportsHover()) {
@@ -315,11 +214,6 @@ diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
  
    wrapper->WillDispatchOverAndEnterEvent(aContent);
  
-   // Fire mouseover
-   // XXX If aContent has already been removed from the DOM tree, what should we
-   // do? At least, dispatching `mouseover` on it is odd.
-   MOZ_LOG(logModule, LogLevel::Info,
-           ("Dispatching %s event to %s (%p)",
 diff --git a/dom/events/EventStateManager.h b/dom/events/EventStateManager.h
 --- a/dom/events/EventStateManager.h
 +++ b/dom/events/EventStateManager.h
@@ -364,7 +258,7 @@ diff --git a/dom/events/EventStateManager.h b/dom/events/EventStateManager.h
    nsIFrame* GetEventTarget();
    nsIContent* GetExplicitEventTargetContent(const WidgetEvent* = nullptr);
    nsIContent* GetEventTargetContent(const WidgetEvent* = nullptr);
-@@ -1487,16 +1490,17 @@
+@@ -1496,16 +1499,17 @@
    bool mShouldAlwaysUseLineDeltas : 1;
    bool mShouldAlwaysUseLineDeltasInitialized : 1;
  
@@ -385,7 +279,7 @@ diff --git a/dom/events/EventStateManager.h b/dom/events/EventStateManager.h
 diff --git a/dom/ipc/BrowserBridgeParent.cpp b/dom/ipc/BrowserBridgeParent.cpp
 --- a/dom/ipc/BrowserBridgeParent.cpp
 +++ b/dom/ipc/BrowserBridgeParent.cpp
-@@ -218,17 +218,25 @@
+@@ -222,17 +222,25 @@
  
  IPCResult BrowserBridgeParent::RecvBeginDestroy() {
    Destroy();
@@ -415,7 +309,7 @@ diff --git a/dom/ipc/BrowserBridgeParent.cpp b/dom/ipc/BrowserBridgeParent.cpp
 diff --git a/widget/MouseEvents.h b/widget/MouseEvents.h
 --- a/widget/MouseEvents.h
 +++ b/widget/MouseEvents.h
-@@ -503,16 +503,19 @@
+@@ -528,16 +528,19 @@
    Maybe<ExitFrom> mExitFrom;
  
    // mClickCount may be non-zero value when mMessage is eMouseDown, eMouseUp,
@@ -435,7 +329,7 @@ diff --git a/widget/MouseEvents.h b/widget/MouseEvents.h
  
    // Whether the event shouldn't cause click event.
    bool mClickEventPrevented = false;
-@@ -550,16 +553,17 @@
+@@ -575,16 +578,17 @@
    void AssignMouseEventDataOnly(const WidgetMouseEvent& aEvent) {
      // NOTE: Intentionally not copying mClickTarget, it should only be used by
      //       the original mouseup event to dispatch the click event.

@@ -1,6 +1,7 @@
+diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
 --- a/dom/canvas/CanvasRenderingContext2D.cpp
 +++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -56,6 +56,7 @@
+@@ -57,6 +57,7 @@
  #include "mozilla/ServoCSSParser.h"
  #include "mozilla/ServoStyleSet.h"
  #include "mozilla/StaticPrefs_browser.h"
@@ -8,10 +9,12 @@
  #include "mozilla/StaticPrefs_gfx.h"
  #include "mozilla/TimeStamp.h"
  #include "mozilla/UniquePtr.h"
-@@ -1756,10 +1757,55 @@
-   return false;
- }
+@@ -1799,13 +1800,58 @@
+   }
  
+   return false;
++}
++
 +// Experimental additive glyph protection. Extraction and metric privacy remain
 +// independent, including for unsupported non-text rendering operations.
 +static uint32_t CloakfoxGlyphPolicySeed(const nlohmann::json& aConfig,
@@ -46,8 +49,8 @@
 +  mGlyphPrivacySeed = CloakfoxGlyphPolicySeed(
 +      config, CloakfoxSiteSeed::Derive(userContextId, "canvas:seed",
 +                                     GetCookieJarSettings()));
-+}
-+
+ }
+ 
 +gfx::Point CanvasRenderingContext2D::GlyphPrivacyOffset() const {
 +  // A live master-off always wins; opt-in and identity remain frozen for this
 +  // context through bitmap resets, save/restore and worker ownership.
@@ -59,22 +62,21 @@
  bool CanvasRenderingContext2D::EnsureTarget(ErrorResult& aError,
                                              const gfx::Rect* aCoveredRect,
                                              bool aWillClear,
-                                             bool aSkipTransform) {
+                                             bool aSkipTransform,
+                                             bool aPreferAcceleration) {
 +  CaptureGlyphPrivacyPolicy();
    if (HasErrorState(aError, false)) {
      return false;
    }
-@@ -2260,6 +2306,9 @@
- CanvasRenderingContext2D::SetContextOptions(JSContext* aCx,
-                                             JS::Handle<JS::Value> aOptions,
-                                             ErrorResult& aRvForDictionaryInit) {
-+  // The owner is assigned before context options, including OffscreenCanvas.
-+  // Capture even without explicit options or any drawing/target allocation.
+@@ -2308,6 +2354,7 @@
+ NS_IMETHODIMP
+ CanvasRenderingContext2D::SetContextOptions(
+     const CanvasRenderingContextOptions& aOptions) {
 +  CaptureGlyphPrivacyPolicy();
-   if (aOptions.isNullOrUndefined()) {
-     return NS_OK;
-   }
-@@ -5093,6 +5142,7 @@
+   // This shouldn't be called before drawing starts, so there should be no
+   // drawtarget yet
+   MOZ_ASSERT(!mTarget);
+@@ -5157,6 +5204,7 @@
                        : Style::STROKE;
      const ContextState& state = mCtx->CurrentState();
  
@@ -82,7 +84,7 @@
      gfx::Rect bounds;
      if (needBounds) {
        bounds = ToRect(mBoundingBox);
-@@ -5101,6 +5151,9 @@
+@@ -5165,6 +5213,9 @@
          bounds.Inflate(state.lineWidth / 2.0);
        }
        bounds = mDrawTarget->GetTransform().TransformBounds(bounds);
@@ -92,7 +94,7 @@
      }
  
      AdjustedTarget target(mCtx, bounds.IsEmpty() ? nullptr : &bounds, false);
-@@ -5108,6 +5161,13 @@
+@@ -5172,6 +5223,13 @@
        return;
      }
  
@@ -104,9 +106,18 @@
 +      target->SetTransform(target->GetTransform().PostTranslate(glyphOffset));
 +    }
      gfxContext thebes(target, /* aPreserveTransform */ true);
-     gfxTextRun::DrawParams params(&thebes, mPaletteCache);
+     gfxTextRun::DrawParams params(&thebes, mPaletteValueSet);
  
-@@ -5504,11 +5564,13 @@
+@@ -5538,7 +5596,7 @@
+         -processor.mBoundingBox.Y() * metricScale - baselineAnchor;
+     double actualBoundingBoxDescent =
+         processor.mBoundingBox.YMost() * metricScale + baselineAnchor;
+-    return std::make_unique<TextMetrics>(
++    return std::make_unique<TextMetrics>(
+         totalWidth * metricScale, actualBoundingBoxLeft * metricScale,
+         actualBoundingBoxRight * metricScale,
+         fontMetrics.maxAscent - baselineAnchor,   // fontBBAscent
+@@ -5570,11 +5628,13 @@
    MOZ_ASSERT(IsTargetValid());
  
    Matrix oldTransform = mTarget->GetTransform();
@@ -120,7 +131,7 @@
      Matrix newTransform = oldTransform;
  
      // Translate so that the anchor point is at 0,0, then scale and then
-@@ -5543,7 +5605,7 @@
+@@ -5609,7 +5669,7 @@
    }
  
    if (aOp == CanvasRenderingContext2D::TextDrawOperation::FILL &&
@@ -131,7 +142,7 @@
      Redraw();
 --- a/dom/canvas/CanvasRenderingContext2D.h
 +++ b/dom/canvas/CanvasRenderingContext2D.h
-@@ -521,6 +521,8 @@
+@@ -527,6 +527,8 @@
  
    virtual void SetOpaqueValueFromOpaqueAttr(bool aOpaqueAttrValue) override;
    bool GetIsOpaque() override { return mOpaque; }
@@ -140,7 +151,7 @@
    void ResetBitmap(bool aFreeBuffer);
    void ResetBitmap() override { ResetBitmap(true); }
  
-@@ -816,6 +818,10 @@
+@@ -838,6 +840,10 @@
     * existing dimensions will be left unchanged.
     */
    void ClearTarget(int32_t aWidth = -1, int32_t aHeight = -1);

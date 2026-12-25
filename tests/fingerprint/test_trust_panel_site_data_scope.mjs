@@ -13,7 +13,7 @@ for (const scope of ['container', 'all', 'invalid']) {
   test(`Trust Panel scope: ${scope}`, async () => {
     const start = source.indexOf('  async #clearSiteData()');
     assert.ok(start > 0, 'scoped async clear handler exists');
-    const method = source.slice(start, source.indexOf('\n  #toggleTrackingProtection', start)).replaceAll('this.#', 'this._').replace('#clearSiteData', 'clearSiteData');
+    const method = source.slice(start, source.indexOf('\n  #cancelClearSiteData', start)).replaceAll('this.#', 'this._').replace('#clearSiteData', 'clearSiteData');
     const calls = [];
     const browser = {};
     const context = {
@@ -22,6 +22,8 @@ for (const scope of ['container', 'all', 'invalid']) {
       SiteDataManager: { remove: async domain => calls.push(['all', domain]), updateSites: async () => {} },
       Services: { clearData: { deleteDataFromSite: (site, pattern, _user, flags, done) => { calls.push(['container', site, JSON.parse(JSON.stringify(pattern)), flags]); done(0); } } },
       Ci: { nsIClearDataService: { CLEAR_COOKIES: 1, CLEAR_DOM_STORAGES: 2, CLEAR_NETWORK_CACHE: 4, CLEAR_IMAGE_CACHE: 8, CLEAR_JS_CACHE: 16, CLEAR_CSS_CACHE: 32 } },
+      Glean: {trustpanel: {clearCookiesConfirmed: {record() {}}}},
+      CLOSING_REASONS: {SITE_DATA_CLEARED: 'site-data-cleared'},
       console,
     };
     const handler = vm.runInNewContext(`({${method}})`, context);

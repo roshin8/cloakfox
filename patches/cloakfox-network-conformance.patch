@@ -19,7 +19,7 @@ diff --git a/netwerk/protocol/http/Http2Session.cpp b/netwerk/protocol/http/Http
        mConcurrent(0),
        mServerPushedResources(0),
        mServerInitialStreamWindow(kDefaultRwin),
-@@ -1871,16 +1872,169 @@
+@@ -1898,16 +1899,169 @@
    }
  
    self->mInputFrameDataStream->SetRecvdReset(true);
@@ -189,7 +189,7 @@ diff --git a/netwerk/protocol/http/Http2Session.cpp b/netwerk/protocol/http/Http
            self->mInputFrameID));
      return self->SessionError(PROTOCOL_ERROR);
    }
-@@ -1911,114 +2065,18 @@
+@@ -1938,114 +2092,18 @@
      uint8_t* setting =
          reinterpret_cast<uint8_t*>(self->mInputFrameBuffer.get()) +
          kFrameHeaderBytes + index * 6;
@@ -306,7 +306,7 @@ diff --git a/netwerk/protocol/http/Http2Session.cpp b/netwerk/protocol/http/Http
      self->GenerateSettingsAck();
    } else if (self->mWaitingForSettingsAck) {
      self->mGoAwayOnPush = true;
-@@ -3950,16 +4008,25 @@
+@@ -3991,16 +4049,25 @@
  nsresult Http2Session::ConfirmTLSProfile() {
    if (mTLSProfileConfirmed) {
      return NS_OK;
@@ -335,7 +335,7 @@ diff --git a/netwerk/protocol/http/Http2Session.cpp b/netwerk/protocol/http/Http
 diff --git a/netwerk/protocol/http/Http2Session.h b/netwerk/protocol/http/Http2Session.h
 --- a/netwerk/protocol/http/Http2Session.h
 +++ b/netwerk/protocol/http/Http2Session.h
-@@ -291,16 +291,18 @@
+@@ -292,16 +292,18 @@
  
    uint32_t GetServerInitialStreamWindow() { return mServerInitialStreamWindow; }
  
@@ -354,7 +354,7 @@ diff --git a/netwerk/protocol/http/Http2Session.h b/netwerk/protocol/http/Http2S
  
    // Streams need access to these
    uint32_t SendingChunkSize() { return mSendingChunkSize; }
-@@ -528,16 +530,17 @@
+@@ -533,16 +535,17 @@
    bool mCleanShutdown;
  
    // the session received the opening SETTINGS frame from the server
@@ -375,31 +375,16 @@ diff --git a/netwerk/protocol/http/Http2Session.h b/netwerk/protocol/http/Http2S
 diff --git a/netwerk/socket/neqo_glue/src/lib.rs b/netwerk/socket/neqo_glue/src/lib.rs
 --- a/netwerk/socket/neqo_glue/src/lib.rs
 +++ b/netwerk/socket/neqo_glue/src/lib.rs
-@@ -36,17 +36,17 @@
- use neqo_http3::{
-     connect_udp::ClientSession as _, features::extended_connect::session,
-     webtransport::ClientSession as _, ConnectUdpEvent, Error as Http3Error, H3FingerprintProfile, Http3Client,
-     Http3ClientEvent, Http3Parameters, Http3State, Priority, WebTransportEvent,
- };
+@@ -39,7 +39,7 @@
  use neqo_transport::{
      stream_id::StreamType, streams::SendGroupId, CongestionControl, Connection,
-     ConnectionParameters, Error as TransportError, HyStartCssBaseline, Output, OutputBatch,
--    RandomConnectionIdGenerator, SlowStart, Stats as TransportStats, StreamDataLimit, StreamId,
-+    ConnectionIdGenerator, EmptyConnectionIdGenerator, RandomConnectionIdGenerator, SlowStart, Stats as TransportStats, StreamDataLimit, StreamId,
-     Version,
+     ConnectionParameters, DatagramQueueOutcome, Error as TransportError, HyStartCssBaseline,
+-    Output, OutputBatch, RandomConnectionIdGenerator, SlowStart, Stats as TransportStats,
++    Output, OutputBatch, ConnectionIdGenerator, EmptyConnectionIdGenerator, RandomConnectionIdGenerator, SlowStart, Stats as TransportStats,
+     StreamDataLimit, StreamId, Version,
  };
  use nserror::{
-     nsresult, NS_BASE_STREAM_WOULD_BLOCK, NS_ERROR_CONNECTION_REFUSED,
-     NS_ERROR_DOM_INVALID_HEADER_NAME, NS_ERROR_FILE_ALREADY_EXISTS, NS_ERROR_ILLEGAL_VALUE,
-     NS_ERROR_INVALID_ARG, NS_ERROR_NET_HTTP3_PROTOCOL_ERROR, NS_ERROR_NET_INTERRUPT,
-     NS_ERROR_NET_RESET, NS_ERROR_NET_TIMEOUT, NS_ERROR_NOT_AVAILABLE, NS_ERROR_NOT_CONNECTED,
-     NS_ERROR_OUT_OF_MEMORY, NS_ERROR_SOCKET_ADDRESS_IN_USE, NS_ERROR_UNEXPECTED, NS_OK,
-@@ -539,20 +539,24 @@
-             params = params.idle_timeout(Duration::from_millis(10));
-         }
- 
-         // Cloakfox: H3 fingerprint profile resolved per-container in C++
-         // (Http3Session) from captured connection metadata and passed in.
+@@ -550,10 +550,14 @@
          let fp_profile = H3FingerprintProfile::from_pref(fingerprint_profile);
  
          if fp_profile == H3FingerprintProfile::Chrome {
@@ -418,27 +403,23 @@ diff --git a/netwerk/socket/neqo_glue/src/lib.rs b/netwerk/socket/neqo_glue/src/
                  .max_streams(StreamType::BiDi, 100)
                  .max_streams(StreamType::UniDi, 103)
                  .reliable_stream_reset(false);
-         }
- 
-         // Cloakfox: the Chrome/Safari H3 SETTINGS arms advertise
-         // SETTINGS_QPACK_BLOCKED_STREAMS=100 (settings.rs). That value tells the
-         // peer how many streams our DECODER tolerates being blocked on the
-@@ -572,20 +576,27 @@
-             .max_table_size_decoder(max_table_size)
-             .max_blocked_streams(effective_blocked_streams)
-             .connection_parameters(params)
+@@ -581,15 +585,19 @@
              .webtransport(webtransport)
              .connect(true)
              .http3_datagram(true)
-             .fingerprint_profile(fp_profile);
- 
+-            .fingerprint_profile(fp_profile)
+-            .send_initial_priority_update(static_prefs::pref!(
+-                "network.http.http3.send_initial_priority_update"
+-            ));
++            .fingerprint_profile(fp_profile);
++
 +        let cid_generator: Rc<RefCell<dyn ConnectionIdGenerator>> =
 +            if fp_profile == H3FingerprintProfile::Chrome {
 +                Rc::new(RefCell::new(EmptyConnectionIdGenerator {}))
 +            } else {
 +                Rc::new(RefCell::new(RandomConnectionIdGenerator::new(3)))
 +            };
-+
+ 
          let Ok(mut conn) = Connection::new_client(
              origin_conv,
              &[alpn_conv],
@@ -447,15 +428,10 @@ diff --git a/netwerk/socket/neqo_glue/src/lib.rs b/netwerk/socket/neqo_glue/src/
              local,
              remote,
              http3_settings.get_connection_parameters().clone(),
-             Instant::now(),
-         ) else {
-             return Err(NS_ERROR_INVALID_ARG);
-         };
- 
 diff --git a/security/manager/ssl/CommonSocketControl.cpp b/security/manager/ssl/CommonSocketControl.cpp
 --- a/security/manager/ssl/CommonSocketControl.cpp
 +++ b/security/manager/ssl/CommonSocketControl.cpp
-@@ -122,16 +122,22 @@
+@@ -123,16 +123,22 @@
  
  NS_IMETHODIMP
  CommonSocketControl::AsyncStartTLS(JSContext* aCx,
@@ -481,7 +457,7 @@ diff --git a/security/manager/ssl/CommonSocketControl.cpp b/security/manager/ssl
 diff --git a/security/manager/ssl/NSSSocketControl.cpp b/security/manager/ssl/NSSSocketControl.cpp
 --- a/security/manager/ssl/NSSSocketControl.cpp
 +++ b/security/manager/ssl/NSSSocketControl.cpp
-@@ -170,16 +170,32 @@
+@@ -171,16 +171,32 @@
    mIsFullHandshake = false;  // reset for next handshake on this connection
  
    if (mTlsHandshakeCallback) {
@@ -562,7 +538,7 @@ diff --git a/security/manager/ssl/nsITLSSocketControl.idl b/security/manager/ssl
 diff --git a/security/manager/ssl/nsNSSIOLayer.cpp b/security/manager/ssl/nsNSSIOLayer.cpp
 --- a/security/manager/ssl/nsNSSIOLayer.cpp
 +++ b/security/manager/ssl/nsNSSIOLayer.cpp
-@@ -1585,16 +1585,24 @@
+@@ -1588,16 +1588,24 @@
    }
  
    // Include a modest set of named groups in supported_groups and determine how
@@ -587,7 +563,7 @@ diff --git a/security/manager/ssl/nsNSSIOLayer.cpp b/security/manager/ssl/nsNSSI
      namedGroups.AppendElement(ssl_grp_kem_mlkem768x25519);
      additional_shares += 1;
    }
-@@ -1731,16 +1739,17 @@
+@@ -1734,16 +1742,17 @@
      for (auto cipher : chromeOrder) {
        if (std::find(active.begin(), active.begin() + count, cipher) != active.begin() + count)
          ordered.push_back(cipher);
@@ -608,7 +584,7 @@ diff --git a/security/manager/ssl/nsNSSIOLayer.cpp b/security/manager/ssl/nsNSSI
 diff --git a/security/nss/lib/ssl/ssl.h b/security/nss/lib/ssl/ssl.h
 --- a/security/nss/lib/ssl/ssl.h
 +++ b/security/nss/lib/ssl/ssl.h
-@@ -380,16 +380,23 @@
+@@ -382,16 +382,23 @@
   */
  #define SSL_ENABLE_CH_EXTENSION_PERMUTATION 43
  
@@ -635,7 +611,7 @@ diff --git a/security/nss/lib/ssl/ssl.h b/security/nss/lib/ssl/ssl.h
 diff --git a/security/nss/lib/ssl/ssl3con.c b/security/nss/lib/ssl/ssl3con.c
 --- a/security/nss/lib/ssl/ssl3con.c
 +++ b/security/nss/lib/ssl/ssl3con.c
-@@ -4768,16 +4768,51 @@
+@@ -4766,16 +4766,51 @@
              *scheme = ssl_sig_mldsa87;
              break;
          default:
@@ -687,7 +663,7 @@ diff --git a/security/nss/lib/ssl/ssl3con.c b/security/nss/lib/ssl/ssl3con.c
      for (i = 0; i < ss->ssl3.signatureSchemeCount; ++i) {
          if (scheme == ss->ssl3.signatureSchemes[i]) {
              return PR_TRUE;
-@@ -4812,16 +4847,21 @@
+@@ -4810,16 +4845,21 @@
  SECStatus
  ssl_CheckSignatureSchemeConsistency(sslSocket *ss, SSLSignatureScheme scheme,
                                      CERTSubjectPublicKeyInfo *spki)
@@ -709,7 +685,7 @@ diff --git a/security/nss/lib/ssl/ssl3con.c b/security/nss/lib/ssl/ssl3con.c
      if (spkiScheme != ssl_sig_none) {
          /* The SPKI in the certificate can only be used for a single scheme. */
          if (spkiScheme != scheme ||
-@@ -5408,32 +5448,38 @@
+@@ -5406,32 +5446,38 @@
          rv = sslBuffer_AppendNumber(buf, TLS_FALLBACK_SCSV,
                                      sizeof(ssl3CipherSuite));
          if (rv != SECSuccess) {
@@ -749,7 +725,7 @@ diff --git a/security/nss/lib/ssl/ssl3con.c b/security/nss/lib/ssl/ssl3con.c
      }
  
      if (SSL_ALL_VERSIONS_DISABLED(&ss->vrange) ||
-@@ -10613,29 +10659,54 @@
+@@ -10611,29 +10657,54 @@
      }
      return ssl3_EncodeFilteredSigAlgs(ss, filtered, filteredCount, grease, buf);
  }
@@ -804,7 +780,7 @@ diff --git a/security/nss/lib/ssl/ssl3con.c b/security/nss/lib/ssl/ssl3con.c
      }
  
      /* GREASE SignatureAlgorithms:
-@@ -10643,17 +10714,17 @@
+@@ -10641,17 +10712,17 @@
       * advertise them in the "signature_algorithms" or
       * "signature_algorithms_cert" extensions, if sent [RFC8701, Section 3.1].
       *
@@ -823,7 +799,7 @@ diff --git a/security/nss/lib/ssl/ssl3con.c b/security/nss/lib/ssl/ssl3con.c
              if (rv != SECSuccess) {
                  return SECFailure;
              }
-@@ -12799,16 +12870,24 @@
+@@ -12797,16 +12868,24 @@
          ss->xtnData.nextProto.data) {
          SECITEM_FreeItem(&sid->u.ssl3.alpnSelection, PR_FALSE);
          if (SECITEM_CopyItem(
@@ -1147,31 +1123,16 @@ diff --git a/security/nss/lib/ssl/sslexp.h b/security/nss/lib/ssl/sslexp.h
 diff --git a/security/nss/lib/ssl/sslimpl.h b/security/nss/lib/ssl/sslimpl.h
 --- a/security/nss/lib/ssl/sslimpl.h
 +++ b/security/nss/lib/ssl/sslimpl.h
-@@ -310,16 +310,18 @@
-     unsigned int suppressEndOfEarlyData : 1;
-     unsigned int enableTls13GreaseEch : 1;
-     unsigned int enableTls13BackendEch : 1;
-     unsigned int callExtensionWriterOnEchInner : 1;
-     unsigned int enableEchXtnCompression : 1;
-     unsigned int enableGrease : 1;
+@@ -316,6 +316,8 @@
      unsigned int enableChXtnPermutation : 1;
      unsigned int dbLoadCertChain : 1;
+     unsigned int enablePlaintextResumptionExport : 1;
 +    unsigned int cloakfoxChromeProfile : 1;
 +    unsigned int cloakfoxApplicationSettings : 1;
  } sslOptions;
  
- typedef enum { sslHandshakingUndetermined = 0,
-                sslHandshakingAsClient,
-                sslHandshakingAsServer
- } sslHandshakingType;
- 
  #define SSL_LOCK_RANK_SPEC 255
-@@ -496,16 +498,18 @@
-             /* Signed certificate timestamps received in a TLS extension.
-             ** (used only in client).
-             */
-             SECItem signedCertTimestamps;
- 
+@@ -497,6 +499,8 @@
              /* The ALPN value negotiated in the original connection.
               * Used for TLS 1.3. */
              SECItem alpnSelection;
@@ -1180,17 +1141,7 @@ diff --git a/security/nss/lib/ssl/sslimpl.h b/security/nss/lib/ssl/sslimpl.h
  
              /* This lock is lazily initialized by CacheSID when a sid is first
               * cached. Before then, there is no need to lock anything because
-              * the sid isn't being shared by anything.
-              */
-             PRRWLock *lock;
- 
-             /* The lock must be held while reading or writing these members
-@@ -824,16 +828,17 @@
-      * post-handshake auth is in progress. */
-     PRBool keyUpdateDeferred;
-     tls13KeyUpdateRequest deferredKeyUpdateRequest;
-     /* The identifier of the keyUpdate message that is sent but not yet acknowledged */
-     PRUint64 dtlsHandhakeKeyUpdateMessage;
+@@ -825,6 +829,7 @@
  
      /* ClientHello Extension Permutation state. */
      sslExtensionBuilder *chExtensionPermutation;
@@ -1198,20 +1149,10 @@ diff --git a/security/nss/lib/ssl/sslimpl.h b/security/nss/lib/ssl/sslimpl.h
  
      /* Used by client to store a message that's to be hashed during the HandleServerHello. */
      sslBuffer dtls13ClientMessageBuffer;
- } SSL3HandshakeState;
- 
- #define SSL_ASSERT_HASHES_EMPTY(ss)                                  \
-     do {                                                             \
-         PORT_Assert(ss->ssl3.hs.hashType == handshake_hash_unknown); \
 diff --git a/security/nss/lib/ssl/sslnonce.c b/security/nss/lib/ssl/sslnonce.c
 --- a/security/nss/lib/ssl/sslnonce.c
 +++ b/security/nss/lib/ssl/sslnonce.c
-@@ -195,16 +195,17 @@
-         SECITEM_FreeArray(&sid->peerCertStatus, PR_FALSE);
-     }
- 
-     if (sid->localCert) {
-         CERT_DestroyCertificate(sid->localCert);
+@@ -201,6 +201,7 @@
      }
  
      SECITEM_FreeItem(&sid->u.ssl3.alpnSelection, PR_FALSE);
@@ -1219,20 +1160,12 @@ diff --git a/security/nss/lib/ssl/sslnonce.c b/security/nss/lib/ssl/sslnonce.c
  
      if (freeIt) {
          PORT_ZFree(sid, sizeof(sslSessionID));
-     }
- }
- 
- /* BEWARE: This function gets called for both client and server SIDs !!
-  * Decrement reference count, and
-@@ -778,16 +779,28 @@
-                                &sid->u.ssl3.locked.sessionTicket.ticket) != SECSuccess) {
-         return SECFailure;
-     }
+@@ -764,6 +765,18 @@
      if (!sid->u.ssl3.locked.sessionTicket.ticket.len) {
          PORT_SetError(SEC_ERROR_INVALID_ARGS);
          return SECFailure;
-     }
- 
++    }
++
 +    /* Optional Cloakfox ALPS state follows the existing token. Native tokens
 +     * retain their exact format; old tokens simply have no ALPS state. */
 +    if (reader.offset < reader.buf.len) {
@@ -1243,24 +1176,12 @@ diff --git a/security/nss/lib/ssl/sslnonce.c b/security/nss/lib/ssl/sslnonce.c
 +            return SECFailure;
 +        }
 +        sid->u.ssl3.applicationSettingsNegotiated = PR_TRUE;
-+    }
-+
-     /* At this point we must have read everything. */
-     PORT_Assert(reader.offset == reader.buf.len);
-     if (reader.offset != reader.buf.len) {
-         PORT_SetError(SEC_ERROR_LIBRARY_FAILURE);
-         return SECFailure;
      }
  
-     return SECSuccess;
-@@ -1130,16 +1143,25 @@
-     rv = sslBuffer_AppendVariable(encodedTokenBuf,
-                                   sid->u.ssl3.locked.sessionTicket.ticket.data,
-                                   sid->u.ssl3.locked.sessionTicket.ticket.len,
-                                   2);
-     if (rv != SECSuccess) {
-         return SECFailure;
-     }
+     /* At this point we must have read everything. */
+@@ -1042,6 +1055,15 @@
+                                sid->u.ssl3.locked.sessionTicket.ticket.data,
+                                sid->u.ssl3.locked.sessionTicket.ticket.len, 2);
  
 +    if (sid->u.ssl3.applicationSettingsNegotiated) {
 +        rv = sslBuffer_AppendNumber(encodedTokenBuf, 0xcf, 1);
@@ -1269,54 +1190,33 @@ diff --git a/security/nss/lib/ssl/sslnonce.c b/security/nss/lib/ssl/sslnonce.c
 +                                          sid->u.ssl3.peerApplicationSettings.data,
 +                                          sid->u.ssl3.peerApplicationSettings.len, 2);
 +        }
-+        if (rv != SECSuccess) return SECFailure;
++        if (rv != SECSuccess) goto loser;
 +    }
-     return SECSuccess;
- }
+     rv = SECSuccess;
  
- void
- ssl_CacheExternalToken(sslSocket *ss)
- {
-     PORT_Assert(ss);
-     sslSessionID *sid = ss->sec.ci.sid;
+ loser:
 diff --git a/security/nss/lib/ssl/sslsock.c b/security/nss/lib/ssl/sslsock.c
 --- a/security/nss/lib/ssl/sslsock.c
 +++ b/security/nss/lib/ssl/sslsock.c
-@@ -1030,16 +1030,24 @@
-         case SSL_ENABLE_GREASE:
-             ss->opt.enableGrease = val;
-             break;
+@@ -1032,6 +1032,14 @@
  
          case SSL_ENABLE_CH_EXTENSION_PERMUTATION:
              ss->opt.enableChXtnPermutation = val;
-             break;
- 
++            break;
++
 +        case SSL_CLOAKFOX_APPLICATION_SETTINGS:
 +            ss->opt.cloakfoxApplicationSettings = val;
 +            break;
 +
 +        case SSL_CLOAKFOX_CHROME_PROFILE:
 +            ss->opt.cloakfoxChromeProfile = val;
-+            break;
-+
-         case SSL_DB_LOAD_CERTIFICATE_CHAIN:
-             ss->opt.dbLoadCertChain = val;
              break;
  
-         default:
-             PORT_SetError(SEC_ERROR_INVALID_ARGS);
-             rv = SECFailure;
-     }
-@@ -1196,16 +1204,24 @@
-         case SSL_SUPPRESS_END_OF_EARLY_DATA:
-             val = ss->opt.suppressEndOfEarlyData;
-             break;
-         case SSL_ENABLE_GREASE:
-             val = ss->opt.enableGrease;
-             break;
+         case SSL_DB_LOAD_CERTIFICATE_CHAIN:
+@@ -1201,6 +1209,14 @@
          case SSL_ENABLE_CH_EXTENSION_PERMUTATION:
              val = ss->opt.enableChXtnPermutation;
-+            break;
+             break;
 +
 +        case SSL_CLOAKFOX_APPLICATION_SETTINGS:
 +            val = ss->opt.cloakfoxApplicationSettings;
@@ -1324,27 +1224,14 @@ diff --git a/security/nss/lib/ssl/sslsock.c b/security/nss/lib/ssl/sslsock.c
 +
 +        case SSL_CLOAKFOX_CHROME_PROFILE:
 +            val = ss->opt.cloakfoxChromeProfile;
-             break;
++            break;
          case SSL_DB_LOAD_CERTIFICATE_CHAIN:
              val = ss->opt.dbLoadCertChain;
              break;
-         default:
-             PORT_SetError(SEC_ERROR_INVALID_ARGS);
-             rv = SECFailure;
-     }
-@@ -2498,16 +2514,30 @@
-             return SECFailure;
-         }
-         PORT_Memcpy(buf, ss->xtnData.nextProto.data, ss->xtnData.nextProto.len);
-         *bufLen = ss->xtnData.nextProto.len;
-     } else {
-         *bufLen = 0;
-     }
+@@ -2506,6 +2522,20 @@
+ }
  
-+    return SECSuccess;
-+}
-+
-+SECStatus
+ SECStatus
 +SSLExp_CloakfoxGetApplicationSettings(PRFileDesc *fd, unsigned char *buf,
 +                                    unsigned int *length, unsigned int capacity)
 +{
@@ -1355,32 +1242,21 @@ diff --git a/security/nss/lib/ssl/sslsock.c b/security/nss/lib/ssl/sslsock.c
 +    if (!buf) return SECSuccess; /* Query the required size without allocation. */
 +    if (*length > capacity) { PORT_SetError(SEC_ERROR_OUTPUT_LEN); return SECFailure; }
 +    if (*length) PORT_Memcpy(buf, ss->xtnData.peerApplicationSettings.data, *length);
-     return SECSuccess;
- }
- 
- SECStatus
++    return SECSuccess;
++}
++
++SECStatus
  SSL_SetSRTPCiphers(PRFileDesc *fd,
                     const PRUint16 *ciphers,
                     unsigned int numCiphers)
- {
-@@ -4428,16 +4458,17 @@
-     EXP(EnableTls13BackendEch),
-     EXP(EnableTls13GreaseEch),
-     EXP(SetTls13GreaseEchSize),
-     EXP(EncodeEchConfigId),
-     EXP(GetCurrentEpoch),
-     EXP(GetEchRetryConfigs),
+@@ -4434,6 +4464,7 @@
      EXP(GetExtensionSupport),
      EXP(GetResumptionTokenInfo),
+     EXP(GetResumptionTokenInfoWithFlags),
 +    EXP(CloakfoxGetApplicationSettings),
      EXP(HelloRetryRequestCallback),
      EXP(InstallExtensionHooks),
      EXP(HkdfExtract),
-     EXP(HkdfExpandLabel),
-     EXP(HkdfExpandLabelWithMech),
-     EXP(HkdfVariantExpandLabel),
-     EXP(HkdfVariantExpandLabelWithMech),
-     EXP(KeyUpdate),
 diff --git a/security/nss/lib/ssl/sslt.h b/security/nss/lib/ssl/sslt.h
 --- a/security/nss/lib/ssl/sslt.h
 +++ b/security/nss/lib/ssl/sslt.h
@@ -1424,7 +1300,7 @@ diff --git a/security/nss/lib/ssl/sslt.h b/security/nss/lib/ssl/sslt.h
 diff --git a/security/nss/lib/ssl/tls13con.c b/security/nss/lib/ssl/tls13con.c
 --- a/security/nss/lib/ssl/tls13con.c
 +++ b/security/nss/lib/ssl/tls13con.c
-@@ -4227,17 +4227,18 @@
+@@ -4250,17 +4250,18 @@
      if (rv != SECSuccess) {
          return SECFailure; /* Alert already sent. */
      }
@@ -1444,7 +1320,7 @@ diff --git a/security/nss/lib/ssl/tls13con.c b/security/nss/lib/ssl/tls13con.c
      /* Peer selected a compression algorithm we do not support (and did not advertise). */
      if (!compressionAlgorithmIsSupported) {
          PORT_SetError(SEC_ERROR_CERTIFICATE_COMPRESSION_ALGORITHM_NOT_SUPPORTED);
-@@ -5305,26 +5306,48 @@
+@@ -5328,26 +5329,48 @@
      }
  
      /* Handle the rest of the extensions. */
@@ -1493,7 +1369,7 @@ diff --git a/security/nss/lib/ssl/tls13con.c b/security/nss/lib/ssl/tls13con.c
                          illegal_parameter);
              return SECFailure;
          }
-@@ -6117,16 +6140,28 @@
+@@ -6146,16 +6169,28 @@
      PORT_Assert(!ss->ssl3.hs.clientCertificatePending);
  
      PRBool sendClientCert = !ss->ssl3.sendEmptyCert &&
@@ -1522,7 +1398,7 @@ diff --git a/security/nss/lib/ssl/tls13con.c b/security/nss/lib/ssl/tls13con.c
          /* Don't send verify */
          if (rv != SECSuccess) {
              goto alert_error; /* error code is set. */
-@@ -6644,16 +6679,17 @@
+@@ -6673,16 +6708,17 @@
  } KnownExtensions[] = {
      { ssl_server_name_xtn, _M2(client_hello, encrypted_extensions) },
      { ssl_supported_groups_xtn, _M2(client_hello, encrypted_extensions) },
@@ -1871,21 +1747,10 @@ diff --git a/security/nss/lib/ssl/tls13exthandle.c b/security/nss/lib/ssl/tls13e
  
      xtnData->certificateCompressionAdvertised = PR_TRUE;
      *added = PR_TRUE;
-diff --git a/third_party/rust/neqo-http3/.cargo-checksum.json b/third_party/rust/neqo-http3/.cargo-checksum.json
---- a/third_party/rust/neqo-http3/.cargo-checksum.json
-+++ b/third_party/rust/neqo-http3/.cargo-checksum.json
-@@ -1 +1 @@
--{"files":{"Cargo.toml":"f96a5bf428c752ded6690b400450412f79e3f379e1807855da3514eb88c8359e","benches/common.rs":"0c4478c55542927a49b548beb654012d419f127818dad1fba9412f7f39aa12af","benches/streams_simulated.rs":"ee9345d97a184fa079800e30eb833d3c8087bb7c743a189f81eee80c4887f9e5","benches/streams_walltime.rs":"1a95438925a25a69f522465a024c895c94b62b49d8a1ca7229eed5d19195b7ac","src/buffered_send_stream.rs":"9a6e1b92e113f63386c56062801fa4e4180c94ce99d21ea0aa833f864d23e2f4","src/client_events.rs":"c0052ca00b22c36b03cbeee97f21332b181ac56f10b6cd1c757c5d5b1b81a13a","src/conn_params.rs":"92f859aa2cd7f22c2bd3b064b990b2c262d044ee247c260e732fef5281b81c19","src/connect_udp.rs":"ad195d6d706017837f5c86cc34bf2dab31700bf302bfb41c9a4e41acc8103f6a","src/connection.rs":"0090648c39eee19ed5d2b1e69371cac67591d3388d863fa20c58cdb65805f026","src/connection_client.rs":"5d752d9c7cd76b6f08e175ab2783705f55e013f4c9fb38fa2abfd88dce94a332","src/connection_server.rs":"1366a2720f6a1c1d06a090c5a4e1b24d31d6aacf7689403c563a21bcfb1df964","src/control_stream_local.rs":"d3bad2581e5fa0b4e8df6f331c901e77f3aa2ee6a3e8c60212d27808862d4204","src/control_stream_remote.rs":"91ddac4270329a15eb97c721fa82539ba8bdf6d01fb080743cf198063132f77a","src/features/extended_connect/connect_udp_session.rs":"21617c85aea3d00248e7388e7d72ef0093dfd4b9b2c6b06741fdd5d496afa9ff","src/features/extended_connect/mod.rs":"b041d74a49794e5b244c5e52b47f773224df02cb52e4dfa56d9c5f1900558284","src/features/extended_connect/send_group.rs":"9c167024eb3daf39e54692bb7c3e893f06ede33980a5527a1de83b5d287ca72d","src/features/extended_connect/session.rs":"591bc99e4b77aa17ef0744e77c5fe098dd16f1e7b2b46ff91180af3db02d5c44","src/features/extended_connect/stats.rs":"934f9621d6a95adc26da0320a1ef8ad7cb5ab00254942082625c7ff1afe73335","src/features/extended_connect/tests/mod.rs":"fd6aee37243713e80fc526552f21f0222338cec9890409b6575a2a637b17ec1f","src/features/extended_connect/tests/webtransport/datagrams.rs":"d4e1ebbf4712e4c1f8ac8e616cd6d0ec03d305cc4809ad75fe075917633f38fd","src/features/extended_connect/tests/webtransport/mod.rs":"6c349261d572b8a4b7333c1e8efe0edbc3b9953f4baac2d1f8aa237454ec4587","src/features/extended_connect/tests/webtransport/negotiation.rs":"b26f1d16bda018fd91bd7571b4f9c67bcbd67d4d51875ef06ca1a349e7769b76","src/features/extended_connect/tests/webtransport/sessions.rs":"d4fe6cab787de2167acf50847bc3de056587d22d2ee5ccf8b70e9f9333de9bc4","src/features/extended_connect/tests/webtransport/streams.rs":"7db92fca5bb1c45648e1e950188eb232cbab8931f514ba2ad7ccb7aab26cfb48","src/features/extended_connect/webtransport_session.rs":"dc9de83db77ed0cb0069dad2476e0aa90afb945750885eccb9469c4a8406ca9b","src/features/extended_connect/webtransport_streams.rs":"32186d716cc724835cc0291769b3ed9a5788edd2c16d14b1e6b6ce30edace3d4","src/features/mod.rs":"7ac20291bfff6a05da43c9c87f680e53aa3f6d9d8399242327c3af65edb78ae3","src/frames/capsule.rs":"932b186ad62780f79c983675b77c802308a5ac2dfd4b6ead19c62c73595766ba","src/frames/connect_udp_frame.rs":"a33bfaaa5078431438de6f6983ffe1382e2a81bb9d37c9dc5af358344d53edfe","src/frames/hframe.rs":"64b1e9eae30c7be363746b9c27c2a092d523b236f59b5017c3e68e9c919e0da3","src/frames/mod.rs":"245fddb7626145cfdb2965513dc4b20471cab61e6fb1501e221d2e266357c3c6","src/frames/reader.rs":"936590cc6683386d157f29d940722d6585dad580aa63252681a9f9d40d2237b7","src/frames/tests/hframe.rs":"2fab79aa0613d6c3afeef8c2e73a2806de40af57613e6f7366ecb500689e4433","src/frames/tests/mod.rs":"ccc8155daa62bcedca7e0d7fa003dc78d3db1738ba7873ad9f4946a74b061e8b","src/frames/tests/reader.rs":"988cc282898ff96dca8285efd767543f99abe7fe0a58544186f34e317c268fbf","src/frames/tests/wtframe.rs":"d736e96b64c5ca62c576c3873040993ec09df749516d9843658c1312e1b70d14","src/frames/wtframe.rs":"515799811ef815022279c3614df735682faed46c36a676042a595cad6afff0f4","src/headers_checks.rs":"de519edafbefada78bc5288ae9b23a5fedb7ca45f24c6d047ca92ddd3ae2d2e7","src/lib.rs":"fb51877425b217b9972ef7f97bec3a3e4d5d987d71eccbc32bc40fcf30bfafff","src/priority.rs":"8b3af9d0073472a5bf76bcccbc247ca8206ee78a85b8ace629ec549c7d84ffdc","src/qlog.rs":"af81c8b27d960c69ad105a423dfbacd1f00b9d82cf1332e5eba3b271c45f8fbd","src/qpack_decoder_receiver.rs":"37ebc74745f69b9abc54a93bf8bd940f48187cf658219584c3a384c3620f9bab","src/qpack_encoder_receiver.rs":"da8ed8955d9c439e19927d53e3014c5d48b34add0695e0ee602e59c6731c9d19","src/recv_message.rs":"7e30f2c6246ccd9c708b63830440db61b7738ee478d495b92a6d0ca21f898a2e","src/request_target.rs":"857fb19916392d03b1648b79aaa4d26134580d280cd1940b65b6f96d4d8d0dae","src/send_message.rs":"24cdd83f2a0d61e664e916efe652d33311e34cde1eaceef4dadc6e4447087793","src/server.rs":"49bbe96d159471ce0785f4dc0eaddee6c4b24ccf0b9debe90d26d81024d2720a","src/server_connection_events.rs":"ed51639fe301db6721f3df10a499899febb776b19dda41d0de8b168e90c70444","src/server_events.rs":"c92e7e6695884c85211fa8586b6cf10509c8ccf54f872ae3ed08fad6bb4e08c5","src/settings.rs":"846f13930ba96d3b5d043253abd7623b384c77ca8fe9ebcf9e0adabfbf0b4e36","src/stream_type_reader.rs":"205f0a259e713e279e166dce01d53784c6f55699e75c029999107cc1c28b8b6a","src/webtransport.rs":"488c714a3943af791e3e2387b0f445d0e3d898e9be7d43b309af5f73e953650a","tests/classic_connect.rs":"9c9efe4929a236231ef825858c0fb6133bc2f47ed48f424859ade096d511f792","tests/common/mod.rs":"00054bd766cff4484753b3cbe83aec275c81c460b3ae643198577c070f520032","tests/connect_udp.rs":"2777aa6b01ec8169dd884c415c2541738b6b26596232c3da1d594ab4b82b4167","tests/httpconn.rs":"6465aafaf990b4cfe71033c40273bfac1f8d40fb554d7e07d5cb15b4a9000c05","tests/non_ascii_headers.rs":"f86162d95da6f68871a2163ebeb7704c63ddcdf7eb1b8912ebe4dd4b672a73e3","tests/priority.rs":"e33de7d098636c5e038aa8c7c12f92c6a6fdcf46e43eb168e587d9cb20e9a18b","tests/send_message.rs":"a245faf9e5a5052fd68e0e86ad42e6409801b7f699a6951971690276ef748c26","tests/webtransport.rs":"74e3566277bab24ce2b9f42600cad960bda5237bf00fe448e84c6c44dfc20e72"},"package":null}
-+{"files":{"Cargo.toml":"f96a5bf428c752ded6690b400450412f79e3f379e1807855da3514eb88c8359e","benches/common.rs":"0c4478c55542927a49b548beb654012d419f127818dad1fba9412f7f39aa12af","benches/streams_simulated.rs":"ee9345d97a184fa079800e30eb833d3c8087bb7c743a189f81eee80c4887f9e5","benches/streams_walltime.rs":"1a95438925a25a69f522465a024c895c94b62b49d8a1ca7229eed5d19195b7ac","src/buffered_send_stream.rs":"9a6e1b92e113f63386c56062801fa4e4180c94ce99d21ea0aa833f864d23e2f4","src/client_events.rs":"c0052ca00b22c36b03cbeee97f21332b181ac56f10b6cd1c757c5d5b1b81a13a","src/conn_params.rs":"92f859aa2cd7f22c2bd3b064b990b2c262d044ee247c260e732fef5281b81c19","src/connect_udp.rs":"ad195d6d706017837f5c86cc34bf2dab31700bf302bfb41c9a4e41acc8103f6a","src/connection.rs":"1d854ada1b766a25087313cf87fbcd2f062eb96ebaa38ec5858a312e8a75e34e","src/connection_client.rs":"5d752d9c7cd76b6f08e175ab2783705f55e013f4c9fb38fa2abfd88dce94a332","src/connection_server.rs":"1366a2720f6a1c1d06a090c5a4e1b24d31d6aacf7689403c563a21bcfb1df964","src/control_stream_local.rs":"d3bad2581e5fa0b4e8df6f331c901e77f3aa2ee6a3e8c60212d27808862d4204","src/control_stream_remote.rs":"91ddac4270329a15eb97c721fa82539ba8bdf6d01fb080743cf198063132f77a","src/features/extended_connect/connect_udp_session.rs":"21617c85aea3d00248e7388e7d72ef0093dfd4b9b2c6b06741fdd5d496afa9ff","src/features/extended_connect/mod.rs":"b041d74a49794e5b244c5e52b47f773224df02cb52e4dfa56d9c5f1900558284","src/features/extended_connect/send_group.rs":"9c167024eb3daf39e54692bb7c3e893f06ede33980a5527a1de83b5d287ca72d","src/features/extended_connect/session.rs":"591bc99e4b77aa17ef0744e77c5fe098dd16f1e7b2b46ff91180af3db02d5c44","src/features/extended_connect/stats.rs":"934f9621d6a95adc26da0320a1ef8ad7cb5ab00254942082625c7ff1afe73335","src/features/extended_connect/tests/mod.rs":"fd6aee37243713e80fc526552f21f0222338cec9890409b6575a2a637b17ec1f","src/features/extended_connect/tests/webtransport/datagrams.rs":"d4e1ebbf4712e4c1f8ac8e616cd6d0ec03d305cc4809ad75fe075917633f38fd","src/features/extended_connect/tests/webtransport/mod.rs":"6c349261d572b8a4b7333c1e8efe0edbc3b9953f4baac2d1f8aa237454ec4587","src/features/extended_connect/tests/webtransport/negotiation.rs":"b26f1d16bda018fd91bd7571b4f9c67bcbd67d4d51875ef06ca1a349e7769b76","src/features/extended_connect/tests/webtransport/sessions.rs":"d4fe6cab787de2167acf50847bc3de056587d22d2ee5ccf8b70e9f9333de9bc4","src/features/extended_connect/tests/webtransport/streams.rs":"7db92fca5bb1c45648e1e950188eb232cbab8931f514ba2ad7ccb7aab26cfb48","src/features/extended_connect/webtransport_session.rs":"dc9de83db77ed0cb0069dad2476e0aa90afb945750885eccb9469c4a8406ca9b","src/features/extended_connect/webtransport_streams.rs":"32186d716cc724835cc0291769b3ed9a5788edd2c16d14b1e6b6ce30edace3d4","src/features/mod.rs":"7ac20291bfff6a05da43c9c87f680e53aa3f6d9d8399242327c3af65edb78ae3","src/frames/capsule.rs":"932b186ad62780f79c983675b77c802308a5ac2dfd4b6ead19c62c73595766ba","src/frames/connect_udp_frame.rs":"a33bfaaa5078431438de6f6983ffe1382e2a81bb9d37c9dc5af358344d53edfe","src/frames/hframe.rs":"64b1e9eae30c7be363746b9c27c2a092d523b236f59b5017c3e68e9c919e0da3","src/frames/mod.rs":"245fddb7626145cfdb2965513dc4b20471cab61e6fb1501e221d2e266357c3c6","src/frames/reader.rs":"936590cc6683386d157f29d940722d6585dad580aa63252681a9f9d40d2237b7","src/frames/tests/hframe.rs":"2fab79aa0613d6c3afeef8c2e73a2806de40af57613e6f7366ecb500689e4433","src/frames/tests/mod.rs":"ccc8155daa62bcedca7e0d7fa003dc78d3db1738ba7873ad9f4946a74b061e8b","src/frames/tests/reader.rs":"988cc282898ff96dca8285efd767543f99abe7fe0a58544186f34e317c268fbf","src/frames/tests/wtframe.rs":"d736e96b64c5ca62c576c3873040993ec09df749516d9843658c1312e1b70d14","src/frames/wtframe.rs":"515799811ef815022279c3614df735682faed46c36a676042a595cad6afff0f4","src/headers_checks.rs":"de519edafbefada78bc5288ae9b23a5fedb7ca45f24c6d047ca92ddd3ae2d2e7","src/lib.rs":"fb51877425b217b9972ef7f97bec3a3e4d5d987d71eccbc32bc40fcf30bfafff","src/priority.rs":"8b3af9d0073472a5bf76bcccbc247ca8206ee78a85b8ace629ec549c7d84ffdc","src/qlog.rs":"af81c8b27d960c69ad105a423dfbacd1f00b9d82cf1332e5eba3b271c45f8fbd","src/qpack_decoder_receiver.rs":"37ebc74745f69b9abc54a93bf8bd940f48187cf658219584c3a384c3620f9bab","src/qpack_encoder_receiver.rs":"da8ed8955d9c439e19927d53e3014c5d48b34add0695e0ee602e59c6731c9d19","src/recv_message.rs":"7e30f2c6246ccd9c708b63830440db61b7738ee478d495b92a6d0ca21f898a2e","src/request_target.rs":"857fb19916392d03b1648b79aaa4d26134580d280cd1940b65b6f96d4d8d0dae","src/send_message.rs":"24cdd83f2a0d61e664e916efe652d33311e34cde1eaceef4dadc6e4447087793","src/server.rs":"49bbe96d159471ce0785f4dc0eaddee6c4b24ccf0b9debe90d26d81024d2720a","src/server_connection_events.rs":"ed51639fe301db6721f3df10a499899febb776b19dda41d0de8b168e90c70444","src/server_events.rs":"c92e7e6695884c85211fa8586b6cf10509c8ccf54f872ae3ed08fad6bb4e08c5","src/settings.rs":"846f13930ba96d3b5d043253abd7623b384c77ca8fe9ebcf9e0adabfbf0b4e36","src/stream_type_reader.rs":"205f0a259e713e279e166dce01d53784c6f55699e75c029999107cc1c28b8b6a","src/webtransport.rs":"488c714a3943af791e3e2387b0f445d0e3d898e9be7d43b309af5f73e953650a","tests/classic_connect.rs":"9c9efe4929a236231ef825858c0fb6133bc2f47ed48f424859ade096d511f792","tests/common/mod.rs":"00054bd766cff4484753b3cbe83aec275c81c460b3ae643198577c070f520032","tests/connect_udp.rs":"2777aa6b01ec8169dd884c415c2541738b6b26596232c3da1d594ab4b82b4167","tests/httpconn.rs":"6465aafaf990b4cfe71033c40273bfac1f8d40fb554d7e07d5cb15b4a9000c05","tests/non_ascii_headers.rs":"f86162d95da6f68871a2163ebeb7704c63ddcdf7eb1b8912ebe4dd4b672a73e3","tests/priority.rs":"e33de7d098636c5e038aa8c7c12f92c6a6fdcf46e43eb168e587d9cb20e9a18b","tests/send_message.rs":"a245faf9e5a5052fd68e0e86ad42e6409801b7f699a6951971690276ef748c26","tests/webtransport.rs":"74e3566277bab24ce2b9f42600cad960bda5237bf00fe448e84c6c44dfc20e72"},"package":null}
 diff --git a/third_party/rust/neqo-http3/src/connection.rs b/third_party/rust/neqo-http3/src/connection.rs
 --- a/third_party/rust/neqo-http3/src/connection.rs
 +++ b/third_party/rust/neqo-http3/src/connection.rs
-@@ -65,16 +65,17 @@
-     AcceptWith(Vec<Header>),
-     Reject(Vec<Header>),
- }
- 
- #[derive(Debug)]
+@@ -138,6 +138,7 @@
  enum Http3RemoteSettingsState {
      NotReceived,
      Received(HSettings),
@@ -1893,17 +1758,7 @@ diff --git a/third_party/rust/neqo-http3/src/connection.rs b/third_party/rust/ne
      ZeroRtt(HSettings),
  }
  
- /// States:
- /// - `Initializing`: this is the state during the QUIC handshake,
- /// - `ZeroRtt`: 0-RTT has been enabled and is active
- /// - Connected
- /// - GoingAway(StreamId): The connection has received a `GOAWAY` frame
-@@ -610,16 +611,27 @@
-             }
-             State::Connected => {
-                 debug_assert!(matches!(
-                     self.state,
-                     Http3State::Initializing | Http3State::ZeroRtt
+@@ -684,6 +685,17 @@
                  ));
                  if self.state == Http3State::Initializing {
                      self.initialize_http3_connection(conn)?;
@@ -1921,20 +1776,13 @@ diff --git a/third_party/rust/neqo-http3/src/connection.rs b/third_party/rust/ne
                  }
                  self.state = Http3State::Connected;
                  Ok(true)
-             }
-             State::Closing { error, .. } | State::Draining { error, .. } => {
-                 if matches!(self.state, Http3State::Closing(_) | Http3State::Closed(_)) {
-                     Ok(false)
-                 } else {
-@@ -1655,31 +1667,73 @@
-             | HFrame::PriorityUpdateRequest { .. }
-             | HFrame::CancelPush
+@@ -1774,7 +1786,49 @@
              | HFrame::MaxPushId
              | HFrame::PriorityUpdatePush => Ok(Some(f)),
              _ => Err(Error::HttpFrameUnexpected),
-         }
-     }
- 
++        }
++    }
++
 +    fn apply_application_settings(&mut self, conn: &Connection, data: &[u8]) -> Res<()> {
 +        let mut frames = Decoder::from(data);
 +        let mut seen_settings = false;
@@ -1973,21 +1821,12 @@ diff --git a/third_party/rust/neqo-http3/src/connection.rs b/third_party/rust/ne
 +                }
 +                _ => {} // Unknown extension frames have no negotiated effect.
 +            }
-+        }
+         }
 +        Ok(())
-+    }
-+
-     fn set_qpack_settings(&self, settings: &HSettings) -> Res<()> {
-         let mut qpe = self.qpack_encoder.borrow_mut();
-         qpe.set_max_capacity(settings.get(HSettingType::MaxTableCapacity))?;
-         qpe.set_max_blocked_streams(settings.get(HSettingType::BlockedStreams))?;
-         Ok(())
      }
  
-     fn handle_settings(&mut self, conn: &Connection, new_settings: HSettings) -> Res<()> {
-         qdebug!("[{self}] Handle SETTINGS frame");
-         let prereqs = TransportPrerequisites::new(
-             conn.remote_datagram_size() > 0,
+     fn set_qpack_settings(&self, settings: &HSettings) -> Res<()> {
+@@ -1791,7 +1845,7 @@
              conn.peer_supports_reliable_stream_reset(),
          );
          match &self.settings_state {
@@ -1996,26 +1835,10 @@ diff --git a/third_party/rust/neqo-http3/src/connection.rs b/third_party/rust/ne
                  self.set_qpack_settings(&new_settings)?;
                  self.webtransport.handle_settings(&new_settings, &prereqs);
                  self.connect_udp.handle_settings(&new_settings, &prereqs);
-                 self.settings_state = Http3RemoteSettingsState::Received(new_settings);
-                 Ok(())
-             }
-             Http3RemoteSettingsState::ZeroRtt(settings) => {
-                 self.webtransport.handle_settings(&new_settings, &prereqs);
-diff --git a/third_party/rust/neqo-transport/.cargo-checksum.json b/third_party/rust/neqo-transport/.cargo-checksum.json
---- a/third_party/rust/neqo-transport/.cargo-checksum.json
-+++ b/third_party/rust/neqo-transport/.cargo-checksum.json
-@@ -1 +1 @@
--{"files":{"Cargo.toml":"86f8a46bc5fe2935ded83e33fc7ae4e7e6709a06c22bd55a6ad5fb2bf47e2fda","benches/frame_decode.rs":"2de4863c7c5f7776d9b0d8fb389d04e7855417a12af1e868db22e078c61ef588","benches/min_bandwidth.rs":"b85392690eea2a82e8d4bca9f497a4b48a8a8cb4cd19adab40ec2fa158f03226","benches/pacer.rs":"9113fd3db0b88068b70fad41330566e01337ef91ee906d2c9acfba12a93944ea","benches/packet_codec.rs":"783d83cc49373a2bd0319a6208926136675480323760620456b4053ec40e3956","benches/range_tracker.rs":"112c113d98f869b28bc9b46b4f4f9b414eb4cc5258fc7218e92d14e535391b43","benches/rx_stream_orderer.rs":"e08c9965d29b87da7c50c092b1da61a55b8987fe127670a3a7ee77da608fdc50","benches/send_streams.rs":"e7465951b110990a830906e68317cfa7ddc6a8022df3796d63fa5c069c7db678","benches/sent_packets.rs":"4efb556dff2f11e0ce0ced7fe74b87c196aa56436a369a7ce1d5bc7d1ae56ba6","benches/transfer_common.rs":"7add88f2f1c4b03a6882c3f8b70ad387f267d628b510331933587ca69c2761b7","benches/transfer_simulated.rs":"3ac73195e1d0ef44caed0c6c662a3f1559de36c7884401f2846a7b30a4853780","benches/transfer_walltime.rs":"e6ea05d6b8f4c02a514f1d97de6ce29e25424f5ca4246d9c8e66edfb2cfb0fae","src/ackrate.rs":"d7a6c3aa9d384329103983e25d8cbd8377f3196712d8cbc2f109811d56f79982","src/addr_valid.rs":"ef00a1599735057347d21719d8476b711e4179a355081042e10154ff7293be18","src/cc/classic_cc.rs":"fe54c6b24d00dd98d6643d211ec7f2b87e717482a2b911c9e888afb9cb105c55","src/cc/classic_slow_start.rs":"ce8cab4ecad4323c91db09378e9db54ae53bed8086771ca4e91a9c4c7d10cac3","src/cc/cubic.rs":"ea8e4d77e16b0b1e7dd503e59765b422bce4aada2af28e4148a4edbec92bbc7b","src/cc/hystart.rs":"43bf864bb3a52c90111f9f3a0881cd6b5b085951b8607f7fe3daff963c6e2f98","src/cc/mod.rs":"17d5cfb02f37b176c58e2a0a34d9d85f7cbd383ed79b7628d4927f50982200a8","src/cc/new_reno.rs":"c79d97e7f07eea89597e48824a60d4c3f234f94e6f4b293f9dc0988345aae976","src/cc/search.rs":"45a205d3a6bc5304ffabb481f349e9a5dbdb30fefc6373ddd562d86b33531b6f","src/cc/tests/cubic.rs":"c51496b765a68a8f9756f39166f7eb9c8f8c5811331462909f23aa458e60c863","src/cc/tests/hystart.rs":"3e914a16928773dab2b71f633a98ece57a008f5c2eb0ea4a5f8cf52eb0376636","src/cc/tests/mod.rs":"7d3022b07a8d13456688916f96c09f4805a9afb996f3cb57c7b01312bf3fde84","src/cc/tests/new_reno.rs":"991863ffefc6d8bdd11bbaaa7f44492b58e63c4466251114a3e2cc91ab03947f","src/cc/tests/search.rs":"39df338b7ed2542b0c0983aeefeb19953845f896388e2a9381e677819fcaf15c","src/cid.rs":"0c59e038220a969611f45bf4b78c42716128670224191f088de8f655d8a88c6e","src/connection/idle.rs":"c49ab575b308f54ac4962877ff8a03757b9898ebae75607c46a73fc9d43424ac","src/connection/mod.rs":"ff44a297b664f0f7a70fb8dfbde3f2325472ef983ae38c9d56f16f5bfc8c65a0","src/connection/params.rs":"0f79775809890c124c3930e1e4d246fe2ce290434ee9656be5f17756e9362d2a","src/connection/state.rs":"b71bc33d41dc2c88a39fa1c7e9d13005993c8363f5f700c44a364662dcc8afdf","src/connection/test_internal.rs":"25814d143b745c50c67708cd82aeecbc1e6f123e067b69c5021b9ba653c0c6c2","src/connection/tests/ackrate.rs":"39df5b1fdbcb80d4616e081317c415c5cc409750df18d960857d75f9f158fc38","src/connection/tests/cc.rs":"527eddabe4a49f788e2d63332df05fea6ccef5c4891b45ebae4654ed0183230a","src/connection/tests/close.rs":"95352a88875e969b378a74dff5c8827b7d54a0b9c1ab14b1045e0220983da776","src/connection/tests/datagram.rs":"a11478e66e9f9cea3fe5f266dd5250db260f6901385e5789cb187bc0d386463f","src/connection/tests/ecn.rs":"92c8736b0cfae3448be8c4b7c303fc336ab76d8d8a0837986e2d3d0d02550f70","src/connection/tests/handshake.rs":"d6451c2084cbb32876592b6962b1d09af7b0411b7b6e064afb2649d105fed177","src/connection/tests/idle.rs":"0f80ad3998a84bb7e209511b10a1488a2bc114bb905c3d5ec48c0b08ca67916b","src/connection/tests/keys.rs":"024d05cd11e73d40fc95af5745f67f2ea4c4225fddc7cabd88086d7f8a9e6501","src/connection/tests/migration.rs":"6801a0a883329f8f884c5fd1e0846cc3698f15f772e484f1b59d56f627f09a93","src/connection/tests/mod.rs":"1a7516b2b7f81b5a796a4b58b6ad86456e8a196d0022479455ea56484ba67107","src/connection/tests/null.rs":"e3cf24447b367a0b28ba6d07d065bb075fb8ae3b0259a340ba0936bcb1a042b4","src/connection/tests/pmtud.rs":"bce51ac488f4772aec9eb318fbc106a01fae27acc709ebea5dc5f21bbb84f6c9","src/connection/tests/priority.rs":"181cbb579f6a37611c873dd71790195f7f568d4ec089541652d3f47dc26c1117","src/connection/tests/recovery.rs":"410acf5a1f91adc9b57e91e3026b36dffeb35b6aff4fa5543bf9f10bde4a6ccf","src/connection/tests/reset_stream_at.rs":"164bac8bde88ce8546a870a727a631a612810bc6e406243c46a766b82489a461","src/connection/tests/resumption.rs":"6a93ddbaa91aaeee30ffddbb682f342942e35881f3db300d52512704331b7601","src/connection/tests/stream.rs":"f188d01562880bb30161ab92b8229c9ce359ec06418424190ea29546f124856f","src/connection/tests/vn.rs":"8c34a61ae8f4399fcf3bc04dd4cb24909ac684dadd6070ed2d3456b586b4e099","src/connection/tests/zerortt.rs":"edc4991c98f9ffa1ebd2bf4a1389321cfdb3a4620e96aef1c492f0b9303e753b","src/crypto.rs":"4ee7c6d6c9c1a9c4533fbe5684ec5cab4aba0f89d6c4354b973b75c44eb4587c","src/ecn.rs":"15fe016af645cc5df8a201a6e87082987389cba78c1b4df93ea00e547753505e","src/events.rs":"2f556d7f34d895339c9ea3500ae452bce7fdfa722c6053f48b2a6832ed281ab3","src/fc.rs":"705ed63d95a6520a82906ea25a82d658b2a6395e4e2779e6d165e2d60e38e54b","src/frame.rs":"441fde8af958aa00b068f83acd55b8dbee318ff1eb37ac904b9a756fd08a1d1d","src/lib.rs":"75755a06b08ee6edc2533b55d56463abe501f6fa8a2332442d2395747ce39820","src/pace.rs":"c9e6b30c7edb392c38920299c66f3635f682027738d2654839db7fbe7208742a","src/packet/metadata.rs":"ffa3121466f91ecc769c3e9a61594e601ce698cd84743d505f0a53192aa6f623","src/packet/mod.rs":"1d2af2954e0e7670ed52a22a36ca66c8f900e1c6c78252d4456998047876b6e3","src/packet/retry.rs":"8056b6965a7aa84878a279c5ebcdc435b9435c13dae087838f4c44f9b4ab88e6","src/path.rs":"6dd711acd964b9afc39b19fa71c3e39673e304179c6708e65c11cac9a967f23b","src/pmtud.rs":"b27aaa8db65ea1573b4ff43e30d01a3a93c0cb860e0916bf86d58a666ae46919","src/qlog.rs":"5fcccb43b3e424e4e599d43d58ddba89ab1e5f9e4e23d62e510dd83bdcfe1ad6","src/quic_datagrams.rs":"c2ec6afb62178f8175863e114c74d4c3e09aa670659abef05a8c61c92e60f0cc","src/recovery/mod.rs":"11c8b42216ca6a56918b877308e2cb71e97b73fef44b45f74a84ee576198a582","src/recovery/sent.rs":"61f703cf019049b8af72fad22d6a7432fd40d4cda9d850cd850d2d9623fe65d8","src/recovery/token.rs":"528bfc61c3f844220fb194c0d18f93561cdb232583b586fbfe6280c5226f49fc","src/recv_stream.rs":"838dd6bf264cc6ecaf78987370f7f3efdd760431b6aabb445280075126d88878","src/rtt.rs":"0144346d12b0fd1be6ff438b87958994572eeb8c4d20394671cca7806ad76ba0","src/saved.rs":"67fdb5d44e9dc9616206e59bd653ab0f32c1623f984340abf4b4f83429f7ef94","src/scone.rs":"42d4ec0d1ff24a15d0f3831ff366c77107698b7cad747271cb229610ea29f4a8","src/send_stream.rs":"d589b64fde07ed5dac420a046cd73e80d1e43a17ecee76848b2bb6f954d29037","src/sender.rs":"59bedd8de72ba4fccdbbe0d8520d91e73c620c976816851bf58bdb4a90475110","src/server.rs":"845b3d1dd462f13aa3c254fc1469ac7ae49060379e26e9cec17a17d8669e5ea9","src/sni.rs":"a1693357cef0ec618a7ab0731991a8ef98bf2d1510f820aef7096ab68f7609e5","src/stateless_reset.rs":"e9f034c400474476424b2f38f576d058fb3a189590d3e070a4e4f131bbad8746","src/stats.rs":"b7649b9a20cd99114f8896dd3dee216b94ec387b3586a52bde3c3171d46e0a87","src/stream_id.rs":"f0bc291d4866cb325ad1d3e17b6f9d2ed1b24d666a7df26123a37160c7b09c30","src/streams.rs":"67bf3dafd52cbe43c7b7949617516c92fede0281f7083e89d3005005f87b6a62","src/tparams.rs":"834388f11af73123ac7630e750806f86840aec45eec0e0d09e905cba317a52cc","src/tracking.rs":"139acfec48b48545a83bbb2eeff7e91c927156eb2bf49c1613f847d23a4694fe","src/version.rs":"8cd2d3f9dfdb9b37ceedb74101f661f2bbde26cb5327bcc1dc5a901f39ee038c","tests/common/mod.rs":"36bdaae2bc0875833c42f8347983e9058a261347909eb642d268b6a17df4b83d","tests/conn_vectors.rs":"0e4a1b92c02b527842c127b789e70f6c4372c2b61b1a59a8e695f744ce155e2a","tests/connection.rs":"fb889c7ae1ba5708e56865802c21fa3d7ea9a000d8f0a610aeef5f6332b1ad5f","tests/network.rs":"212a9396aed91bc12bcf9fa6239ef130c66b1d8376c7c1d3e6cbead32c4a4b54","tests/retry.rs":"aa001d6ab404510aa19bd62f0cc38bd5f36c37d160a8a4c0a12bc2354bc863fb","tests/server.rs":"aeb470399939ea3c40fb4657c355dc9d0449c93cce909565e70d1f13ed6266d2","tests/sni.rs":"493233d6029daa3928fc469027d05aeb90ebea78e33161dc52cade74f9d3480e","tests/stats.rs":"af8c1da46e984b55b172118aff4ad33be2375443f405e297d40981e65eb4d0cf"},"package":null}
-+{"files":{"Cargo.toml":"86f8a46bc5fe2935ded83e33fc7ae4e7e6709a06c22bd55a6ad5fb2bf47e2fda","benches/frame_decode.rs":"2de4863c7c5f7776d9b0d8fb389d04e7855417a12af1e868db22e078c61ef588","benches/min_bandwidth.rs":"b85392690eea2a82e8d4bca9f497a4b48a8a8cb4cd19adab40ec2fa158f03226","benches/pacer.rs":"9113fd3db0b88068b70fad41330566e01337ef91ee906d2c9acfba12a93944ea","benches/packet_codec.rs":"783d83cc49373a2bd0319a6208926136675480323760620456b4053ec40e3956","benches/range_tracker.rs":"112c113d98f869b28bc9b46b4f4f9b414eb4cc5258fc7218e92d14e535391b43","benches/rx_stream_orderer.rs":"e08c9965d29b87da7c50c092b1da61a55b8987fe127670a3a7ee77da608fdc50","benches/send_streams.rs":"e7465951b110990a830906e68317cfa7ddc6a8022df3796d63fa5c069c7db678","benches/sent_packets.rs":"4efb556dff2f11e0ce0ced7fe74b87c196aa56436a369a7ce1d5bc7d1ae56ba6","benches/transfer_common.rs":"7add88f2f1c4b03a6882c3f8b70ad387f267d628b510331933587ca69c2761b7","benches/transfer_simulated.rs":"3ac73195e1d0ef44caed0c6c662a3f1559de36c7884401f2846a7b30a4853780","benches/transfer_walltime.rs":"e6ea05d6b8f4c02a514f1d97de6ce29e25424f5ca4246d9c8e66edfb2cfb0fae","src/ackrate.rs":"d7a6c3aa9d384329103983e25d8cbd8377f3196712d8cbc2f109811d56f79982","src/addr_valid.rs":"ef00a1599735057347d21719d8476b711e4179a355081042e10154ff7293be18","src/cc/classic_cc.rs":"fe54c6b24d00dd98d6643d211ec7f2b87e717482a2b911c9e888afb9cb105c55","src/cc/classic_slow_start.rs":"ce8cab4ecad4323c91db09378e9db54ae53bed8086771ca4e91a9c4c7d10cac3","src/cc/cubic.rs":"ea8e4d77e16b0b1e7dd503e59765b422bce4aada2af28e4148a4edbec92bbc7b","src/cc/hystart.rs":"43bf864bb3a52c90111f9f3a0881cd6b5b085951b8607f7fe3daff963c6e2f98","src/cc/mod.rs":"17d5cfb02f37b176c58e2a0a34d9d85f7cbd383ed79b7628d4927f50982200a8","src/cc/new_reno.rs":"c79d97e7f07eea89597e48824a60d4c3f234f94e6f4b293f9dc0988345aae976","src/cc/search.rs":"45a205d3a6bc5304ffabb481f349e9a5dbdb30fefc6373ddd562d86b33531b6f","src/cc/tests/cubic.rs":"c51496b765a68a8f9756f39166f7eb9c8f8c5811331462909f23aa458e60c863","src/cc/tests/hystart.rs":"3e914a16928773dab2b71f633a98ece57a008f5c2eb0ea4a5f8cf52eb0376636","src/cc/tests/mod.rs":"7d3022b07a8d13456688916f96c09f4805a9afb996f3cb57c7b01312bf3fde84","src/cc/tests/new_reno.rs":"991863ffefc6d8bdd11bbaaa7f44492b58e63c4466251114a3e2cc91ab03947f","src/cc/tests/search.rs":"39df338b7ed2542b0c0983aeefeb19953845f896388e2a9381e677819fcaf15c","src/cid.rs":"0c59e038220a969611f45bf4b78c42716128670224191f088de8f655d8a88c6e","src/connection/idle.rs":"c49ab575b308f54ac4962877ff8a03757b9898ebae75607c46a73fc9d43424ac","src/connection/mod.rs":"a74aa529c539ac620b6bc23bb6b5d91de20706c0ca4df62a5772a8d68e3db51a","src/connection/params.rs":"46ef4762bcaf14de423bc2a2f7a689410436f748f03f9a9e5cf952d0b9808b40","src/connection/state.rs":"b71bc33d41dc2c88a39fa1c7e9d13005993c8363f5f700c44a364662dcc8afdf","src/connection/test_internal.rs":"25814d143b745c50c67708cd82aeecbc1e6f123e067b69c5021b9ba653c0c6c2","src/connection/tests/ackrate.rs":"39df5b1fdbcb80d4616e081317c415c5cc409750df18d960857d75f9f158fc38","src/connection/tests/cc.rs":"527eddabe4a49f788e2d63332df05fea6ccef5c4891b45ebae4654ed0183230a","src/connection/tests/close.rs":"95352a88875e969b378a74dff5c8827b7d54a0b9c1ab14b1045e0220983da776","src/connection/tests/datagram.rs":"a11478e66e9f9cea3fe5f266dd5250db260f6901385e5789cb187bc0d386463f","src/connection/tests/ecn.rs":"92c8736b0cfae3448be8c4b7c303fc336ab76d8d8a0837986e2d3d0d02550f70","src/connection/tests/handshake.rs":"d6451c2084cbb32876592b6962b1d09af7b0411b7b6e064afb2649d105fed177","src/connection/tests/idle.rs":"0f80ad3998a84bb7e209511b10a1488a2bc114bb905c3d5ec48c0b08ca67916b","src/connection/tests/keys.rs":"024d05cd11e73d40fc95af5745f67f2ea4c4225fddc7cabd88086d7f8a9e6501","src/connection/tests/migration.rs":"6801a0a883329f8f884c5fd1e0846cc3698f15f772e484f1b59d56f627f09a93","src/connection/tests/mod.rs":"1a7516b2b7f81b5a796a4b58b6ad86456e8a196d0022479455ea56484ba67107","src/connection/tests/null.rs":"e3cf24447b367a0b28ba6d07d065bb075fb8ae3b0259a340ba0936bcb1a042b4","src/connection/tests/pmtud.rs":"bce51ac488f4772aec9eb318fbc106a01fae27acc709ebea5dc5f21bbb84f6c9","src/connection/tests/priority.rs":"181cbb579f6a37611c873dd71790195f7f568d4ec089541652d3f47dc26c1117","src/connection/tests/recovery.rs":"410acf5a1f91adc9b57e91e3026b36dffeb35b6aff4fa5543bf9f10bde4a6ccf","src/connection/tests/reset_stream_at.rs":"164bac8bde88ce8546a870a727a631a612810bc6e406243c46a766b82489a461","src/connection/tests/resumption.rs":"6a93ddbaa91aaeee30ffddbb682f342942e35881f3db300d52512704331b7601","src/connection/tests/stream.rs":"f188d01562880bb30161ab92b8229c9ce359ec06418424190ea29546f124856f","src/connection/tests/vn.rs":"8c34a61ae8f4399fcf3bc04dd4cb24909ac684dadd6070ed2d3456b586b4e099","src/connection/tests/zerortt.rs":"edc4991c98f9ffa1ebd2bf4a1389321cfdb3a4620e96aef1c492f0b9303e753b","src/crypto.rs":"4ee7c6d6c9c1a9c4533fbe5684ec5cab4aba0f89d6c4354b973b75c44eb4587c","src/ecn.rs":"15fe016af645cc5df8a201a6e87082987389cba78c1b4df93ea00e547753505e","src/events.rs":"2f556d7f34d895339c9ea3500ae452bce7fdfa722c6053f48b2a6832ed281ab3","src/fc.rs":"705ed63d95a6520a82906ea25a82d658b2a6395e4e2779e6d165e2d60e38e54b","src/frame.rs":"441fde8af958aa00b068f83acd55b8dbee318ff1eb37ac904b9a756fd08a1d1d","src/lib.rs":"75755a06b08ee6edc2533b55d56463abe501f6fa8a2332442d2395747ce39820","src/pace.rs":"c9e6b30c7edb392c38920299c66f3635f682027738d2654839db7fbe7208742a","src/packet/metadata.rs":"ffa3121466f91ecc769c3e9a61594e601ce698cd84743d505f0a53192aa6f623","src/packet/mod.rs":"1d2af2954e0e7670ed52a22a36ca66c8f900e1c6c78252d4456998047876b6e3","src/packet/retry.rs":"8056b6965a7aa84878a279c5ebcdc435b9435c13dae087838f4c44f9b4ab88e6","src/path.rs":"95b848d6b578a7d12c8be937dc180a028a05fe5a661fc2d0fc2a5b98b53f429b","src/pmtud.rs":"504629ba3d0ea1f31dc1f41003d594e3fc24715a3ce132d29fe2cf1632c88cc5","src/qlog.rs":"5fcccb43b3e424e4e599d43d58ddba89ab1e5f9e4e23d62e510dd83bdcfe1ad6","src/quic_datagrams.rs":"c2ec6afb62178f8175863e114c74d4c3e09aa670659abef05a8c61c92e60f0cc","src/recovery/mod.rs":"11c8b42216ca6a56918b877308e2cb71e97b73fef44b45f74a84ee576198a582","src/recovery/sent.rs":"61f703cf019049b8af72fad22d6a7432fd40d4cda9d850cd850d2d9623fe65d8","src/recovery/token.rs":"528bfc61c3f844220fb194c0d18f93561cdb232583b586fbfe6280c5226f49fc","src/recv_stream.rs":"838dd6bf264cc6ecaf78987370f7f3efdd760431b6aabb445280075126d88878","src/rtt.rs":"0144346d12b0fd1be6ff438b87958994572eeb8c4d20394671cca7806ad76ba0","src/saved.rs":"67fdb5d44e9dc9616206e59bd653ab0f32c1623f984340abf4b4f83429f7ef94","src/scone.rs":"42d4ec0d1ff24a15d0f3831ff366c77107698b7cad747271cb229610ea29f4a8","src/send_stream.rs":"d589b64fde07ed5dac420a046cd73e80d1e43a17ecee76848b2bb6f954d29037","src/sender.rs":"59bedd8de72ba4fccdbbe0d8520d91e73c620c976816851bf58bdb4a90475110","src/server.rs":"845b3d1dd462f13aa3c254fc1469ac7ae49060379e26e9cec17a17d8669e5ea9","src/sni.rs":"a1693357cef0ec618a7ab0731991a8ef98bf2d1510f820aef7096ab68f7609e5","src/stateless_reset.rs":"e9f034c400474476424b2f38f576d058fb3a189590d3e070a4e4f131bbad8746","src/stats.rs":"b7649b9a20cd99114f8896dd3dee216b94ec387b3586a52bde3c3171d46e0a87","src/stream_id.rs":"f0bc291d4866cb325ad1d3e17b6f9d2ed1b24d666a7df26123a37160c7b09c30","src/streams.rs":"67bf3dafd52cbe43c7b7949617516c92fede0281f7083e89d3005005f87b6a62","src/tparams.rs":"46f6df814109e7be981d8600f158e6f91618ac27c2840b1de59f2c3df76c79f4","src/tracking.rs":"139acfec48b48545a83bbb2eeff7e91c927156eb2bf49c1613f847d23a4694fe","src/version.rs":"8cd2d3f9dfdb9b37ceedb74101f661f2bbde26cb5327bcc1dc5a901f39ee038c","tests/common/mod.rs":"36bdaae2bc0875833c42f8347983e9058a261347909eb642d268b6a17df4b83d","tests/conn_vectors.rs":"0e4a1b92c02b527842c127b789e70f6c4372c2b61b1a59a8e695f744ce155e2a","tests/connection.rs":"fb889c7ae1ba5708e56865802c21fa3d7ea9a000d8f0a610aeef5f6332b1ad5f","tests/network.rs":"212a9396aed91bc12bcf9fa6239ef130c66b1d8376c7c1d3e6cbead32c4a4b54","tests/retry.rs":"aa001d6ab404510aa19bd62f0cc38bd5f36c37d160a8a4c0a12bc2354bc863fb","tests/server.rs":"aeb470399939ea3c40fb4657c355dc9d0449c93cce909565e70d1f13ed6266d2","tests/sni.rs":"493233d6029daa3928fc469027d05aeb90ebea78e33161dc52cade74f9d3480e","tests/stats.rs":"af8c1da46e984b55b172118aff4ad33be2375443f405e297d40981e65eb4d0cf"},"package":null}
 diff --git a/third_party/rust/neqo-transport/src/connection/mod.rs b/third_party/rust/neqo-transport/src/connection/mod.rs
 --- a/third_party/rust/neqo-transport/src/connection/mod.rs
 +++ b/third_party/rust/neqo-transport/src/connection/mod.rs
-@@ -363,17 +363,21 @@
-         server_name: I,
-         protocols: &[A],
-         cid_generator: Rc<RefCell<dyn ConnectionIdGenerator>>,
-         local_addr: SocketAddr,
-         remote_addr: SocketAddr,
+@@ -370,7 +370,11 @@
          conn_params: ConnectionParameters,
          now: Instant,
      ) -> Res<Self> {
@@ -2028,18 +1851,8 @@ diff --git a/third_party/rust/neqo-transport/src/connection/mod.rs b/third_party
          let mut c = Self::new(
              Role::Client,
              Agent::from(Client::new(server_name.into(), conn_params.is_greasing())?),
-             cid_generator,
-             protocols,
-             conn_params,
-         )?;
-         c.crypto.states_mut().init(
-@@ -1218,20 +1222,25 @@
-             }
-         }
- 
-         if let Some(key_update_time) = self.crypto.states().update_time() {
-             qtrace!("[{self}] Key update timer {key_update_time:?}");
-             delays.push(key_update_time);
+@@ -1236,10 +1240,15 @@
+             delays.push(dgram_time);
          }
  
 -        // `release_resumption_token_timer` is not considered here, because
@@ -2058,20 +1871,10 @@ diff --git a/third_party/rust/neqo-transport/src/connection/mod.rs b/third_party
  
          let earliest = delays.into_iter().min().expect("at least one delay");
          // TODO(agrover, mt) - need to analyze and fix #47
-         // rather than just clamping to zero here.
-         debug_assert!(earliest > now);
-         let delay = earliest.saturating_duration_since(now);
-         qdebug!("[{self}] delay duration {delay:?}");
-         self.hrtime.update(delay / 4);
 diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_party/rust/neqo-transport/src/connection/params.rs
 --- a/third_party/rust/neqo-transport/src/connection/params.rs
 +++ b/third_party/rust/neqo-transport/src/connection/params.rs
-@@ -16,17 +16,17 @@
-     rtt::GRANULARITY,
-     stream_id::StreamType,
-     tparams::{
-         PreferredAddress, TransportParameter, TransportParameterId,
-         TransportParameterId::{
+@@ -21,7 +21,7 @@
              ActiveConnectionIdLimit, DisableMigration, GreaseQuicBit, IdleTimeout, InitialMaxData,
              InitialMaxStreamDataBidiLocal, InitialMaxStreamDataBidiRemote, InitialMaxStreamDataUni,
              InitialMaxStreamsBidi, InitialMaxStreamsUni, MaxAckDelay, MaxDatagramFrameSize,
@@ -2080,17 +1883,7 @@ diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_pa
          },
          TransportParametersHandler,
      },
-     tracking::DEFAULT_LOCAL_ACK_DELAY,
-     version::{self, Version},
- };
- 
- /// Maximum number of bidirectional streams that the remote can open.
-@@ -126,16 +126,18 @@
- 
- /// `ConnectionParameters` use for setting initial value for QUIC parameters.
- /// This collects configuration like initial limits, protocol version, and
- /// congestion control algorithm.
- #[expect(clippy::struct_excessive_bools, reason = "We need that many, sorry.")]
+@@ -130,6 +130,8 @@
  #[derive(Debug, Clone)]
  pub struct ConnectionParameters {
      versions: version::Config,
@@ -2099,17 +1892,7 @@ diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_pa
      congestion_control: CongestionControl,
      slow_start: SlowStart,
      hystart_css_baseline: HyStartCssBaseline,
-     /// Initial connection-level flow control limit.
-     max_data: u64,
-     /// Initial flow control limits for receiving stream data.
-     max_stream_data: EnumMap<StreamDataLimit, u64>,
-     /// Initial limits on streams that the peer creates.
-@@ -181,16 +183,17 @@
-     /// state. Detection and metrics are always active regardless of this setting.
-     spurious_recovery: bool,
- }
- 
- impl Default for ConnectionParameters {
+@@ -187,6 +189,7 @@
      fn default() -> Self {
          Self {
              versions: version::Config::default(),
@@ -2117,17 +1900,7 @@ diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_pa
              congestion_control: CongestionControl::Cubic,
              slow_start: SlowStart::Classic,
              hystart_css_baseline: HyStartCssBaseline::CurrentRoundMinRtt,
-             max_data: INITIAL_LOCAL_MAX_DATA,
-             max_stream_data: EnumMap::from_array([to_u64(INITIAL_LOCAL_MAX_STREAM_DATA); 3]),
-             // `StreamType` variant order: `BiDi`, `UniDi`.
-             max_streams: EnumMap::from_array([LOCAL_STREAM_LIMIT_BIDI, LOCAL_STREAM_LIMIT_UNI]),
-             ack_ratio: Self::DEFAULT_ACK_RATIO,
-@@ -212,16 +215,27 @@
-             scone: false,
-             reliable_stream_reset: true,
-             spurious_recovery: true,
-         }
-     }
+@@ -218,6 +221,17 @@
  }
  
  impl ConnectionParameters {
@@ -2145,17 +1918,7 @@ diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_pa
      /// See `ConnectionParameters.ack_ratio` for a discussion of this value.
      pub const ACK_RATIO_SCALE: u8 = 10;
      /// By default, aim to have the peer acknowledge 4 times per round trip time.
-     /// See `ConnectionParameters.ack_ratio` for more.
-     pub const DEFAULT_ACK_RATIO: u8 = 4 * Self::ACK_RATIO_SCALE;
-     /// The local value for the idle timeout period.
-     pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
- 
-@@ -561,39 +575,49 @@
-     /// # Panics
-     /// Only when this code includes a transport parameter that is invalid.
-     pub fn create_transport_parameter(
-         &self,
-         role: Role,
+@@ -566,11 +580,17 @@
          cid_manager: &mut ConnectionIdManager,
      ) -> Res<TransportParametersHandler> {
          let mut tps = TransportParametersHandler::new(role, self.versions.clone());
@@ -2178,12 +1941,7 @@ diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_pa
          if self.disable_migration {
              tps.local_mut().set_empty(DisableMigration);
          }
-         if self.grease {
-             tps.local_mut().set_empty(GreaseQuicBit);
-         }
-         if self.scone {
-             tps.local_mut().set_empty(Scone);
-         }
+@@ -583,12 +603,16 @@
          if self.reliable_stream_reset {
              tps.local_mut().set_empty(ResetStreamAt);
          }
@@ -2206,25 +1964,15 @@ diff --git a/third_party/rust/neqo-transport/src/connection/params.rs b/third_pa
  
          // set configurable parameters
          tps.local_mut().set_integer(InitialMaxData, self.max_data);
-         for (limit, &v) in &self.max_stream_data {
-             tps.local_mut().set_integer(limit.tp(), v);
-         }
-         tps.local_mut()
-             .set_integer(InitialMaxStreamsBidi, self.max_streams[StreamType::BiDi]);
 diff --git a/third_party/rust/neqo-transport/src/path.rs b/third_party/rust/neqo-transport/src/path.rs
 --- a/third_party/rust/neqo-transport/src/path.rs
 +++ b/third_party/rust/neqo-transport/src/path.rs
-@@ -599,17 +599,21 @@
-                         ip = remote.ip()
-                     );
-                     None
-                 }
-             }
-         } else {
-             None
-         };
--        let mut sender = PacketSender::new(conn_params, Pmtud::new(remote.ip(), iface_mtu), now);
-+        let mut pmtud = Pmtud::new(remote.ip(), iface_mtu);
+@@ -632,7 +632,11 @@
+         qlog: Qlog,
+         now: Instant,
+     ) -> Self {
+-        let mut sender = PacketSender::new(conn_params, Pmtud::new(remote.ip()), now);
++        let mut pmtud = Pmtud::new(remote.ip());
 +        if conn_params.is_chrome_profile() {
 +            pmtud = pmtud.initial_payload_size(1250);
 +        }
@@ -2232,20 +1980,10 @@ diff --git a/third_party/rust/neqo-transport/src/path.rs b/third_party/rust/neqo
          sender.set_qlog(qlog.clone());
          Self {
              local,
-             remote,
-             local_cid: None,
-             remote_cid: None,
-             primary: false,
-             state: ProbeState::ProbeNeeded { probe_count: 0 },
 diff --git a/third_party/rust/neqo-transport/src/pmtud.rs b/third_party/rust/neqo-transport/src/pmtud.rs
 --- a/third_party/rust/neqo-transport/src/pmtud.rs
 +++ b/third_party/rust/neqo-transport/src/pmtud.rs
-@@ -91,16 +91,24 @@
-             iface_mtu: iface_mtu.unwrap_or(usize::MAX),
-             peer_max_udp_payload: None,
-             probe_index,
-             probe_count: 0,
-             probe_state: Probe::NotNeeded,
+@@ -96,6 +96,14 @@
              raise_timer: None,
              qlog: Qlog::disabled(),
          }
@@ -2260,20 +1998,10 @@ diff --git a/third_party/rust/neqo-transport/src/pmtud.rs b/third_party/rust/neq
      }
  
      pub fn set_qlog(&mut self, qlog: Qlog) {
-         self.qlog = qlog;
-     }
- 
-     fn set_mtu(&mut self, idx: usize, stats: &mut Stats, now: Instant) {
-         let old_mtu = self.plpmtu();
 diff --git a/third_party/rust/neqo-transport/src/tparams.rs b/third_party/rust/neqo-transport/src/tparams.rs
 --- a/third_party/rust/neqo-transport/src/tparams.rs
 +++ b/third_party/rust/neqo-transport/src/tparams.rs
-@@ -390,19 +390,45 @@
-         qtrace!("TP decoded; type {tp} val {value:?}");
-         Ok(Some((tp, value)))
-     }
- }
- 
+@@ -395,9 +395,35 @@
  #[derive(Clone, Debug, Default, PartialEq, Eq)]
  pub struct TransportParameters {
      params: EnumMap<TransportParameterId, Option<TransportParameter>>,
@@ -2309,17 +2037,7 @@ diff --git a/third_party/rust/neqo-transport/src/tparams.rs b/third_party/rust/n
      /// Set a value.
      pub fn set(&mut self, k: TransportParameterId, v: TransportParameter) {
          self.params[k] = Some(v);
-     }
- 
-     /// Clear a key.
-     pub fn remove(&mut self, k: TransportParameterId) {
-         self.params[k].take();
-@@ -461,19 +487,35 @@
-         #[cfg(feature = "build-fuzzing-corpus")]
-         neqo_common::write_item_to_fuzzing_corpus("tparams", &enc.as_ref()[start..]);
-     }
- 
-     fn encode_filtered<F, B: Buffer>(&self, f: F, enc: &mut Encoder<B>)
+@@ -466,10 +492,26 @@
      where
          F: Fn(TransportParameterId, Option<&TransportParameter>) -> bool,
      {
@@ -2335,7 +2053,7 @@ diff --git a/third_party/rust/neqo-transport/src/tparams.rs b/third_party/rust/n
 +                if let Some(tp) = &self.params[*id] {
 +                    if f(*id, Some(tp)) { tp.encode(enc, *id); }
 +                }
-+            }
+             }
 +            if presentation.grease_position == presentation.order.len() {
 +                enc.encode_varint(presentation.grease_id);
 +                enc.encode_vvec(&presentation.grease_payload);
@@ -2345,21 +2063,10 @@ diff --git a/third_party/rust/neqo-transport/src/tparams.rs b/third_party/rust/n
 +                if let Some(tp) = v {
 +                    tp.encode(enc, i);
 +                }
-             }
++            }
          }
      }
  
-     // Get an integer type or a default.
-     /// # Panics
-     /// When the transport parameter isn't recognized as being an integer.
-     #[must_use]
-diff --git a/third_party/rust/nss-rs/.cargo-checksum.json b/third_party/rust/nss-rs/.cargo-checksum.json
---- a/third_party/rust/nss-rs/.cargo-checksum.json
-+++ b/third_party/rust/nss-rs/.cargo-checksum.json
-@@ -1 +1 @@
--{"files":{".clippy.toml":"2c1f7c7ab59592e50fd16664050ef3a39c79f9ed2beaec1757549ba494b36573",".rustfmt.toml":"53196009e88a765a33b988779669f86f589aa616f0839807fe8185388c06a731","Cargo.lock":"736b2f8c47387a1bcdd9296d8357769ef66969a9a58305c3cb3430112e04a5cf","Cargo.toml":"4be7a47365c759c375084e99d5bd2659b01751fe0e9bbb726e1ecac0c2c2b251","LICENSE-APACHE":"a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2","LICENSE-MIT":"4ad721b5b6a3d39ca3e2202f403d897c4a1d42896486dd58963a81f8e64ef61d","README.md":"bbf08485daf4fd83928d2bc255e1bc48a02c5659f2d785fa41fba85803346d6d","SECURITY.md":"df967a36330d62c4c4815b72f025dbb90df95d1662787b4482a4eb4ea0a80925","bindings/bindings.toml":"8e865ab052572d421ebed682755876bead1d8ecb7fbef066fbd348e89ea88e09","bindings/nspr_err.h":"2d5205d017b536c2d838bcf9bc4ec79f96dd50e7bb9b73892328781f1ee6629d","bindings/nspr_error.h":"e41c03c77b8c22046f8618832c9569fbcc7b26d8b9bbc35eea7168f35e346889","bindings/nspr_io.h":"085b289849ef0e77f88512a27b4d9bdc28252bd4d39c6a17303204e46ef45f72","bindings/nspr_lib.h":"6e8c7534ed7221383d8885377de2360a9316b28e27a2370e92d4e5bb7da5ab35","bindings/nspr_time.h":"2e637fd338a5cf0fd3fb0070a47f474a34c2a7f4447f31b6875f5a9928d0a261","bindings/nss_ciphers.h":"95ec6344a607558b3c5ba8510f463b6295f3a2fb3f538a01410531045a5f62d1","bindings/nss_init.h":"ef49045063782fb612aff459172cc6a89340f15005808608ade5320ca9974310","bindings/nss_p11.h":"449524fddef22cc601815cf91d60af22c13945ff190751c979b26f5edb49682b","bindings/nss_prelude.h":"3952a566aaa497b4c3094bc6c338bba987134a2d5f336c409d1bd6d31e14a8f8","bindings/nss_secerr.h":"713e8368bdae5159af7893cfa517dabfe5103cede051dee9c9557c850a2defc6","bindings/nss_ssl.h":"af222fb957b989e392e762fa2125c82608a0053aff4fb97e556691646c88c335","bindings/nss_sslerr.h":"24b97f092183d8486f774cdaef5030d0249221c78343570d83a4ee5b594210ae","bindings/nss_sslopt.h":"b7807eb7abdad14db6ad7bc51048a46b065a0ea65a4508c95a12ce90e59d1eea","build.rs":"67bc3651136ff671fc3ad44901a138fccbe41ee1bfe94155c01976a2c20814ec","install-nss/action.yml":"06f5f6c4d998fd9f3f374e29c593462a6e54992049c24c9f7def1b5d671ae32e","src/aead/mod.rs":"261cfd279a59ff9e531651bf199d0c6449fff1ddf98467ff125a2c18cd290541","src/aead/recprot.rs":"9376a487ea01e2af24f9b79d6f4f0572aec54358a38f61a0a9e58978f11b1f12","src/aead/recprot_blapi.rs":"1a45e43b4f196c39326edc036c8c342109a6bfd0f4c07c81f35ddf61e94a402f","src/aead/recprot_null.rs":"76e854f5eae00f04397b3913386b8a1be05016f058535ae41f4b882911ca0f1b","src/agent.rs":"e8137cdde8a0c8732b63e6168b2055ff31566c228dcb8855a30e3b7bb73a315f","src/agentio.rs":"eb49bc58be1341cc6c6fe6cb785bbfe173d269d1356adc8b64ec20a666c5d992","src/auth.rs":"e30c68f9c7562f70696ed4859fe6579ce6433e95a323fd2aeee5afdd6f5e2c97","src/cert.rs":"dbba42431bf415161f55fd8b3989abb1864a77d2b019828fd696b51e49943e58","src/constants.rs":"773a95f2208da7991dfbfec24062b589c72ae8fdd2134498905af62c3ee8917f","src/der.rs":"71e726d8cfd75831e5fc5f87f7536a2c7ca18ad22ad081d0ae9bd4804f7adadf","src/ec.rs":"61526f08909ae34b1a9dcfa3b7f171c0b4bfe4b05bdfe25fd604b54ecd6a227e","src/ech.rs":"22cd04fc2cbb11688c761bd51946464066bcfbcec6fe1e99ab3c4088894478ea","src/err.rs":"4ddf8426933ce76855262a2399a6969322094c1918d5c86c6c8aae4a57a341ea","src/exp.rs":"6cd1a24d646732364c42a503b6664c0356581f456db9df7afe120ae237e4c30b","src/ext.rs":"82732aaffc4ea3010360e99072acd0e35c209c7d0169fff9dbe51df656d23c26","src/freebl/bindgen.h":"31f31b19059366809570c47c44bd47f05ccf8881bb800b1851a88690378375e3","src/freebl/mod.rs":"5c7ee12f134f987f9ea9e56ba06b77f85353840c6bd63d1e6f83168b0ed193d5","src/freebl/vector.rs":"f87a681c14d92326cc50b3853addd6d03181378f6566aa9070f92ba962366d73","src/hash.rs":"61449f6e60afa6fdfe3ab929ecc9daed212331c42787f6026c72d3978c15909e","src/hkdf.rs":"d98f9198cd79f1b0671b5d3b8c4df00e0c56ca89227b1ee3ba08ef6fc0598058","src/hmac.rs":"183552fa18dfd9f455d3666b32f85c830a3aa76ec984783ad57eb32b027e5ce1","src/hp/header_protection.rs":"b3994dd927ba584b125502f89e2d49b1957aa648cd3bc6d3d5cd8c92df566bdb","src/hp/header_protection_blapi.rs":"ea021900808899f3a1865bdc4344477c500ebe0504e628caff9eb22021c36850","src/hp/mod.rs":"b00676485a1499a38199678cbd62b5e033b807e43a935e31015dc75470673fde","src/hpke.rs":"7248f6d6b40b3555253e69a46cac058117e0e742aea297aaa88f79f603728736","src/lib.rs":"9b69bd5ae0da26fdd1ca4d7160080b9ee4e1cc99f3aa6f51b01bf369315f996e","src/p11.rs":"f7a5e5d30ad9613ab4ccdc1d1c5ca3da998e5e612c297306a18e20b065302521","src/pbkdf2.rs":"1309d2adbf15809f9eef8d81307093f1203007a296d3343523bb47684e618edf","src/pk11_utils.rs":"d82192de22a5b49454ee7051e810c01ddd468af74f843ad96a9d78ebca914ca9","src/prio.rs":"5610c1bdeb717fc2208d4d7f48e8e80627ace9be621839465e3d3faa326aa5b3","src/replay.rs":"3abed97a9db41d876aa66c5a76b1f806e85e8138b6a92e3d37f8d3d0f4251ac4","src/result.rs":"12e674746e89401afffbb6aadc59475b8bcf7b471b86ada274714cca6fbc7f86","src/secrets.rs":"2432862899df61f3ad59d0044c2922b9b5eee71d798cd2fb524396965e068721","src/selfencrypt.rs":"5249dddf773791c9fe350008b9073f395ca2cf6d0d56e3b5fb80835957063087","src/sig.rs":"44fce5d4373d88d64b49b78072c6a13d4eed2824353ccafb11d46a97426ca4c9","src/ssl.rs":"b1e9dfc7496c0eed23151d7284df5466af7701649ef0a8d1cae211701bf7dfef","src/time.rs":"db4196cf4d983ed811f75c445cc902bd4e86293baa9fc1c1c630ddec4c1db8e1","src/util.rs":"6b2e7afdcf4a75f38d52b6801cd176bac7272557dd768d486ce2eaa781f86a5f","tests/aead.rs":"0a37b8b786307c031ffe5569692087d7011c5c1754edea0cd9fc6ca972f5ab6c","tests/aead_fips.rs":"d49648375b0662a3147288cd416a998185fe7435785a04143c0c78b0d29be3d9","tests/agent.rs":"3eb1ea04fd703b72420a3864e37c4424837cd4ca91658893fc220c139a656689","tests/common/mod.rs":"0d477e22f528521f4d4af23f4506c5de4e3250c8573a8927d26d3ed13f21c597","tests/ec.rs":"5ca6c0059919ee9f98ec109e2b5377c73d78e51d6fbfa99e2dfb3229265bec2f","tests/ext.rs":"0a23cf3dab46b2f11e95834c6db2d7cdce336193cde7769ed1436459eba31685","tests/handshake.rs":"3f7687c1b2ca028528d1f4cdcd9d958a53293b7f55ecbc7e36f5a58a74b0dd7a","tests/hkdf.rs":"be3077b3379f3c47ae356a051b38d682ef82363055dd3c706ac518326d71c52d","tests/hp.rs":"51cf9163aa3c5b55317babcb34b93781cdbd2ad2d9d866f46be4e6cc631f4e1c","tests/init.rs":"55ed6ddbbfa667b3cc83fa802dc26e0025a2c451d7de6e6172e565ddd9fdd772","tests/selfencrypt.rs":"5df1418c90a857947ea18ed0c8d03c872a5b76c084ccf89378ff0e0207e6bede"},"package":null}
-+{"files":{".clippy.toml":"2c1f7c7ab59592e50fd16664050ef3a39c79f9ed2beaec1757549ba494b36573",".rustfmt.toml":"53196009e88a765a33b988779669f86f589aa616f0839807fe8185388c06a731","Cargo.lock":"736b2f8c47387a1bcdd9296d8357769ef66969a9a58305c3cb3430112e04a5cf","Cargo.toml":"4be7a47365c759c375084e99d5bd2659b01751fe0e9bbb726e1ecac0c2c2b251","LICENSE-APACHE":"a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2","LICENSE-MIT":"4ad721b5b6a3d39ca3e2202f403d897c4a1d42896486dd58963a81f8e64ef61d","README.md":"bbf08485daf4fd83928d2bc255e1bc48a02c5659f2d785fa41fba85803346d6d","SECURITY.md":"df967a36330d62c4c4815b72f025dbb90df95d1662787b4482a4eb4ea0a80925","bindings/bindings.toml":"cca85ea303919dddade4274982869661598953b66655c49a33ac4444438e4545","bindings/nspr_err.h":"2d5205d017b536c2d838bcf9bc4ec79f96dd50e7bb9b73892328781f1ee6629d","bindings/nspr_error.h":"e41c03c77b8c22046f8618832c9569fbcc7b26d8b9bbc35eea7168f35e346889","bindings/nspr_io.h":"085b289849ef0e77f88512a27b4d9bdc28252bd4d39c6a17303204e46ef45f72","bindings/nspr_lib.h":"6e8c7534ed7221383d8885377de2360a9316b28e27a2370e92d4e5bb7da5ab35","bindings/nspr_time.h":"2e637fd338a5cf0fd3fb0070a47f474a34c2a7f4447f31b6875f5a9928d0a261","bindings/nss_ciphers.h":"95ec6344a607558b3c5ba8510f463b6295f3a2fb3f538a01410531045a5f62d1","bindings/nss_init.h":"ef49045063782fb612aff459172cc6a89340f15005808608ade5320ca9974310","bindings/nss_p11.h":"449524fddef22cc601815cf91d60af22c13945ff190751c979b26f5edb49682b","bindings/nss_prelude.h":"3952a566aaa497b4c3094bc6c338bba987134a2d5f336c409d1bd6d31e14a8f8","bindings/nss_secerr.h":"713e8368bdae5159af7893cfa517dabfe5103cede051dee9c9557c850a2defc6","bindings/nss_ssl.h":"af222fb957b989e392e762fa2125c82608a0053aff4fb97e556691646c88c335","bindings/nss_sslerr.h":"24b97f092183d8486f774cdaef5030d0249221c78343570d83a4ee5b594210ae","bindings/nss_sslopt.h":"b7807eb7abdad14db6ad7bc51048a46b065a0ea65a4508c95a12ce90e59d1eea","build.rs":"67bc3651136ff671fc3ad44901a138fccbe41ee1bfe94155c01976a2c20814ec","install-nss/action.yml":"06f5f6c4d998fd9f3f374e29c593462a6e54992049c24c9f7def1b5d671ae32e","src/aead/mod.rs":"261cfd279a59ff9e531651bf199d0c6449fff1ddf98467ff125a2c18cd290541","src/aead/recprot.rs":"9376a487ea01e2af24f9b79d6f4f0572aec54358a38f61a0a9e58978f11b1f12","src/aead/recprot_blapi.rs":"1a45e43b4f196c39326edc036c8c342109a6bfd0f4c07c81f35ddf61e94a402f","src/aead/recprot_null.rs":"76e854f5eae00f04397b3913386b8a1be05016f058535ae41f4b882911ca0f1b","src/agent.rs":"f05980f599aaabec5ad4d514813f34e9b84d0793b3782538aea2535414e7669d","src/agentio.rs":"eb49bc58be1341cc6c6fe6cb785bbfe173d269d1356adc8b64ec20a666c5d992","src/auth.rs":"e30c68f9c7562f70696ed4859fe6579ce6433e95a323fd2aeee5afdd6f5e2c97","src/cert.rs":"dbba42431bf415161f55fd8b3989abb1864a77d2b019828fd696b51e49943e58","src/constants.rs":"773a95f2208da7991dfbfec24062b589c72ae8fdd2134498905af62c3ee8917f","src/der.rs":"71e726d8cfd75831e5fc5f87f7536a2c7ca18ad22ad081d0ae9bd4804f7adadf","src/ec.rs":"61526f08909ae34b1a9dcfa3b7f171c0b4bfe4b05bdfe25fd604b54ecd6a227e","src/ech.rs":"22cd04fc2cbb11688c761bd51946464066bcfbcec6fe1e99ab3c4088894478ea","src/err.rs":"4ddf8426933ce76855262a2399a6969322094c1918d5c86c6c8aae4a57a341ea","src/exp.rs":"6cd1a24d646732364c42a503b6664c0356581f456db9df7afe120ae237e4c30b","src/ext.rs":"82732aaffc4ea3010360e99072acd0e35c209c7d0169fff9dbe51df656d23c26","src/freebl/bindgen.h":"31f31b19059366809570c47c44bd47f05ccf8881bb800b1851a88690378375e3","src/freebl/mod.rs":"5c7ee12f134f987f9ea9e56ba06b77f85353840c6bd63d1e6f83168b0ed193d5","src/freebl/vector.rs":"f87a681c14d92326cc50b3853addd6d03181378f6566aa9070f92ba962366d73","src/hash.rs":"61449f6e60afa6fdfe3ab929ecc9daed212331c42787f6026c72d3978c15909e","src/hkdf.rs":"d98f9198cd79f1b0671b5d3b8c4df00e0c56ca89227b1ee3ba08ef6fc0598058","src/hmac.rs":"183552fa18dfd9f455d3666b32f85c830a3aa76ec984783ad57eb32b027e5ce1","src/hp/header_protection.rs":"b3994dd927ba584b125502f89e2d49b1957aa648cd3bc6d3d5cd8c92df566bdb","src/hp/header_protection_blapi.rs":"ea021900808899f3a1865bdc4344477c500ebe0504e628caff9eb22021c36850","src/hp/mod.rs":"b00676485a1499a38199678cbd62b5e033b807e43a935e31015dc75470673fde","src/hpke.rs":"7248f6d6b40b3555253e69a46cac058117e0e742aea297aaa88f79f603728736","src/lib.rs":"9b69bd5ae0da26fdd1ca4d7160080b9ee4e1cc99f3aa6f51b01bf369315f996e","src/p11.rs":"f7a5e5d30ad9613ab4ccdc1d1c5ca3da998e5e612c297306a18e20b065302521","src/pbkdf2.rs":"1309d2adbf15809f9eef8d81307093f1203007a296d3343523bb47684e618edf","src/pk11_utils.rs":"d82192de22a5b49454ee7051e810c01ddd468af74f843ad96a9d78ebca914ca9","src/prio.rs":"5610c1bdeb717fc2208d4d7f48e8e80627ace9be621839465e3d3faa326aa5b3","src/replay.rs":"3abed97a9db41d876aa66c5a76b1f806e85e8138b6a92e3d37f8d3d0f4251ac4","src/result.rs":"12e674746e89401afffbb6aadc59475b8bcf7b471b86ada274714cca6fbc7f86","src/secrets.rs":"2432862899df61f3ad59d0044c2922b9b5eee71d798cd2fb524396965e068721","src/selfencrypt.rs":"5249dddf773791c9fe350008b9073f395ca2cf6d0d56e3b5fb80835957063087","src/sig.rs":"44fce5d4373d88d64b49b78072c6a13d4eed2824353ccafb11d46a97426ca4c9","src/ssl.rs":"61053371b20abb1e4c62416b11ef3f3ac3f84719590b07d6000c7a1c5ab09fba","src/time.rs":"db4196cf4d983ed811f75c445cc902bd4e86293baa9fc1c1c630ddec4c1db8e1","src/util.rs":"6b2e7afdcf4a75f38d52b6801cd176bac7272557dd768d486ce2eaa781f86a5f","tests/aead.rs":"0a37b8b786307c031ffe5569692087d7011c5c1754edea0cd9fc6ca972f5ab6c","tests/aead_fips.rs":"d49648375b0662a3147288cd416a998185fe7435785a04143c0c78b0d29be3d9","tests/agent.rs":"3eb1ea04fd703b72420a3864e37c4424837cd4ca91658893fc220c139a656689","tests/common/mod.rs":"0d477e22f528521f4d4af23f4506c5de4e3250c8573a8927d26d3ed13f21c597","tests/ec.rs":"5ca6c0059919ee9f98ec109e2b5377c73d78e51d6fbfa99e2dfb3229265bec2f","tests/ext.rs":"0a23cf3dab46b2f11e95834c6db2d7cdce336193cde7769ed1436459eba31685","tests/handshake.rs":"3f7687c1b2ca028528d1f4cdcd9d958a53293b7f55ecbc7e36f5a58a74b0dd7a","tests/hkdf.rs":"be3077b3379f3c47ae356a051b38d682ef82363055dd3c706ac518326d71c52d","tests/hp.rs":"51cf9163aa3c5b55317babcb34b93781cdbd2ad2d9d866f46be4e6cc631f4e1c","tests/init.rs":"55ed6ddbbfa667b3cc83fa802dc26e0025a2c451d7de6e6172e565ddd9fdd772","tests/selfencrypt.rs":"5df1418c90a857947ea18ed0c8d03c872a5b76c084ccf89378ff0e0207e6bede"},"package":null}
-\ No newline at end of file
 diff --git a/third_party/rust/nss-rs/bindings/bindings.toml b/third_party/rust/nss-rs/bindings/bindings.toml
 --- a/third_party/rust/nss-rs/bindings/bindings.toml
 +++ b/third_party/rust/nss-rs/bindings/bindings.toml
@@ -2509,3 +2216,27 @@ diff --git a/third_party/rust/nss-rs/src/ssl.rs b/third_party/rust/nss-rs/src/ss
      SSL_CipherSuiteOrderSet(
          fd: *mut PRFileDesc,
          order: *const u16,
+diff --git a/third_party/rust/neqo-http3/.cargo-checksum.json b/third_party/rust/neqo-http3/.cargo-checksum.json
+--- a/third_party/rust/neqo-http3/.cargo-checksum.json
++++ b/third_party/rust/neqo-http3/.cargo-checksum.json
+@@ -1 +1 @@
+-{"files":{"Cargo.toml":"2b32b077ab13a03ae9e68ff20a0d2f254a709bee9f1773b530334f9698156743","benches/common.rs":"0c4478c55542927a49b548beb654012d419f127818dad1fba9412f7f39aa12af","benches/streams_simulated.rs":"ee9345d97a184fa079800e30eb833d3c8087bb7c743a189f81eee80c4887f9e5","benches/streams_walltime.rs":"1a95438925a25a69f522465a024c895c94b62b49d8a1ca7229eed5d19195b7ac","src/buffered_send_stream.rs":"9a6e1b92e113f63386c56062801fa4e4180c94ce99d21ea0aa833f864d23e2f4","src/client_events.rs":"d52381502ff0d9265016d1cc47e3dad261af7993dd3ccb9d9f92b0ad7a9814c9","src/conn_params.rs":"6375196879c5dd1d3770c0c036ce412c3ac2af2908598709737b7b39782d0642","src/connect_udp.rs":"849c36457080c501c29afdf0928da7e5a967bb32ffa6077adf564fd8230e7a4b","src/connection.rs":"377cc5af49d1fa2c88039d9a0596d8f7f0a9ac7a1dc76c53a3a53ddd6475afee","src/connection_client.rs":"e46a8b9059c39d9787be1af110f54704e93f4e214f165000ca769c33944c13c3","src/connection_server.rs":"c8034171ebc9cd3f5b1fc3e5c00ce10aef4dbd2213c006bf8de6095a1d9f5345","src/control_stream_local.rs":"0c86542e780ace141f7c158bb56138925f3bf2682244b5dbdc9412907f0c2320","src/control_stream_remote.rs":"a075810dc367411b6e4e2d9cfe2c585ddfd9fd206d405021c941a8d424ab7ce9","src/features/extended_connect/connect_udp_session.rs":"f624f2f8baeb46ceffc6aeb8bb17a413282e75195f99d0a1cdff9f146d38cf50","src/features/extended_connect/mod.rs":"eb4f49d5db573f21d1f97eca61d214d51840884e22e52acfcbe1740b78e511b8","src/features/extended_connect/send_group.rs":"e1e6e103e95f3907bf113b6622e03a14d100bb8ffe1935a5e3d38fe8665c4b1b","src/features/extended_connect/session.rs":"153daf95026ed331ee5298859cf4e58d9167e64ad2fc2ea087689396aa7c5cfc","src/features/extended_connect/stats.rs":"dbc517cb1f1b1038f6ccaaccbb9f338a3cb1dd951d4482a7db99347445e2fb9d","src/features/extended_connect/tests/mod.rs":"fd6aee37243713e80fc526552f21f0222338cec9890409b6575a2a637b17ec1f","src/features/extended_connect/tests/webtransport/anticipated_streams.rs":"887cd0f0d623ab21a1faca64dfc084ea1f14a40da3462cbf55b2798b531fe005","src/features/extended_connect/tests/webtransport/datagrams.rs":"5cc747fb8ccec2cbe50b8576c85300e60bd13c4042784683d62219a89cc04100","src/features/extended_connect/tests/webtransport/mod.rs":"72c913a548f0f709584566285f2c12b722733ddfa71925d6778b2915e132daeb","src/features/extended_connect/tests/webtransport/negotiation.rs":"b880872e24314f600fb635fe010f4c7541974a8dc3fd9a067e198415c1e48aff","src/features/extended_connect/tests/webtransport/sessions.rs":"3e90b6453f49430e0395b5a562379c0de5bdbf8ece5e237451aa5657c9dadd18","src/features/extended_connect/tests/webtransport/streams.rs":"7db92fca5bb1c45648e1e950188eb232cbab8931f514ba2ad7ccb7aab26cfb48","src/features/extended_connect/webtransport_session.rs":"95aa9e5f3050007a9948b8c970399c238401f4c860236bdc7364bcaa606c7db2","src/features/extended_connect/webtransport_streams.rs":"1f01df752c47b4715ea82cf2676f14e5872559fd99877bc0c72c723695d3f7a3","src/features/mod.rs":"aa43056189e7ea1e874a4bb8be5fd521a42ae942371b6345b42dc7c8ea73ede2","src/frames/capsule.rs":"9d0f66751c4c781624e8e5b5e728a0c1cbe618fe4371e5a3941b3c7e8ee26df6","src/frames/connect_udp_frame.rs":"a33bfaaa5078431438de6f6983ffe1382e2a81bb9d37c9dc5af358344d53edfe","src/frames/hframe.rs":"4c004019de6db9e584848969e5dcd9cd87312510fa5b57d1f774f27ea60895f3","src/frames/mod.rs":"245fddb7626145cfdb2965513dc4b20471cab61e6fb1501e221d2e266357c3c6","src/frames/reader.rs":"122d414eb6a7de0f2fa3b045682563c76ce220cb64ba98687277e3cb9e00cb2f","src/frames/tests/hframe.rs":"2fab79aa0613d6c3afeef8c2e73a2806de40af57613e6f7366ecb500689e4433","src/frames/tests/mod.rs":"ccc8155daa62bcedca7e0d7fa003dc78d3db1738ba7873ad9f4946a74b061e8b","src/frames/tests/reader.rs":"988cc282898ff96dca8285efd767543f99abe7fe0a58544186f34e317c268fbf","src/frames/tests/wtframe.rs":"d736e96b64c5ca62c576c3873040993ec09df749516d9843658c1312e1b70d14","src/frames/wtframe.rs":"84c77ab5b1dc386d4b9c7523ed2d22e892e5571d82d6a659207c2a9a044b4afd","src/headers_checks.rs":"49174ee95a6df8266dea4911522335f722f9e168155931458ed851bd53b086e5","src/lib.rs":"a406cf93a215809e21e8a1aa9b9812f507286068b30e1081121cfd354d6978ee","src/priority.rs":"a1275c91772c9b730f6634a70d641c91ec560072ad9624f97e4575c0942c82d4","src/qlog.rs":"88362df2320ef79f5d73e339a7967de08a083c0211a414ee176ee6ebcbc69438","src/qpack_decoder_receiver.rs":"37ebc74745f69b9abc54a93bf8bd940f48187cf658219584c3a384c3620f9bab","src/qpack_encoder_receiver.rs":"da8ed8955d9c439e19927d53e3014c5d48b34add0695e0ee602e59c6731c9d19","src/recv_message.rs":"a43343fe4c5d4cc37808743000ff7383049e5b03db6a280cad3d3377351b6a8f","src/request_target.rs":"176153e467fff773655081787012f4d135cffde8114935966df3f4ef2e1f9b4e","src/send_message.rs":"6e507ba26f80525dbc46396c6f30d0590aec499d4303d01c3c20d05bd2b2e746","src/server.rs":"dc7f3e40598463ae1b53d24010e3b6a2980953d183ce293953e8a54c38af1804","src/server_connection_events.rs":"ec0813b510c9fe791844a770194ebe1210f2b25d5706aa477f3b23c763c663ef","src/server_events.rs":"5c0a8b67c03a489ad60c323446fe0d5686443d068db9bdfee8177e97dd33a0ca","src/settings.rs":"418c9c764eed31862e8f22caf7bab7cddce91dc91d9520306ff79c1b09511dba","src/stream_type_reader.rs":"981221216f498ce27a47342e71f7288da7628fad7b48a46965dddc52f79e5eb1","src/webtransport.rs":"ba68a60d0773416daf8e35e2239818d64667fdda224491ebea1fd75c546f4f28","tests/classic_connect.rs":"fde5b9f36ca635ef36853f95fa0766efb19fbd282d18efe9e9243fb07bac7f52","tests/common/mod.rs":"1e38f37bacc412424601ae7810493251cc5220556bc04956569969f6ccbfd62e","tests/connect_udp.rs":"442d37e42dd9fb3ddfddf73ace9d31cdfb66e6254c6a6283e58eb1be8a6c9e72","tests/httpconn.rs":"6e85a534ba831c252fb0b3d68ac6512f0592ca8b851c6ad256cb97fe45a32cce","tests/non_ascii_headers.rs":"2d9314a4b03a5d5ad01eb7003b0c0ffa2e8f3fe33f59cd290a074b7753fbc03b","tests/priority.rs":"2f6ca4fe9143dd27f68179c6dc97da58cdf3f349755ca17c52c00082108c9273","tests/send_message.rs":"4f4fbe41688ed935991a425610be91292e53008ad0e303104494949d022c7e8e","tests/webtransport.rs":"f6873783697d8f064cf54e7c715fb12d7f925c49f36b0e4350bbf5994ac23c25"},"package":null}
+\ No newline at end of file
++{"files":{"Cargo.toml":"2b32b077ab13a03ae9e68ff20a0d2f254a709bee9f1773b530334f9698156743","benches/common.rs":"0c4478c55542927a49b548beb654012d419f127818dad1fba9412f7f39aa12af","benches/streams_simulated.rs":"ee9345d97a184fa079800e30eb833d3c8087bb7c743a189f81eee80c4887f9e5","benches/streams_walltime.rs":"1a95438925a25a69f522465a024c895c94b62b49d8a1ca7229eed5d19195b7ac","src/buffered_send_stream.rs":"9a6e1b92e113f63386c56062801fa4e4180c94ce99d21ea0aa833f864d23e2f4","src/client_events.rs":"d52381502ff0d9265016d1cc47e3dad261af7993dd3ccb9d9f92b0ad7a9814c9","src/conn_params.rs":"6375196879c5dd1d3770c0c036ce412c3ac2af2908598709737b7b39782d0642","src/connect_udp.rs":"849c36457080c501c29afdf0928da7e5a967bb32ffa6077adf564fd8230e7a4b","src/connection.rs":"935b65b45c777b84e91de6aba78bd8efde8ab1a077c019433438a3c22c7a7897","src/connection_client.rs":"e46a8b9059c39d9787be1af110f54704e93f4e214f165000ca769c33944c13c3","src/connection_server.rs":"c8034171ebc9cd3f5b1fc3e5c00ce10aef4dbd2213c006bf8de6095a1d9f5345","src/control_stream_local.rs":"0c86542e780ace141f7c158bb56138925f3bf2682244b5dbdc9412907f0c2320","src/control_stream_remote.rs":"a075810dc367411b6e4e2d9cfe2c585ddfd9fd206d405021c941a8d424ab7ce9","src/features/extended_connect/connect_udp_session.rs":"f624f2f8baeb46ceffc6aeb8bb17a413282e75195f99d0a1cdff9f146d38cf50","src/features/extended_connect/mod.rs":"eb4f49d5db573f21d1f97eca61d214d51840884e22e52acfcbe1740b78e511b8","src/features/extended_connect/send_group.rs":"e1e6e103e95f3907bf113b6622e03a14d100bb8ffe1935a5e3d38fe8665c4b1b","src/features/extended_connect/session.rs":"153daf95026ed331ee5298859cf4e58d9167e64ad2fc2ea087689396aa7c5cfc","src/features/extended_connect/stats.rs":"dbc517cb1f1b1038f6ccaaccbb9f338a3cb1dd951d4482a7db99347445e2fb9d","src/features/extended_connect/tests/mod.rs":"fd6aee37243713e80fc526552f21f0222338cec9890409b6575a2a637b17ec1f","src/features/extended_connect/tests/webtransport/anticipated_streams.rs":"887cd0f0d623ab21a1faca64dfc084ea1f14a40da3462cbf55b2798b531fe005","src/features/extended_connect/tests/webtransport/datagrams.rs":"5cc747fb8ccec2cbe50b8576c85300e60bd13c4042784683d62219a89cc04100","src/features/extended_connect/tests/webtransport/mod.rs":"72c913a548f0f709584566285f2c12b722733ddfa71925d6778b2915e132daeb","src/features/extended_connect/tests/webtransport/negotiation.rs":"b880872e24314f600fb635fe010f4c7541974a8dc3fd9a067e198415c1e48aff","src/features/extended_connect/tests/webtransport/sessions.rs":"3e90b6453f49430e0395b5a562379c0de5bdbf8ece5e237451aa5657c9dadd18","src/features/extended_connect/tests/webtransport/streams.rs":"7db92fca5bb1c45648e1e950188eb232cbab8931f514ba2ad7ccb7aab26cfb48","src/features/extended_connect/webtransport_session.rs":"95aa9e5f3050007a9948b8c970399c238401f4c860236bdc7364bcaa606c7db2","src/features/extended_connect/webtransport_streams.rs":"1f01df752c47b4715ea82cf2676f14e5872559fd99877bc0c72c723695d3f7a3","src/features/mod.rs":"aa43056189e7ea1e874a4bb8be5fd521a42ae942371b6345b42dc7c8ea73ede2","src/frames/capsule.rs":"9d0f66751c4c781624e8e5b5e728a0c1cbe618fe4371e5a3941b3c7e8ee26df6","src/frames/connect_udp_frame.rs":"a33bfaaa5078431438de6f6983ffe1382e2a81bb9d37c9dc5af358344d53edfe","src/frames/hframe.rs":"4c004019de6db9e584848969e5dcd9cd87312510fa5b57d1f774f27ea60895f3","src/frames/mod.rs":"245fddb7626145cfdb2965513dc4b20471cab61e6fb1501e221d2e266357c3c6","src/frames/reader.rs":"122d414eb6a7de0f2fa3b045682563c76ce220cb64ba98687277e3cb9e00cb2f","src/frames/tests/hframe.rs":"2fab79aa0613d6c3afeef8c2e73a2806de40af57613e6f7366ecb500689e4433","src/frames/tests/mod.rs":"ccc8155daa62bcedca7e0d7fa003dc78d3db1738ba7873ad9f4946a74b061e8b","src/frames/tests/reader.rs":"988cc282898ff96dca8285efd767543f99abe7fe0a58544186f34e317c268fbf","src/frames/tests/wtframe.rs":"d736e96b64c5ca62c576c3873040993ec09df749516d9843658c1312e1b70d14","src/frames/wtframe.rs":"84c77ab5b1dc386d4b9c7523ed2d22e892e5571d82d6a659207c2a9a044b4afd","src/headers_checks.rs":"49174ee95a6df8266dea4911522335f722f9e168155931458ed851bd53b086e5","src/lib.rs":"a406cf93a215809e21e8a1aa9b9812f507286068b30e1081121cfd354d6978ee","src/priority.rs":"a1275c91772c9b730f6634a70d641c91ec560072ad9624f97e4575c0942c82d4","src/qlog.rs":"88362df2320ef79f5d73e339a7967de08a083c0211a414ee176ee6ebcbc69438","src/qpack_decoder_receiver.rs":"37ebc74745f69b9abc54a93bf8bd940f48187cf658219584c3a384c3620f9bab","src/qpack_encoder_receiver.rs":"da8ed8955d9c439e19927d53e3014c5d48b34add0695e0ee602e59c6731c9d19","src/recv_message.rs":"a43343fe4c5d4cc37808743000ff7383049e5b03db6a280cad3d3377351b6a8f","src/request_target.rs":"176153e467fff773655081787012f4d135cffde8114935966df3f4ef2e1f9b4e","src/send_message.rs":"6e507ba26f80525dbc46396c6f30d0590aec499d4303d01c3c20d05bd2b2e746","src/server.rs":"dc7f3e40598463ae1b53d24010e3b6a2980953d183ce293953e8a54c38af1804","src/server_connection_events.rs":"ec0813b510c9fe791844a770194ebe1210f2b25d5706aa477f3b23c763c663ef","src/server_events.rs":"5c0a8b67c03a489ad60c323446fe0d5686443d068db9bdfee8177e97dd33a0ca","src/settings.rs":"418c9c764eed31862e8f22caf7bab7cddce91dc91d9520306ff79c1b09511dba","src/stream_type_reader.rs":"981221216f498ce27a47342e71f7288da7628fad7b48a46965dddc52f79e5eb1","src/webtransport.rs":"ba68a60d0773416daf8e35e2239818d64667fdda224491ebea1fd75c546f4f28","tests/classic_connect.rs":"fde5b9f36ca635ef36853f95fa0766efb19fbd282d18efe9e9243fb07bac7f52","tests/common/mod.rs":"1e38f37bacc412424601ae7810493251cc5220556bc04956569969f6ccbfd62e","tests/connect_udp.rs":"442d37e42dd9fb3ddfddf73ace9d31cdfb66e6254c6a6283e58eb1be8a6c9e72","tests/httpconn.rs":"6e85a534ba831c252fb0b3d68ac6512f0592ca8b851c6ad256cb97fe45a32cce","tests/non_ascii_headers.rs":"2d9314a4b03a5d5ad01eb7003b0c0ffa2e8f3fe33f59cd290a074b7753fbc03b","tests/priority.rs":"2f6ca4fe9143dd27f68179c6dc97da58cdf3f349755ca17c52c00082108c9273","tests/send_message.rs":"4f4fbe41688ed935991a425610be91292e53008ad0e303104494949d022c7e8e","tests/webtransport.rs":"f6873783697d8f064cf54e7c715fb12d7f925c49f36b0e4350bbf5994ac23c25"},"package":null}
+\ No newline at end of file
+diff --git a/third_party/rust/neqo-transport/.cargo-checksum.json b/third_party/rust/neqo-transport/.cargo-checksum.json
+--- a/third_party/rust/neqo-transport/.cargo-checksum.json
++++ b/third_party/rust/neqo-transport/.cargo-checksum.json
+@@ -1 +1 @@
+-{"files":{"Cargo.toml":"e087f44bab91ca00b3e5c43bd10f814721c99d1b36c91f9f8b0b992c69b44967","benches/frame_decode.rs":"c8ac96e4d357d5d20f6fdff201015df73a6891f12e04f46328dd21c84b682843","benches/min_bandwidth.rs":"c2213220ef7c4b4af5a4aba1eeea982e402a2d84d885bfc377642646499b3ed5","benches/pacer.rs":"9113fd3db0b88068b70fad41330566e01337ef91ee906d2c9acfba12a93944ea","benches/packet_codec.rs":"783d83cc49373a2bd0319a6208926136675480323760620456b4053ec40e3956","benches/range_tracker.rs":"36e136d3229eddd2b9da677a0ada4057c8b6a203f0b0007f1d9d6e2887c535d3","benches/rx_stream_orderer.rs":"d459f9ae7d5be616645b3a4fa75f68c5e6d805eff04a3a11fcf7367cae2f49ec","benches/send_streams.rs":"3f7816f3a9dc5c274a6c6dd66fb86056450d3ac38e77699624378a3ce44edc00","benches/sent_packets.rs":"00246b20cc840361e61fd4c39eecb575f7b7a1d5f0da7e07729617aaa5b16ba7","benches/transfer_common.rs":"7add88f2f1c4b03a6882c3f8b70ad387f267d628b510331933587ca69c2761b7","benches/transfer_simulated.rs":"3ac73195e1d0ef44caed0c6c662a3f1559de36c7884401f2846a7b30a4853780","benches/transfer_walltime.rs":"e6ea05d6b8f4c02a514f1d97de6ce29e25424f5ca4246d9c8e66edfb2cfb0fae","src/ackrate.rs":"849214e752a22feb09a386dbfa040cddfa9f01f25b37c9feb880dbdfdfd6abfb","src/addr_valid.rs":"6cdc0ee69d955fcefa5d80a692ee1ccfc89b9d6d713a025271205522c6a49bd4","src/cc/classic_cc.rs":"b46c2e039b9c9bc9e429284436d86239bdeafad7f24d687f0bc77c16f3cb3e41","src/cc/classic_slow_start.rs":"ce8cab4ecad4323c91db09378e9db54ae53bed8086771ca4e91a9c4c7d10cac3","src/cc/cubic.rs":"0e24a564b568d1941707449bf61b67dcbc8fa048fe1d9ed8f3f7afe508abf77f","src/cc/hystart.rs":"8c5de0de8b84d2a305151ce954f4a328f07c6a63bf3cea3ee71c1b727f89252f","src/cc/mod.rs":"b00a03719de8c69f321a1a2a0783636439a0f03529cd43c8142279c2f485525e","src/cc/new_reno.rs":"c79d97e7f07eea89597e48824a60d4c3f234f94e6f4b293f9dc0988345aae976","src/cc/search.rs":"944f049b0d395027a2260d61dfac1aa2013b9cbb8f4b15e4f6051401aaefca03","src/cc/tests/cubic.rs":"7a18c06199110bf4d7826f426fc082e8f04669d90821ae3f086b2a24e2172a86","src/cc/tests/hystart.rs":"0c3667fe0cbc2b4b2cc769ce94f7d3052ef73a87363eb54c14ffba36e3bf8b3e","src/cc/tests/mod.rs":"105976c3ca0ef04404418798fbb0e7e9b9a47db8a4adee7d58feed0736039a30","src/cc/tests/new_reno.rs":"991863ffefc6d8bdd11bbaaa7f44492b58e63c4466251114a3e2cc91ab03947f","src/cc/tests/search.rs":"39df338b7ed2542b0c0983aeefeb19953845f896388e2a9381e677819fcaf15c","src/cid.rs":"1480e9d312c935d6ba2e03ebfd088f4999e480df1575651a1af11ffe0a56c5fa","src/connection/idle.rs":"3a404f4feca21000fa57cb01a12f0bee8297234ece0a5ee4e7bf5045c3949c3f","src/connection/mod.rs":"3bf164d574a2f54668eab0ee3cf24e8b885ac5bf91acfa4b227fa8f11ee68ff1","src/connection/params.rs":"1d5bda45914d41314f9767d9d90685b3725ec3eff6e2d2fd16c19f0612711b78","src/connection/state.rs":"c1e7a052ab81847ef400c083e4ceaba1431401c04e39990afcb9291644ce1e87","src/connection/test_internal.rs":"25814d143b745c50c67708cd82aeecbc1e6f123e067b69c5021b9ba653c0c6c2","src/connection/tests/ackrate.rs":"28636fd1f37ae3b9aca8bf929aefd5ae4840d25eb73d9d1c8b9e54a23783aaf2","src/connection/tests/cc.rs":"4e02c3a83fb0740308a148856f666df4492b3bf66e09781083c3d612acb70544","src/connection/tests/close.rs":"8dfa6bd2daef09df9c062cc1f4fdec3f4a23919abaf7fab38eb6f39593d40527","src/connection/tests/datagram.rs":"d506ceff472fedaf9ebbb444240674371b24e2ceede27548f75fd89fef5ec50f","src/connection/tests/ecn.rs":"0fd72acbbd45b59bec80b59d7306ba951e74bb0f297c8f7b0c4ab6134075fd0a","src/connection/tests/handshake.rs":"5dc6115af263a678a8410f8f45495c07fc706a3eb460da2f58f6c2b4fd4546eb","src/connection/tests/idle.rs":"bf7a37c17d4123b9a671b3320e17a70f18134712373ac9f1343ef9292cd5422b","src/connection/tests/keys.rs":"4df89a7977a35529a19838ee55a05b74cdd22b80977c72e3f87e38ca9ec03f01","src/connection/tests/migration.rs":"3171a8dffc47a5e96dc88932c0a7b9557f4c32ca92c731e6c137a11441ff33c6","src/connection/tests/mod.rs":"8be31f8b1d78bce8b77c90e9e81bc9a5fb6ea1b4b573f9e6acf961e29d8dc887","src/connection/tests/null.rs":"e3cf24447b367a0b28ba6d07d065bb075fb8ae3b0259a340ba0936bcb1a042b4","src/connection/tests/pmtud.rs":"cf8c0963af4b57a2360e3a1f1da369430c6d91147dab9e17b96802af4f52f776","src/connection/tests/priority.rs":"181cbb579f6a37611c873dd71790195f7f568d4ec089541652d3f47dc26c1117","src/connection/tests/recovery.rs":"c22d2e2b44386f4ce601f3b4dc9a2646783d69cbdf952dcb7eac024d6001abf7","src/connection/tests/reset_stream_at.rs":"164bac8bde88ce8546a870a727a631a612810bc6e406243c46a766b82489a461","src/connection/tests/resumption.rs":"35ab393cecc4b1aac229564b3b28f2290dca4e2dd296e6d8382ed03bf4cb27fd","src/connection/tests/stream.rs":"24116fdc276b54125e98b15269d063a624c1a21d2ea16cf9d68fd31ff8cf0010","src/connection/tests/vn.rs":"1fdf4dde79fec05b7b1d43d2d01b2ceeda78d82e0e175b26f5420fad98ba0ed6","src/connection/tests/zerortt.rs":"749d5818d5b9f460e3b874c98ec41c74a30652c10ca7fd38db0e6b1de65ce99b","src/crypto.rs":"cb3aa5c58f76504c0174aa8864587f0807f86884beb25d61d794642e838f6248","src/datagram_queue.rs":"21e20d7f9d223b0ef0e53804bcebb3491a6adcebfc575060cd8d2ef4adefdb22","src/ecn.rs":"bfe21d1c5a0d3d83095e63a044e683355fdd6ad481ac2d8da1ac286497125ee7","src/events.rs":"040248233786e0f3f55c539de8ef104dbec09d8e53fc603ceb03966797d2a5a3","src/fc.rs":"d1b02ae2051f6af515b31d0b6e41b59d284e527297dcfca2a67450110ebb4df6","src/frame.rs":"425f1cda6facfaea3cfce19f80b67e2b754f0e28417519318c985f7a56c4066b","src/lib.rs":"7e7b02c90f1652111a97aeacc885182bd57da3ef3b219287cc6b67c7519e6193","src/pace.rs":"10a076f25dd5bfc72fe8a46ea125f396d7bf67562dd7a5e8132b227cfeaf4029","src/packet/metadata.rs":"303de2e31afc2114a413805e048c593321e404b1b925a0af71466817542065a6","src/packet/mod.rs":"2f3b996e9aee6fde0a972759c46606c98ee1512af7b3dfc02e4d405873aeb69f","src/packet/retry.rs":"e20266370621c690bfb8d202e99b226cb11f69d310153348174b1358ef1627f5","src/path.rs":"e4315b98b1e19b9fb169936af0096191a487d133bfd6537149cf3d7725709800","src/pmtud.rs":"371b3210911018491f13df49c3132a33ea2736068ac462215891d7591f694f43","src/qlog.rs":"7efde6e94ea18b48bb8ea80cab2df8e8e1e74cfca0072265ae4a8c261bf42d89","src/quic_datagrams.rs":"48590c510f972f5815a9e81e2c5168561cbe38e62af5e0aa3c74dd779c394f71","src/recovery/mod.rs":"84a08bc1f5b0bb297e4f3dd6a12203a37977b76095c0042709d8184462c766ab","src/recovery/sent.rs":"ec281a651c1f47b204b951f0255a661ebc1e7f59e2ef26987428f69d690cee35","src/recovery/token.rs":"f5b029d49bf7e7ad84d4dae944f30ca7185abc75c5798949f15b4d62be545d3d","src/recv_stream.rs":"4b5399f2b382938039cc837b4c0e9e34ba846a2e8f49c8cbf6b00ada1b24ecc4","src/rtt.rs":"f6b5d7e0eea0becc4139430558b91edafce59982726df8ef624e7618cbf06964","src/saved.rs":"0974de0e999cdd0c1440173b9f2678330d05e3e8aa525e9f766d0d3250518402","src/scone.rs":"42d4ec0d1ff24a15d0f3831ff366c77107698b7cad747271cb229610ea29f4a8","src/send_stream.rs":"7a2da7922ad885e9750ee21bd2658ab637c40c015b734406d7da35696b5b8e26","src/sender.rs":"2b061d7e5d9753341c2983e5c6c7f6af33a1eba2c1e8f06e133998302bfde269","src/server.rs":"2fd0e1fdc269aa60d06ebd3c4fe07cb9cea5db675c2e3f6fa5ecb76b6689093a","src/sni.rs":"eb7aa50f8029878268c7121ed7632fad0aa1a26ed124682f60d33c7cf0f21d79","src/stateless_reset.rs":"66939b21be35c8d44a7c3775ddeb3e2a69b5f68cd42f77721ef6aded6065d4f4","src/stats.rs":"a5b799f357b56ce6dd83f8e1f714d992c1d37770ff6e015b09f40f57948ec820","src/stream_id.rs":"8ec53393575e5b33e0abb341f1f547e71742099e34e913e09636711898c85f13","src/streams.rs":"7d387e9ae3e076c05a4955e71ce538b1a3689221740502f1cd6bb3ed54706855","src/tparams.rs":"67683dd4c5a42ddef51d4512b2aa103b21fb62b2af350f1e1c494fd32f697f86","src/tracking.rs":"da0baf8c8c076e878245ae669ee74808db1b1678cb34cdc5e85e8b61b1b812f9","src/version.rs":"43f2c4b553167fd74e2d841c750469be57b999f6aff38bcbd52d6f3d70215599","tests/common/mod.rs":"36bdaae2bc0875833c42f8347983e9058a261347909eb642d268b6a17df4b83d","tests/conn_vectors.rs":"0e4a1b92c02b527842c127b789e70f6c4372c2b61b1a59a8e695f744ce155e2a","tests/connection.rs":"fb889c7ae1ba5708e56865802c21fa3d7ea9a000d8f0a610aeef5f6332b1ad5f","tests/network.rs":"212a9396aed91bc12bcf9fa6239ef130c66b1d8376c7c1d3e6cbead32c4a4b54","tests/retry.rs":"74265c65f654a28324b54eecc9a9c0ff8ca9cdf12f738d881bd22962d3dd6c41","tests/server.rs":"003df1f78e5947d9f59607eec90ed49379e7324853ef7d0505d44285e21d006f","tests/sni.rs":"493233d6029daa3928fc469027d05aeb90ebea78e33161dc52cade74f9d3480e","tests/stats.rs":"af8c1da46e984b55b172118aff4ad33be2375443f405e297d40981e65eb4d0cf"},"package":null}
+\ No newline at end of file
++{"files":{"Cargo.toml":"e087f44bab91ca00b3e5c43bd10f814721c99d1b36c91f9f8b0b992c69b44967","benches/frame_decode.rs":"c8ac96e4d357d5d20f6fdff201015df73a6891f12e04f46328dd21c84b682843","benches/min_bandwidth.rs":"c2213220ef7c4b4af5a4aba1eeea982e402a2d84d885bfc377642646499b3ed5","benches/pacer.rs":"9113fd3db0b88068b70fad41330566e01337ef91ee906d2c9acfba12a93944ea","benches/packet_codec.rs":"783d83cc49373a2bd0319a6208926136675480323760620456b4053ec40e3956","benches/range_tracker.rs":"36e136d3229eddd2b9da677a0ada4057c8b6a203f0b0007f1d9d6e2887c535d3","benches/rx_stream_orderer.rs":"d459f9ae7d5be616645b3a4fa75f68c5e6d805eff04a3a11fcf7367cae2f49ec","benches/send_streams.rs":"3f7816f3a9dc5c274a6c6dd66fb86056450d3ac38e77699624378a3ce44edc00","benches/sent_packets.rs":"00246b20cc840361e61fd4c39eecb575f7b7a1d5f0da7e07729617aaa5b16ba7","benches/transfer_common.rs":"7add88f2f1c4b03a6882c3f8b70ad387f267d628b510331933587ca69c2761b7","benches/transfer_simulated.rs":"3ac73195e1d0ef44caed0c6c662a3f1559de36c7884401f2846a7b30a4853780","benches/transfer_walltime.rs":"e6ea05d6b8f4c02a514f1d97de6ce29e25424f5ca4246d9c8e66edfb2cfb0fae","src/ackrate.rs":"849214e752a22feb09a386dbfa040cddfa9f01f25b37c9feb880dbdfdfd6abfb","src/addr_valid.rs":"6cdc0ee69d955fcefa5d80a692ee1ccfc89b9d6d713a025271205522c6a49bd4","src/cc/classic_cc.rs":"b46c2e039b9c9bc9e429284436d86239bdeafad7f24d687f0bc77c16f3cb3e41","src/cc/classic_slow_start.rs":"ce8cab4ecad4323c91db09378e9db54ae53bed8086771ca4e91a9c4c7d10cac3","src/cc/cubic.rs":"0e24a564b568d1941707449bf61b67dcbc8fa048fe1d9ed8f3f7afe508abf77f","src/cc/hystart.rs":"8c5de0de8b84d2a305151ce954f4a328f07c6a63bf3cea3ee71c1b727f89252f","src/cc/mod.rs":"b00a03719de8c69f321a1a2a0783636439a0f03529cd43c8142279c2f485525e","src/cc/new_reno.rs":"c79d97e7f07eea89597e48824a60d4c3f234f94e6f4b293f9dc0988345aae976","src/cc/search.rs":"944f049b0d395027a2260d61dfac1aa2013b9cbb8f4b15e4f6051401aaefca03","src/cc/tests/cubic.rs":"7a18c06199110bf4d7826f426fc082e8f04669d90821ae3f086b2a24e2172a86","src/cc/tests/hystart.rs":"0c3667fe0cbc2b4b2cc769ce94f7d3052ef73a87363eb54c14ffba36e3bf8b3e","src/cc/tests/mod.rs":"105976c3ca0ef04404418798fbb0e7e9b9a47db8a4adee7d58feed0736039a30","src/cc/tests/new_reno.rs":"991863ffefc6d8bdd11bbaaa7f44492b58e63c4466251114a3e2cc91ab03947f","src/cc/tests/search.rs":"39df338b7ed2542b0c0983aeefeb19953845f896388e2a9381e677819fcaf15c","src/cid.rs":"1480e9d312c935d6ba2e03ebfd088f4999e480df1575651a1af11ffe0a56c5fa","src/connection/idle.rs":"3a404f4feca21000fa57cb01a12f0bee8297234ece0a5ee4e7bf5045c3949c3f","src/connection/mod.rs":"538fde286938719118b7cb4074a3a5fc26eec56a8af05ea684817e2ead1a5927","src/connection/params.rs":"a29c8b34944a9e1d23de788cd94d34a45c1c85f355112f4d9e21632c9935e904","src/connection/state.rs":"c1e7a052ab81847ef400c083e4ceaba1431401c04e39990afcb9291644ce1e87","src/connection/test_internal.rs":"25814d143b745c50c67708cd82aeecbc1e6f123e067b69c5021b9ba653c0c6c2","src/connection/tests/ackrate.rs":"28636fd1f37ae3b9aca8bf929aefd5ae4840d25eb73d9d1c8b9e54a23783aaf2","src/connection/tests/cc.rs":"4e02c3a83fb0740308a148856f666df4492b3bf66e09781083c3d612acb70544","src/connection/tests/close.rs":"8dfa6bd2daef09df9c062cc1f4fdec3f4a23919abaf7fab38eb6f39593d40527","src/connection/tests/datagram.rs":"d506ceff472fedaf9ebbb444240674371b24e2ceede27548f75fd89fef5ec50f","src/connection/tests/ecn.rs":"0fd72acbbd45b59bec80b59d7306ba951e74bb0f297c8f7b0c4ab6134075fd0a","src/connection/tests/handshake.rs":"5dc6115af263a678a8410f8f45495c07fc706a3eb460da2f58f6c2b4fd4546eb","src/connection/tests/idle.rs":"bf7a37c17d4123b9a671b3320e17a70f18134712373ac9f1343ef9292cd5422b","src/connection/tests/keys.rs":"4df89a7977a35529a19838ee55a05b74cdd22b80977c72e3f87e38ca9ec03f01","src/connection/tests/migration.rs":"3171a8dffc47a5e96dc88932c0a7b9557f4c32ca92c731e6c137a11441ff33c6","src/connection/tests/mod.rs":"8be31f8b1d78bce8b77c90e9e81bc9a5fb6ea1b4b573f9e6acf961e29d8dc887","src/connection/tests/null.rs":"e3cf24447b367a0b28ba6d07d065bb075fb8ae3b0259a340ba0936bcb1a042b4","src/connection/tests/pmtud.rs":"cf8c0963af4b57a2360e3a1f1da369430c6d91147dab9e17b96802af4f52f776","src/connection/tests/priority.rs":"181cbb579f6a37611c873dd71790195f7f568d4ec089541652d3f47dc26c1117","src/connection/tests/recovery.rs":"c22d2e2b44386f4ce601f3b4dc9a2646783d69cbdf952dcb7eac024d6001abf7","src/connection/tests/reset_stream_at.rs":"164bac8bde88ce8546a870a727a631a612810bc6e406243c46a766b82489a461","src/connection/tests/resumption.rs":"35ab393cecc4b1aac229564b3b28f2290dca4e2dd296e6d8382ed03bf4cb27fd","src/connection/tests/stream.rs":"24116fdc276b54125e98b15269d063a624c1a21d2ea16cf9d68fd31ff8cf0010","src/connection/tests/vn.rs":"1fdf4dde79fec05b7b1d43d2d01b2ceeda78d82e0e175b26f5420fad98ba0ed6","src/connection/tests/zerortt.rs":"749d5818d5b9f460e3b874c98ec41c74a30652c10ca7fd38db0e6b1de65ce99b","src/crypto.rs":"cb3aa5c58f76504c0174aa8864587f0807f86884beb25d61d794642e838f6248","src/datagram_queue.rs":"21e20d7f9d223b0ef0e53804bcebb3491a6adcebfc575060cd8d2ef4adefdb22","src/ecn.rs":"bfe21d1c5a0d3d83095e63a044e683355fdd6ad481ac2d8da1ac286497125ee7","src/events.rs":"040248233786e0f3f55c539de8ef104dbec09d8e53fc603ceb03966797d2a5a3","src/fc.rs":"d1b02ae2051f6af515b31d0b6e41b59d284e527297dcfca2a67450110ebb4df6","src/frame.rs":"425f1cda6facfaea3cfce19f80b67e2b754f0e28417519318c985f7a56c4066b","src/lib.rs":"7e7b02c90f1652111a97aeacc885182bd57da3ef3b219287cc6b67c7519e6193","src/pace.rs":"10a076f25dd5bfc72fe8a46ea125f396d7bf67562dd7a5e8132b227cfeaf4029","src/packet/metadata.rs":"303de2e31afc2114a413805e048c593321e404b1b925a0af71466817542065a6","src/packet/mod.rs":"2f3b996e9aee6fde0a972759c46606c98ee1512af7b3dfc02e4d405873aeb69f","src/packet/retry.rs":"e20266370621c690bfb8d202e99b226cb11f69d310153348174b1358ef1627f5","src/path.rs":"55a9104c82495bd88d21b417143bbf54bf377e5ee0283df41efe7b5e62ab98b6","src/pmtud.rs":"66d137560d4d6edd644fedad23860b58ae584c73254c321725701c0ea650a515","src/qlog.rs":"7efde6e94ea18b48bb8ea80cab2df8e8e1e74cfca0072265ae4a8c261bf42d89","src/quic_datagrams.rs":"48590c510f972f5815a9e81e2c5168561cbe38e62af5e0aa3c74dd779c394f71","src/recovery/mod.rs":"84a08bc1f5b0bb297e4f3dd6a12203a37977b76095c0042709d8184462c766ab","src/recovery/sent.rs":"ec281a651c1f47b204b951f0255a661ebc1e7f59e2ef26987428f69d690cee35","src/recovery/token.rs":"f5b029d49bf7e7ad84d4dae944f30ca7185abc75c5798949f15b4d62be545d3d","src/recv_stream.rs":"4b5399f2b382938039cc837b4c0e9e34ba846a2e8f49c8cbf6b00ada1b24ecc4","src/rtt.rs":"f6b5d7e0eea0becc4139430558b91edafce59982726df8ef624e7618cbf06964","src/saved.rs":"0974de0e999cdd0c1440173b9f2678330d05e3e8aa525e9f766d0d3250518402","src/scone.rs":"42d4ec0d1ff24a15d0f3831ff366c77107698b7cad747271cb229610ea29f4a8","src/send_stream.rs":"7a2da7922ad885e9750ee21bd2658ab637c40c015b734406d7da35696b5b8e26","src/sender.rs":"2b061d7e5d9753341c2983e5c6c7f6af33a1eba2c1e8f06e133998302bfde269","src/server.rs":"2fd0e1fdc269aa60d06ebd3c4fe07cb9cea5db675c2e3f6fa5ecb76b6689093a","src/sni.rs":"eb7aa50f8029878268c7121ed7632fad0aa1a26ed124682f60d33c7cf0f21d79","src/stateless_reset.rs":"66939b21be35c8d44a7c3775ddeb3e2a69b5f68cd42f77721ef6aded6065d4f4","src/stats.rs":"a5b799f357b56ce6dd83f8e1f714d992c1d37770ff6e015b09f40f57948ec820","src/stream_id.rs":"8ec53393575e5b33e0abb341f1f547e71742099e34e913e09636711898c85f13","src/streams.rs":"7d387e9ae3e076c05a4955e71ce538b1a3689221740502f1cd6bb3ed54706855","src/tparams.rs":"1657770e37aa29749efdfa79f2cc9d316533db61ad74b02d764249bcbd920249","src/tracking.rs":"da0baf8c8c076e878245ae669ee74808db1b1678cb34cdc5e85e8b61b1b812f9","src/version.rs":"43f2c4b553167fd74e2d841c750469be57b999f6aff38bcbd52d6f3d70215599","tests/common/mod.rs":"36bdaae2bc0875833c42f8347983e9058a261347909eb642d268b6a17df4b83d","tests/conn_vectors.rs":"0e4a1b92c02b527842c127b789e70f6c4372c2b61b1a59a8e695f744ce155e2a","tests/connection.rs":"fb889c7ae1ba5708e56865802c21fa3d7ea9a000d8f0a610aeef5f6332b1ad5f","tests/network.rs":"212a9396aed91bc12bcf9fa6239ef130c66b1d8376c7c1d3e6cbead32c4a4b54","tests/retry.rs":"74265c65f654a28324b54eecc9a9c0ff8ca9cdf12f738d881bd22962d3dd6c41","tests/server.rs":"003df1f78e5947d9f59607eec90ed49379e7324853ef7d0505d44285e21d006f","tests/sni.rs":"493233d6029daa3928fc469027d05aeb90ebea78e33161dc52cade74f9d3480e","tests/stats.rs":"af8c1da46e984b55b172118aff4ad33be2375443f405e297d40981e65eb4d0cf"},"package":null}
+\ No newline at end of file
+diff --git a/third_party/rust/nss-rs/.cargo-checksum.json b/third_party/rust/nss-rs/.cargo-checksum.json
+--- a/third_party/rust/nss-rs/.cargo-checksum.json
++++ b/third_party/rust/nss-rs/.cargo-checksum.json
+@@ -1 +1 @@
+-{"files":{".clippy.toml":"2c1f7c7ab59592e50fd16664050ef3a39c79f9ed2beaec1757549ba494b36573",".rustfmt.toml":"53196009e88a765a33b988779669f86f589aa616f0839807fe8185388c06a731","Cargo.lock":"99d36e333536f4f47d95e5f1aa7caa95b06c1466863730df62fbee2656a24cb6","Cargo.toml":"9073f7f4652eb983325e01db1fb4f05be7f35fa6f74dcb338784999bb08b11f0","LICENSE-APACHE":"a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2","LICENSE-MIT":"4ad721b5b6a3d39ca3e2202f403d897c4a1d42896486dd58963a81f8e64ef61d","README.md":"d95f909612010d70151fd225541c7fb8909ad295f3bb811714be8a886517ceed","SECURITY.md":"df967a36330d62c4c4815b72f025dbb90df95d1662787b4482a4eb4ea0a80925","benches/common/mod.rs":"14ecb607b822742ea820749071204b9c7671d2e82a03337a62f9152353157402","benches/crypto.rs":"d517ca4c774dd5d004db0bb569637aed9b98bd5ef0bbc4f02b947e94204fc7c5","benches/handshake.rs":"cf82c60eb0cec8ab299033fb3a08d424a69201a9587c735fa092167e54b0db73","benches/record_protection.rs":"76d1b9f146bfb61749a703783a4ba4fbc9af82c181ff38eb0f362d743d86e92c","bindings/bindings.toml":"8e865ab052572d421ebed682755876bead1d8ecb7fbef066fbd348e89ea88e09","bindings/nspr_err.h":"2d5205d017b536c2d838bcf9bc4ec79f96dd50e7bb9b73892328781f1ee6629d","bindings/nspr_error.h":"e41c03c77b8c22046f8618832c9569fbcc7b26d8b9bbc35eea7168f35e346889","bindings/nspr_io.h":"085b289849ef0e77f88512a27b4d9bdc28252bd4d39c6a17303204e46ef45f72","bindings/nspr_lib.h":"6e8c7534ed7221383d8885377de2360a9316b28e27a2370e92d4e5bb7da5ab35","bindings/nspr_time.h":"2e637fd338a5cf0fd3fb0070a47f474a34c2a7f4447f31b6875f5a9928d0a261","bindings/nss_ciphers.h":"95ec6344a607558b3c5ba8510f463b6295f3a2fb3f538a01410531045a5f62d1","bindings/nss_init.h":"ef49045063782fb612aff459172cc6a89340f15005808608ade5320ca9974310","bindings/nss_p11.h":"449524fddef22cc601815cf91d60af22c13945ff190751c979b26f5edb49682b","bindings/nss_prelude.h":"3952a566aaa497b4c3094bc6c338bba987134a2d5f336c409d1bd6d31e14a8f8","bindings/nss_secerr.h":"713e8368bdae5159af7893cfa517dabfe5103cede051dee9c9557c850a2defc6","bindings/nss_ssl.h":"af222fb957b989e392e762fa2125c82608a0053aff4fb97e556691646c88c335","bindings/nss_sslerr.h":"24b97f092183d8486f774cdaef5030d0249221c78343570d83a4ee5b594210ae","bindings/nss_sslopt.h":"b7807eb7abdad14db6ad7bc51048a46b065a0ea65a4508c95a12ce90e59d1eea","build.rs":"67bc3651136ff671fc3ad44901a138fccbe41ee1bfe94155c01976a2c20814ec","install-nss/action.yml":"1cf9274718d290b8980c122d86e62eb5c15d979aa3a96641a42f586ba55a9264","src/aead/mod.rs":"261cfd279a59ff9e531651bf199d0c6449fff1ddf98467ff125a2c18cd290541","src/aead/recprot.rs":"9376a487ea01e2af24f9b79d6f4f0572aec54358a38f61a0a9e58978f11b1f12","src/aead/recprot_blapi.rs":"1a45e43b4f196c39326edc036c8c342109a6bfd0f4c07c81f35ddf61e94a402f","src/aead/recprot_null.rs":"76e854f5eae00f04397b3913386b8a1be05016f058535ae41f4b882911ca0f1b","src/agent.rs":"e8137cdde8a0c8732b63e6168b2055ff31566c228dcb8855a30e3b7bb73a315f","src/agentio.rs":"eb49bc58be1341cc6c6fe6cb785bbfe173d269d1356adc8b64ec20a666c5d992","src/auth.rs":"e30c68f9c7562f70696ed4859fe6579ce6433e95a323fd2aeee5afdd6f5e2c97","src/cert.rs":"dbba42431bf415161f55fd8b3989abb1864a77d2b019828fd696b51e49943e58","src/constants.rs":"773a95f2208da7991dfbfec24062b589c72ae8fdd2134498905af62c3ee8917f","src/der.rs":"71e726d8cfd75831e5fc5f87f7536a2c7ca18ad22ad081d0ae9bd4804f7adadf","src/ec.rs":"61526f08909ae34b1a9dcfa3b7f171c0b4bfe4b05bdfe25fd604b54ecd6a227e","src/ech.rs":"22cd04fc2cbb11688c761bd51946464066bcfbcec6fe1e99ab3c4088894478ea","src/err.rs":"4ddf8426933ce76855262a2399a6969322094c1918d5c86c6c8aae4a57a341ea","src/exp.rs":"6cd1a24d646732364c42a503b6664c0356581f456db9df7afe120ae237e4c30b","src/ext.rs":"9ac37ef1d3b3b32b39369326e59a2cd7de0c6538b8b2425f76da0011fe3ead70","src/freebl/bindgen.h":"31f31b19059366809570c47c44bd47f05ccf8881bb800b1851a88690378375e3","src/freebl/mod.rs":"5c7ee12f134f987f9ea9e56ba06b77f85353840c6bd63d1e6f83168b0ed193d5","src/freebl/vector.rs":"f87a681c14d92326cc50b3853addd6d03181378f6566aa9070f92ba962366d73","src/hash.rs":"7642d074fced34482869ce93d7d3131fc0ab28167d65afa8d6d4a1deb667b906","src/hkdf.rs":"d98f9198cd79f1b0671b5d3b8c4df00e0c56ca89227b1ee3ba08ef6fc0598058","src/hmac.rs":"ce05584122733edc4b276f78cab895a449e386d403cefad025762a9f1b2cc5c2","src/hp/header_protection.rs":"b3994dd927ba584b125502f89e2d49b1957aa648cd3bc6d3d5cd8c92df566bdb","src/hp/header_protection_blapi.rs":"ea021900808899f3a1865bdc4344477c500ebe0504e628caff9eb22021c36850","src/hp/mod.rs":"b00676485a1499a38199678cbd62b5e033b807e43a935e31015dc75470673fde","src/hpke.rs":"7248f6d6b40b3555253e69a46cac058117e0e742aea297aaa88f79f603728736","src/lib.rs":"64b5c48da31758f6f0037e08776e28207b9caea4da69790f9d1a6064438600e3","src/p11.rs":"f7a5e5d30ad9613ab4ccdc1d1c5ca3da998e5e612c297306a18e20b065302521","src/pbkdf2.rs":"4c52c17f0998aa500ffab467c9d9b87eef7be8d8d33cc21819ed7955502194a0","src/pk11_utils.rs":"d82192de22a5b49454ee7051e810c01ddd468af74f843ad96a9d78ebca914ca9","src/prio.rs":"5610c1bdeb717fc2208d4d7f48e8e80627ace9be621839465e3d3faa326aa5b3","src/replay.rs":"3abed97a9db41d876aa66c5a76b1f806e85e8138b6a92e3d37f8d3d0f4251ac4","src/result.rs":"12e674746e89401afffbb6aadc59475b8bcf7b471b86ada274714cca6fbc7f86","src/secrets.rs":"2432862899df61f3ad59d0044c2922b9b5eee71d798cd2fb524396965e068721","src/selfencrypt.rs":"5249dddf773791c9fe350008b9073f395ca2cf6d0d56e3b5fb80835957063087","src/sig.rs":"44fce5d4373d88d64b49b78072c6a13d4eed2824353ccafb11d46a97426ca4c9","src/ssl.rs":"b1e9dfc7496c0eed23151d7284df5466af7701649ef0a8d1cae211701bf7dfef","src/time.rs":"db4196cf4d983ed811f75c445cc902bd4e86293baa9fc1c1c630ddec4c1db8e1","src/util.rs":"6b2e7afdcf4a75f38d52b6801cd176bac7272557dd768d486ce2eaa781f86a5f","tests/aead.rs":"0a37b8b786307c031ffe5569692087d7011c5c1754edea0cd9fc6ca972f5ab6c","tests/aead_fips.rs":"d49648375b0662a3147288cd416a998185fe7435785a04143c0c78b0d29be3d9","tests/agent.rs":"3eb1ea04fd703b72420a3864e37c4424837cd4ca91658893fc220c139a656689","tests/common/mod.rs":"0d477e22f528521f4d4af23f4506c5de4e3250c8573a8927d26d3ed13f21c597","tests/ec.rs":"5ca6c0059919ee9f98ec109e2b5377c73d78e51d6fbfa99e2dfb3229265bec2f","tests/ext.rs":"0a23cf3dab46b2f11e95834c6db2d7cdce336193cde7769ed1436459eba31685","tests/handshake.rs":"f829df84de6afb95e02d8c6c7f7fcc2431fa136ce4322fd55c90bc6030339669","tests/hkdf.rs":"be3077b3379f3c47ae356a051b38d682ef82363055dd3c706ac518326d71c52d","tests/hmac.rs":"8ae30f3966d12d4d5653b409a0dc4997ef22f14c7db14e56da39264b16474159","tests/hp.rs":"51cf9163aa3c5b55317babcb34b93781cdbd2ad2d9d866f46be4e6cc631f4e1c","tests/init.rs":"55ed6ddbbfa667b3cc83fa802dc26e0025a2c451d7de6e6172e565ddd9fdd772","tests/selfencrypt.rs":"5df1418c90a857947ea18ed0c8d03c872a5b76c084ccf89378ff0e0207e6bede"},"package":null}
+\ No newline at end of file
++{"files":{".clippy.toml":"2c1f7c7ab59592e50fd16664050ef3a39c79f9ed2beaec1757549ba494b36573",".rustfmt.toml":"53196009e88a765a33b988779669f86f589aa616f0839807fe8185388c06a731","Cargo.lock":"99d36e333536f4f47d95e5f1aa7caa95b06c1466863730df62fbee2656a24cb6","Cargo.toml":"9073f7f4652eb983325e01db1fb4f05be7f35fa6f74dcb338784999bb08b11f0","LICENSE-APACHE":"a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2","LICENSE-MIT":"4ad721b5b6a3d39ca3e2202f403d897c4a1d42896486dd58963a81f8e64ef61d","README.md":"d95f909612010d70151fd225541c7fb8909ad295f3bb811714be8a886517ceed","SECURITY.md":"df967a36330d62c4c4815b72f025dbb90df95d1662787b4482a4eb4ea0a80925","benches/common/mod.rs":"14ecb607b822742ea820749071204b9c7671d2e82a03337a62f9152353157402","benches/crypto.rs":"d517ca4c774dd5d004db0bb569637aed9b98bd5ef0bbc4f02b947e94204fc7c5","benches/handshake.rs":"cf82c60eb0cec8ab299033fb3a08d424a69201a9587c735fa092167e54b0db73","benches/record_protection.rs":"76d1b9f146bfb61749a703783a4ba4fbc9af82c181ff38eb0f362d743d86e92c","bindings/bindings.toml":"cca85ea303919dddade4274982869661598953b66655c49a33ac4444438e4545","bindings/nspr_err.h":"2d5205d017b536c2d838bcf9bc4ec79f96dd50e7bb9b73892328781f1ee6629d","bindings/nspr_error.h":"e41c03c77b8c22046f8618832c9569fbcc7b26d8b9bbc35eea7168f35e346889","bindings/nspr_io.h":"085b289849ef0e77f88512a27b4d9bdc28252bd4d39c6a17303204e46ef45f72","bindings/nspr_lib.h":"6e8c7534ed7221383d8885377de2360a9316b28e27a2370e92d4e5bb7da5ab35","bindings/nspr_time.h":"2e637fd338a5cf0fd3fb0070a47f474a34c2a7f4447f31b6875f5a9928d0a261","bindings/nss_ciphers.h":"95ec6344a607558b3c5ba8510f463b6295f3a2fb3f538a01410531045a5f62d1","bindings/nss_init.h":"ef49045063782fb612aff459172cc6a89340f15005808608ade5320ca9974310","bindings/nss_p11.h":"449524fddef22cc601815cf91d60af22c13945ff190751c979b26f5edb49682b","bindings/nss_prelude.h":"3952a566aaa497b4c3094bc6c338bba987134a2d5f336c409d1bd6d31e14a8f8","bindings/nss_secerr.h":"713e8368bdae5159af7893cfa517dabfe5103cede051dee9c9557c850a2defc6","bindings/nss_ssl.h":"af222fb957b989e392e762fa2125c82608a0053aff4fb97e556691646c88c335","bindings/nss_sslerr.h":"24b97f092183d8486f774cdaef5030d0249221c78343570d83a4ee5b594210ae","bindings/nss_sslopt.h":"b7807eb7abdad14db6ad7bc51048a46b065a0ea65a4508c95a12ce90e59d1eea","build.rs":"67bc3651136ff671fc3ad44901a138fccbe41ee1bfe94155c01976a2c20814ec","install-nss/action.yml":"1cf9274718d290b8980c122d86e62eb5c15d979aa3a96641a42f586ba55a9264","src/aead/mod.rs":"261cfd279a59ff9e531651bf199d0c6449fff1ddf98467ff125a2c18cd290541","src/aead/recprot.rs":"9376a487ea01e2af24f9b79d6f4f0572aec54358a38f61a0a9e58978f11b1f12","src/aead/recprot_blapi.rs":"1a45e43b4f196c39326edc036c8c342109a6bfd0f4c07c81f35ddf61e94a402f","src/aead/recprot_null.rs":"76e854f5eae00f04397b3913386b8a1be05016f058535ae41f4b882911ca0f1b","src/agent.rs":"f05980f599aaabec5ad4d514813f34e9b84d0793b3782538aea2535414e7669d","src/agentio.rs":"eb49bc58be1341cc6c6fe6cb785bbfe173d269d1356adc8b64ec20a666c5d992","src/auth.rs":"e30c68f9c7562f70696ed4859fe6579ce6433e95a323fd2aeee5afdd6f5e2c97","src/cert.rs":"dbba42431bf415161f55fd8b3989abb1864a77d2b019828fd696b51e49943e58","src/constants.rs":"773a95f2208da7991dfbfec24062b589c72ae8fdd2134498905af62c3ee8917f","src/der.rs":"71e726d8cfd75831e5fc5f87f7536a2c7ca18ad22ad081d0ae9bd4804f7adadf","src/ec.rs":"61526f08909ae34b1a9dcfa3b7f171c0b4bfe4b05bdfe25fd604b54ecd6a227e","src/ech.rs":"22cd04fc2cbb11688c761bd51946464066bcfbcec6fe1e99ab3c4088894478ea","src/err.rs":"4ddf8426933ce76855262a2399a6969322094c1918d5c86c6c8aae4a57a341ea","src/exp.rs":"6cd1a24d646732364c42a503b6664c0356581f456db9df7afe120ae237e4c30b","src/ext.rs":"9ac37ef1d3b3b32b39369326e59a2cd7de0c6538b8b2425f76da0011fe3ead70","src/freebl/bindgen.h":"31f31b19059366809570c47c44bd47f05ccf8881bb800b1851a88690378375e3","src/freebl/mod.rs":"5c7ee12f134f987f9ea9e56ba06b77f85353840c6bd63d1e6f83168b0ed193d5","src/freebl/vector.rs":"f87a681c14d92326cc50b3853addd6d03181378f6566aa9070f92ba962366d73","src/hash.rs":"7642d074fced34482869ce93d7d3131fc0ab28167d65afa8d6d4a1deb667b906","src/hkdf.rs":"d98f9198cd79f1b0671b5d3b8c4df00e0c56ca89227b1ee3ba08ef6fc0598058","src/hmac.rs":"ce05584122733edc4b276f78cab895a449e386d403cefad025762a9f1b2cc5c2","src/hp/header_protection.rs":"b3994dd927ba584b125502f89e2d49b1957aa648cd3bc6d3d5cd8c92df566bdb","src/hp/header_protection_blapi.rs":"ea021900808899f3a1865bdc4344477c500ebe0504e628caff9eb22021c36850","src/hp/mod.rs":"b00676485a1499a38199678cbd62b5e033b807e43a935e31015dc75470673fde","src/hpke.rs":"7248f6d6b40b3555253e69a46cac058117e0e742aea297aaa88f79f603728736","src/lib.rs":"64b5c48da31758f6f0037e08776e28207b9caea4da69790f9d1a6064438600e3","src/p11.rs":"f7a5e5d30ad9613ab4ccdc1d1c5ca3da998e5e612c297306a18e20b065302521","src/pbkdf2.rs":"4c52c17f0998aa500ffab467c9d9b87eef7be8d8d33cc21819ed7955502194a0","src/pk11_utils.rs":"d82192de22a5b49454ee7051e810c01ddd468af74f843ad96a9d78ebca914ca9","src/prio.rs":"5610c1bdeb717fc2208d4d7f48e8e80627ace9be621839465e3d3faa326aa5b3","src/replay.rs":"3abed97a9db41d876aa66c5a76b1f806e85e8138b6a92e3d37f8d3d0f4251ac4","src/result.rs":"12e674746e89401afffbb6aadc59475b8bcf7b471b86ada274714cca6fbc7f86","src/secrets.rs":"2432862899df61f3ad59d0044c2922b9b5eee71d798cd2fb524396965e068721","src/selfencrypt.rs":"5249dddf773791c9fe350008b9073f395ca2cf6d0d56e3b5fb80835957063087","src/sig.rs":"44fce5d4373d88d64b49b78072c6a13d4eed2824353ccafb11d46a97426ca4c9","src/ssl.rs":"61053371b20abb1e4c62416b11ef3f3ac3f84719590b07d6000c7a1c5ab09fba","src/time.rs":"db4196cf4d983ed811f75c445cc902bd4e86293baa9fc1c1c630ddec4c1db8e1","src/util.rs":"6b2e7afdcf4a75f38d52b6801cd176bac7272557dd768d486ce2eaa781f86a5f","tests/aead.rs":"0a37b8b786307c031ffe5569692087d7011c5c1754edea0cd9fc6ca972f5ab6c","tests/aead_fips.rs":"d49648375b0662a3147288cd416a998185fe7435785a04143c0c78b0d29be3d9","tests/agent.rs":"3eb1ea04fd703b72420a3864e37c4424837cd4ca91658893fc220c139a656689","tests/common/mod.rs":"0d477e22f528521f4d4af23f4506c5de4e3250c8573a8927d26d3ed13f21c597","tests/ec.rs":"5ca6c0059919ee9f98ec109e2b5377c73d78e51d6fbfa99e2dfb3229265bec2f","tests/ext.rs":"0a23cf3dab46b2f11e95834c6db2d7cdce336193cde7769ed1436459eba31685","tests/handshake.rs":"f829df84de6afb95e02d8c6c7f7fcc2431fa136ce4322fd55c90bc6030339669","tests/hkdf.rs":"be3077b3379f3c47ae356a051b38d682ef82363055dd3c706ac518326d71c52d","tests/hmac.rs":"8ae30f3966d12d4d5653b409a0dc4997ef22f14c7db14e56da39264b16474159","tests/hp.rs":"51cf9163aa3c5b55317babcb34b93781cdbd2ad2d9d866f46be4e6cc631f4e1c","tests/init.rs":"55ed6ddbbfa667b3cc83fa802dc26e0025a2c451d7de6e6172e565ddd9fdd772","tests/selfencrypt.rs":"5df1418c90a857947ea18ed0c8d03c872a5b76c084ccf89378ff0e0207e6bede"},"package":null}
+\ No newline at end of file

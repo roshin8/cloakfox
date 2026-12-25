@@ -261,7 +261,7 @@ diff --git a/dom/base/WebRTCIPManager.h b/dom/base/WebRTCIPManager.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -299,19 +299,24 @@
+@@ -301,19 +301,24 @@
      "TreeWalker.h",
      "UIDirectionManager.h",
      "UnbindContext.h",
@@ -289,7 +289,7 @@ diff --git a/dom/base/moz.build b/dom/base/moz.build
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -331,16 +331,20 @@
+@@ -332,16 +332,20 @@
  #include "nsWrapperCacheInlines.h"
  #include "nsXULAppAPI.h"
  #include "nsrootidl.h"
@@ -310,7 +310,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #  include <android/log.h>
  #endif
  
-@@ -7920,16 +7924,52 @@
+@@ -7768,16 +7772,52 @@
      if (global) {
        JS::Rooted<JS::Value> undef(selfDestructCx, JS::UndefinedValue());
        JS_SetProperty(selfDestructCx, global, "setTimezone", undef);
@@ -390,7 +390,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
-@@ -95,16 +95,20 @@
+@@ -97,16 +97,20 @@
  #include "mozilla/dom/RTCPeerConnectionBinding.h"
  #include "mozilla/dom/RTCRtpReceiverBinding.h"
  #include "mozilla/dom/RTCRtpSenderBinding.h"
@@ -411,7 +411,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
  #include "nsIProxiedChannel.h"
  #include "nsIScriptGlobalObject.h"
  #include "nsNetUtil.h"
-@@ -1617,17 +1621,25 @@
+@@ -1625,17 +1629,25 @@
    sdpEntry.mTimestamp = mTimestampMaker.GetNow().ToDom();
    sdpEntry.mSdp = NS_ConvertASCIItoUTF16(aSDP);
    auto appendHistory = [&]() {
@@ -438,7 +438,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
    switch (aAction) {
      case IPeerConnection::kActionOffer:
        sdpType = mozilla::kJsepSdpOffer;
-@@ -1783,21 +1795,50 @@
+@@ -1791,21 +1803,50 @@
  
    nsCOMPtr<nsIGlobalObject> global = do_QueryInterface(mWindow);
    ErrorResult rv;
@@ -491,7 +491,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
              RefPtr report = MakeRefPtr<RTCStatsReport>(window);
              promise->MaybeResolve(std::move(report));
            });
-@@ -3327,21 +3368,31 @@
+@@ -3410,21 +3451,31 @@
  
  const std::string& PeerConnectionImpl::GetHandle() { return mHandle; }
  
@@ -524,7 +524,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
    }
  
    // One of the very few places we still use level; required by the JSEP API
-@@ -3395,20 +3446,207 @@
+@@ -3478,20 +3529,207 @@
               candidate.c_str());
    SendLocalIceCandidateToContent(level, mid, candidate, ufrag);
  }
@@ -736,7 +736,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
      const std::string& aTransportId, dom::RTCIceTransportState domState,
      const Maybe<dom::IceCandidateAttributePair>& aSelectedPair) {
    MOZ_ASSERT(NS_IsMainThread(), "Wrong thread");
-@@ -3805,21 +4043,37 @@
+@@ -3911,21 +4149,37 @@
    return RTCIceGatheringState::Complete;
  }
  
@@ -776,7 +776,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
      const DOMHighResTimeStamp aTimestamp) {
    MOZ_ASSERT(NS_IsMainThread());
    if (mDataConnection) {
-@@ -4590,18 +4844,20 @@
+@@ -4699,18 +4953,20 @@
    PerformOrEnqueueIceCtxOperation(runnable);
  }
  
@@ -802,7 +802,7 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/js
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsapi/PeerConnectionImpl.h
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.h
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.h
-@@ -611,18 +611,22 @@
+@@ -614,18 +614,22 @@
    void StoreFinalStats(UniquePtr<dom::RTCStatsReportInternal>&& report);
    void CheckThread() const { MOZ_ASSERT(NS_IsMainThread(), "Wrong thread"); }
  
@@ -829,22 +829,17 @@ diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.h b/dom/media/webrtc/jsap
 diff --git a/dom/media/webrtc/jsapi/moz.build b/dom/media/webrtc/jsapi/moz.build
 --- a/dom/media/webrtc/jsapi/moz.build
 +++ b/dom/media/webrtc/jsapi/moz.build
-@@ -67,8 +67,11 @@
-     "RTCRtpScriptTransformer.h",
-     "RTCRtpSender.h",
-     "RTCRtpTransceiver.h",
-     "RTCSctpTransport.h",
-     "RTCStatsReport.h",
+@@ -86,3 +86,6 @@
+     "WebrtcGlobalParent.h",
+     "WebrtcGlobalStatsHistory.h",
  ]
- 
- FINAL_LIBRARY = "xul"
 +
 +# DOM Mask
 +LOCAL_INCLUDES += ["/cloakcfg"]
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -992,16 +992,27 @@
+@@ -995,16 +995,27 @@
  };
  
  // Timezone interface for per-context timezone spoofing

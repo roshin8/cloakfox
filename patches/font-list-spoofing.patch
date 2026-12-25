@@ -197,7 +197,7 @@ diff --git a/dom/base/FontListManager.h b/dom/base/FontListManager.h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -567,16 +567,23 @@
+@@ -573,16 +573,23 @@
  # CanvasFingerprintManager compiled separately to avoid unified build scope issues
  # (includes RoverfoxStorageManager.h which can affect compilation units)
  SOURCES += ["CanvasFingerprintManager.cpp"]
@@ -242,7 +242,7 @@ diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
  #include "js/CompilationAndEvaluation.h"
  #include "js/CompileOptions.h"
  #include "js/Id.h"
-@@ -7887,16 +7888,35 @@
+@@ -7735,16 +7736,35 @@
      if (global) {
        JS::Rooted<JS::Value> undef(cx, JS::UndefinedValue());
        JS_SetProperty(cx, global, "setCanvasSeed", undef);
@@ -304,7 +304,7 @@ diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -950,16 +950,22 @@
+@@ -953,16 +953,22 @@
  };
  
  // Per-context canvas fingerprint seed
@@ -348,7 +348,7 @@ diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList
  #include "mozilla/intl/OSPreferences.h"
  #include "mozilla/ipc/FileDescriptorUtils.h"
  #include "nsCRT.h"
-@@ -1765,16 +1766,30 @@
+@@ -1774,16 +1775,30 @@
  
  bool gfxPlatformFontList::FindAndAddFamiliesLocked(
      FontVisibilityProvider* aFontVisibilityProvider,
@@ -391,7 +391,7 @@ diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
  #include "gfxFontMissingGlyphs.h"
  #include "gfxGlyphExtents.h"
  #include "gfxHarfBuzzShaper.h"
-@@ -1941,6 +1943,8 @@
+@@ -2005,6 +2007,8 @@
  NS_IMPL_ISUPPORTS(DeferredClearResolvedFonts, nsIRunnable)
  
  void gfxFontGroup::EnsureFontList() {

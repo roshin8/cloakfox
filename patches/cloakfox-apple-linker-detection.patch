@@ -1,7 +1,7 @@
 diff --git a/build/moz.configure/toolchain.configure b/build/moz.configure/toolchain.configure
 --- a/build/moz.configure/toolchain.configure
 +++ b/build/moz.configure/toolchain.configure
-@@ -1947,6 +1947,20 @@
+@@ -2014,6 +2014,20 @@
              if retcode == 1 and "Logging ld64 options" in stderr:
                  kind = "ld64"
  
@@ -22,7 +22,7 @@ diff --git a/build/moz.configure/toolchain.configure b/build/moz.configure/toolc
              elif retcode != 0:
                  return None
  
-@@ -1961,6 +1975,16 @@
+@@ -2028,6 +2042,16 @@
                  kind = "gold"
  
              elif "LLD" in stdout:
