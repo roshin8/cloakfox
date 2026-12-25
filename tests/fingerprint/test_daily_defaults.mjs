@@ -9,11 +9,13 @@ const config = readFileSync(new URL('../../settings/cloakfox.cfg', import.meta.u
 function startup(saved = {}) {
   const user = { ...saved };
   const defaults = {};
+  const locked = {};
   vm.runInNewContext(config, {
+    lockPref: (key, value) => { locked[key] = value; },
     pref: (key, value) => { user[key] = value; },
     defaultPref: (key, value) => { defaults[key] = value; },
   });
-  return { user, defaults, effective: { ...defaults, ...user } };
+  return { user, defaults, effective: { ...defaults, ...user, ...locked } };
 }
 
 test('fresh profiles enable URL protection and avoid outgoing search suggestions', () => {
@@ -74,4 +76,28 @@ test('native exact-host routing defaults on while an explicit opt-out survives r
   assert.equal(startup().effective[key], true);
   const first = startup({ [key]: false });
   assert.equal(startup(first.user).effective[key], false);
+});
+
+test('ads, widgets and reporting stay off even with saved opt-ins', () => {
+  const keys = [
+    'browser.newtabpage.activity-stream.showSponsoredTopSites',
+    'browser.newtabpage.activity-stream.widgets.enabled',
+    'browser.newtabpage.activity-stream.feeds.adsfeed',
+    'browser.newtabpage.activity-stream.feeds.section.topstories',
+    'browser.newtabpage.activity-stream.telemetry.privatePing.enabled',
+    'browser.urlbar.suggest.quicksuggest.sponsored',
+    'browser.vpn_promo.enabled',
+    'datareporting.healthreport.uploadEnabled',
+    'datareporting.usage.uploadEnabled',
+    'toolkit.telemetry.enabled',
+  ];
+  const saved = Object.fromEntries(keys.map(key => [key, true]));
+  for (const { effective } of [startup(), startup(saved)]) {
+    for (const key of keys) assert.equal(effective[key], false, key);
+    assert.equal(effective['browser.newtabpage.enabled'], true);
+    for (const id of ['onboarding', 'cfr', 'messaging-experiments']) {
+      const config = effective['browser.newtabpage.activity-stream.asrouter.providers.' + id];
+      assert.equal(JSON.parse(config).enabled, false, id);
+    }
+  }
 });
