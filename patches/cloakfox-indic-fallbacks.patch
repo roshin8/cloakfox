@@ -1,0 +1,20 @@
+diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
+--- a/dom/canvas/CanvasRenderingContext2D.cpp
++++ b/dom/canvas/CanvasRenderingContext2D.cpp
+@@ -5527,3 +5527,5 @@
+         u"NotoSansBengali.ttf", u"NotoSansThai.ttf", u"NotoSansArmenian.ttf",
+-        u"NotoSansGeorgian.ttf", u"NotoSansSC.ttf", u"NotoSansMath.ttf"}) {
++        u"NotoSansGeorgian.ttf", u"NotoSansSC.ttf", u"NotoSansMath.ttf",
++        u"NotoSansTamil.ttf", u"NotoSansTelugu.ttf", u"NotoSansGujarati.ttf",
++        u"NotoSansKannada.ttf", u"NotoSansMalayalam.ttf", u"NotoSansGurmukhi.ttf"}) {
+     mCanonicalTextFallbacks.AppendElement(LoadCanonicalCanvasFont(name));
+diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
+--- a/gfx/thebes/gfxTextRun.cpp
++++ b/gfx/thebes/gfxTextRun.cpp
+@@ -1948,3 +1948,5 @@
+     "NotoSansBengali.ttf",  "NotoSansThai.ttf",   "NotoSansArmenian.ttf",
+-    "NotoSansGeorgian.ttf", "NotoSansSC.ttf", "NotoSansMath.ttf"};
++    "NotoSansGeorgian.ttf", "NotoSansSC.ttf", "NotoSansMath.ttf",
++    "NotoSansTamil.ttf", "NotoSansTelugu.ttf", "NotoSansGujarati.ttf",
++    "NotoSansKannada.ttf", "NotoSansMalayalam.ttf", "NotoSansGurmukhi.ttf"};
+ 
