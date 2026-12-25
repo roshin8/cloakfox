@@ -17,3 +17,19 @@ The standalone `python3 scripts/release_security.py` command remains available f
 The about:cloakfox provider status checks actual classifier database table state, required Google phishing/malware lists and successful provider update age. Missing keys, missing lists, stale downloads and DB failures are separate states. It does not make a test network request or expose the key. `about:url-classifier` remains the detailed provider diagnostic. Real successful provider downloads cannot be certified until the owner provides a working key.
 
 Local evidence: production release-metadata signature verification tests use ephemeral RSA keys; release preparation tests use ephemeral DER certificates and private test-only provider files; list readiness and XML validation use fixtures. Native MAR signing/install and owner code-signing have not run because those tools/credentials are not available in this checkout. The native Team ID function is tested from its actual source. Do not label this build production-update ready.
+
+## Back up a profile before upgrading
+
+On macOS or Linux, find **Root Directory** in `about:profiles` and quit the browser. Choose a private location on encrypted storage with space for a full copy. The snapshot contains cookies, site data, saved credentials and browsing history in their original form. It has no additional encryption. Keep it out of shared or synced folders.
+
+```sh
+python3 scripts/profile_snapshot.py backup "/path/to/profile" "$HOME/cloakfox-before-upgrade"
+```
+
+To recover, restore a trusted snapshot into a **new** directory. Use the profile manager to select that directory with a compatible browser version. The original profile stays intact.
+
+```sh
+python3 scripts/profile_snapshot.py restore "$HOME/cloakfox-before-upgrade" "$HOME/cloakfox-recovered"
+```
+
+The command refuses active profiles, links, special files and existing destinations. It copies the profile root only. External caches, browser binaries and OS keychain entries are outside its scope. This is a manual step before an upgrade. Remove the snapshot when you no longer need the data.
