@@ -19,11 +19,11 @@ class GeckoToolchainJob(unittest.TestCase):
         script = (ROOT / 'scripts/ci/gecko_cross.sh').read_text()
         for setting in ('--from-build linux64-clang', '--artifact-manifest gecko-clang-artifact.json',
                         'CC=$PWD/clang/bin/clang', 'CXX=$PWD/clang/bin/clang++',
-                        'LIBCLANG_PATH=$PWD/clang/lib', 'unpack-sdk.py', 'MacOSX26.5.sdk',
+                        'LIBCLANG_PATH=$PWD/clang/lib', 'unpack-sdk.py', 'MacOSX27.2.sdk',
                         'aarch64-apple-darwin', 'ac_add_options --enable-linker=lld'):
             self.assertIn(setting, script)
-        self.assertIn('5db8b5a06a489a7d3ec587ebb7e01be55163128029923fc24edcad47faecd678'
-                      '30193c0d91e2643ee0e92f2ccca37adf20e4c42cf8de5784666f8663638b5cc5', script)
+        self.assertIn('b070a3381fc960addbd3043e3871acf42be5373f34ead26f4f2b0e440707248a'
+                      '7da963a7b734e226d491f6feb8dea68ad090de514e090b05c888e427eb0d1e5f', script)
 
     def test_mac_verifies_before_packaging_and_rechecks_mounted_dmg(self):
         job = WORKFLOW.split('\n  native-build:\n')[1].split('\n  gecko-engine-complete:\n')[0]

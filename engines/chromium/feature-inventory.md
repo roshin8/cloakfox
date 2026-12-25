@@ -1,8 +1,8 @@
-> Maintained Gecko159 source comparison, refreshed 2026-10-27. The companion runs alongside Gecko; shared settings/tabs and full privacy parity remain pending.
+> Gecko 162 source comparison. The companion runs alongside Gecko; shared settings/tabs and full privacy parity remain pending.
 
 # Chromium privacy port inventory
 
-Baseline: Firefox 159.0 source port on `codex/firefox-159-port`. The [current source manifest](gecko159-inventory.json) records exact patch/module/UI hashes; the retained Gecko158 manifest is historical. Source replay and source tests do not attest native Chromium coverage or a completed Firefox runtime build.
+The [Firefox 162.0.1 source manifest](gecko162-inventory.json) records the current patch, module and UI hashes. Earlier manifests are retained for comparison. This inventory tracks source changes only and makes no claims about Chromium coverage or Firefox runtime tests.
 
 The original binary SDK remains unpatched. The source-built companion has partial native canvas/worker/GPU privacy plus the v1 shared config foundation. `privacyPatched` stays false. Current config tests use actual native hooks, owned loopback fixtures and disposable profiles; they do not establish parity for the other groups.
 
@@ -27,13 +27,12 @@ Gecko158 additions missing from the old157 checklist include AudioWorklet privac
 | Container/settings UI, appearance, bookmarks/passwords, security updates | Shared controller and engine capability mapping; engine-owned sensitive stores | Not integrated |
 
 <!-- BEGIN GENERATED GECKO INVENTORY -->
-## Active Gecko 159.0 source inventory
+## Active Gecko 162.0.1 source inventory
 
-Canonical patch resolver: 186 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
+Canonical patch resolver: 187 active patches. These are rewrite/triage inputs, not a count of missing Chromium features. The source manifest records exact hashes and catches later source drift.
 
 Canvas/GPU/config entries have partial Chromium equivalents described above. Gecko UI, branding, build and compatibility patches can be engine-specific; no patch is mechanically applied to Chromium.
 
-- `patches/all-addons-private-mode.patch`
 - `patches/anti-font-fingerprinting.patch`
 - `patches/audio-context-spoofing.patch`
 - `patches/audio-fingerprint-manager.patch`
@@ -219,6 +218,8 @@ Canvas/GPU/config entries have partial Chromium equivalents described above. Gec
 - `patches/cloakfox-document-timezone.patch`
 - `patches/cloakfox-offscreen-webgl2.patch`
 - `patches/cloakfox-speech-local-voices.patch`
+- `patches/cloakfox-indic-fallbacks.patch`
+- `patches/cloakfox-worker-font-provider.patch`
 
 ## Optional/privacy preference inventory
 
@@ -308,6 +309,9 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `cfx-engine-settings`
 - `cfx-engine-title`
 - `cfx-engine-version`
+- `cfx-extension-access`
+- `cfx-extension-list`
+- `cfx-extension-status`
 - `cfx-firefox-appearance`
 - `cfx-font-custom`
 - `cfx-font-effective`
@@ -413,6 +417,9 @@ All id/data-pref bindings from component HTML, including secondary settings pane
 - `cfx-speaker-website-save`
 - `cfx-speaker-website-status`
 - `cfx-status-label`
+- `cfx-sync`
+- `cfx-sync-body`
+- `cfx-sync-feedback`
 - `cfx-template-settings`
 - `cfx-tracking-settings`
 - `cfx-tz-current`

@@ -5,15 +5,15 @@ set -euo pipefail
 cd firefox-src
 grep -Fxq 'ac_add_options --target=aarch64-apple-darwin' mozconfig
 mkdir -p "$MOZBUILD_STATE_PATH"
-# Firefox 159 taskcluster/kinds/toolchain/macos-sdk.yml, also used by Camoufox.
+# Firefox 162 taskcluster/kinds/toolchain/macos-sdk.yml, also used by Camoufox.
 # Mozilla's unpacker verifies the SHA512 before extracting Apple's SDK.
-sdk="$MOZBUILD_STATE_PATH/MacOSX26.5.sdk"
-digest=5db8b5a06a489a7d3ec587ebb7e01be55163128029923fc24edcad47faecd67830193c0d91e2643ee0e92f2ccca37adf20e4c42cf8de5784666f8663638b5cc5
+sdk="$MOZBUILD_STATE_PATH/MacOSX27.2.sdk"
+digest=b070a3381fc960addbd3043e3871acf42be5373f34ead26f4f2b0e440707248a7da963a7b734e226d491f6feb8dea68ad090de514e090b05c888e427eb0d1e5f
 grep -Fq "$digest" taskcluster/kinds/toolchain/macos-sdk.yml
 env -u MOZ_AUTOMATION ./mach --no-interactive python --virtualenv build \
   taskcluster/scripts/misc/unpack-sdk.py \
-  https://swcdn.apple.com/content/downloads/09/08/047-91568-A_Y1CFZWQCD4/4xekpyz43i26dbp4enxfro8eb1q7wiujh5/CLTools_macOSNMOS_SDK.pkg \
-  "$digest" Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk "$sdk"
+  https://swcdn.apple.com/content/downloads/53/49/142-50405-A_WOBLDDXP4W/wk3d2yw94ir1jieuddcu9b9tffxrb09bq8/CLTools_macOSNMOS_SDK.pkg \
+  "$digest" Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk "$sdk"
 test -s "$sdk/SDKSettings.plist"
 cat >> mozconfig <<OPTIONS
 ac_add_options --with-macos-sdk="$sdk"
@@ -28,7 +28,7 @@ cd .tools-gecko
 python3 ../mach artifact toolchain --from-build linux64-clang linux64-cbindgen \
   --cache-dir "$MOZBUILD_STATE_PATH/toolchains" --artifact-manifest gecko-clang-artifact.json
 {
-  echo "macOS 26.5 SDK package SHA512 $digest"
+  echo "macOS 27.2 SDK package SHA512 $digest"
   ./clang/bin/clang --version
   ./clang/bin/ld64.lld --version
   ./cbindgen/cbindgen --version

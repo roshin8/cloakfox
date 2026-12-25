@@ -14,17 +14,30 @@ class Sources(list):
         return super().__getitem__(name)
 
 
-def appended_build(path):
+def patch_section(path):
     patch = (ROOT / 'patches/canvas-complete-renderer.patch').read_text()
-    section = patch.split('+++ b/' + path + '\n', 1)[1].split('\n--- a/', 1)[0]
-    rendered = '\n'.join(line[1:] for line in section.splitlines() if line.startswith((' ', '+')))
-    return rendered.split('include("../ffvpxcommon.mozbuild")', 1)[1]
+    _, marker, section = patch.partition(f'+++ b/{path}\n')
+    if not marker:
+        raise AssertionError(f'Missing FFVPX patch section for {path}')
+    return section.partition('\ndiff --git ')[0]
+
+
+def appended_build(path):
+    # Only the final addition is a standalone moz.build fragment. Earlier
+    # hunks edit upstream conditionals and their context varies by release.
+    lines = []
+    for line in reversed(patch_section(path).splitlines()):
+        if not line.startswith('+'):
+            break
+        lines.append(line[1:])
+    if not lines:
+        raise AssertionError(f'Expected appended video source definitions in {path}')
+    return '\n'.join(reversed(lines))
 
 
 class VideoDependencies(unittest.TestCase):
     def test_shared_metadata_exports_follow_video_not_macos(self):
-        patch = (ROOT / 'patches/canvas-complete-renderer.patch').read_text()
-        section = patch.split('+++ b/media/ffvpx/libavutil/avutil.symbols\n', 1)[1].split('\n--- a/', 1)[0]
+        section = patch_section('media/ffvpx/libavutil/avutil.symbols')
         exports = '\n'.join(line[1:] for line in section.splitlines() if line.startswith('+'))
         compiler = shutil.which('cc')
         self.assertIsNotNone(compiler)
