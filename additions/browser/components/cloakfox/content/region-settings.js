@@ -1,6 +1,8 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+import {countryForIP} from "./region-country.mjs";
+
 (() => {
   const {getRegion,setRegion} = ChromeUtils.importESModule('resource:///modules/CloakfoxRegions.sys.mjs');
   const host = document.getElementById('cfx-region-settings');
@@ -34,6 +36,90 @@
     fields.locale.value = locale; fields.languages.value = `${locale}, ${locale.split('-')[0]}`;
     fields.timezone.value = timezone;
   });
+  const lookup = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Suggest a region from an IP address";
+  const note = document.createElement("p");
+  note.className = "card-help";
+  note.textContent = "Enter a public IP address to estimate its country offline. No address is sent or saved. Country data cannot determine your language or exact timezone.";
+  const address = document.createElement("input");
+  address.type = "text";
+  address.id = "cfx-region-ip";
+  address.autocomplete = "off";
+  address.spellcheck = false;
+  address.placeholder = "IPv4 or IPv6 address";
+  address.setAttribute("aria-label", "Public IP address");
+  const lookupButton = document.createElement("button");
+  lookupButton.type = "button";
+  lookupButton.textContent = "Look up country";
+  const result = document.createElement("p");
+  result.setAttribute("role", "status");
+  const choices = document.createElement("div");
+  const credit = document.createElement("a");
+  credit.href = "https://db-ip.com/";
+  credit.target = "_blank";
+  credit.rel = "noreferrer";
+  credit.textContent = "IP geolocation by DB-IP";
+  const attribution = document.createElement("small");
+  attribution.append(credit, " · Country Lite, December 2026 · CC BY 4.0");
+  lookup.append(summary, note, address, lookupButton, result, choices, attribution);
+  host.insertBefore(lookup, presetLabel);
+
+  let request = 0;
+  let database;
+  function clearSuggestion() {
+    request++;
+    result.textContent = "";
+    choices.replaceChildren();
+  }
+  address.addEventListener("input", clearSuggestion);
+  lookup.addEventListener("toggle", () => {
+    if (!lookup.open) {
+      address.value = "";
+      clearSuggestion();
+    }
+  });
+  lookupButton.addEventListener("click", async () => {
+    clearSuggestion();
+    const current = request;
+    const owner = select.value;
+    result.textContent = "Looking up country…";
+    try {
+      if (!database) {
+        const response = await fetch("chrome://browser/content/cloakfox/country.bin");
+        if (!response.ok) throw new Error();
+        database = await response.arrayBuffer();
+      }
+      if (current !== request || owner !== select.value) return;
+      const code = countryForIP(database, address.value);
+      if (!code) {
+        result.textContent = "No country available for this address.";
+        return;
+      }
+      const country = new Intl.DisplayNames(["en"], {type: "region"}).of(code);
+      const matches = presets.filter(([, locale]) => locale.endsWith("-" + code));
+      result.textContent = matches.length
+        ? "Estimated country — " + country + ". Choose a preset to preview its settings."
+        : "Estimated country — " + country + ". No matching preset. Enter the region manually below.";
+      for (const item of matches) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = item[0] + " (" + item[2] + ")";
+        button.addEventListener("click", () => {
+          if (current !== request || owner !== select.value) return;
+          preset.value = String(presets.indexOf(item));
+          preset.dispatchEvent(new Event("change"));
+          status.textContent = "Review the language and timezone, then select Save region. Coordinates are unchanged.";
+        });
+        choices.append(button);
+      }
+    } catch (error) {
+      if (current === request) {
+        result.textContent = error.message.startsWith("Enter an IPv4")
+          ? error.message : "Offline country lookup is unavailable. You can still set the region manually.";
+      }
+    }
+  });
   const zones = document.createElement('datalist'); zones.id = 'cfx-timezone-options';
   for (const zone of ['UTC', ...Intl.supportedValuesOf('timeZone')]) zones.append(new Option(zone, zone));
   host.append(zones); fields.timezone.setAttribute('list', zones.id);
@@ -42,6 +128,9 @@
   const reset = document.createElement('button'); reset.textContent = 'Use generated defaults'; reset.type='button';
   host.append(save,reset,status);
   function load() {
+    address.value = "";
+    clearSuggestion();
+    preset.selectedIndex = 0;
     const region = getRegion(Number(select.value));
     fields.locale.value = region?.locale || 'en-US'; fields.languages.value = region?.languages.join(', ') || 'en-US, en';
     fields.timezone.value = region?.timezone || 'UTC';
