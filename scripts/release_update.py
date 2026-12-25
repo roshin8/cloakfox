@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
-from release_config import certificate, validate_host
+from release_config import CHANNELS, certificate, mar_channel, validate_host
 from release_manifest import regular_file
 
 
@@ -29,6 +29,13 @@ def update_xml(version, build_id, url, size, digest):
     update = ET.SubElement(root, 'update', type='minor', displayVersion=version, appVersion=version, buildID=build_id)
     ET.SubElement(update, 'patch', type='complete', URL=url, hashFunction='sha512', hashValue=digest, size=str(size))
     return ET.tostring(root, encoding='utf-8', xml_declaration=True) + b'\n'
+
+
+def validate_mar_info(info, channel, version):
+    for label, expected in [('MAR channel name', mar_channel(channel)), ('Product version', version)]:
+        fields = re.findall(r'^\s*- ' + label + r':[ \t]*([^\r\n]*)$', info, re.M)
+        if [value.strip() for value in fields] != [expected]:
+            raise ValueError('Signed MAR channel or product version mismatch')
 
 
 def run(args):
@@ -56,9 +63,7 @@ def run(args):
             verify_args = ['-D', str(cert)]
         subprocess.run([str(args.signmar), *verify_args, '-v', str(signed)], check=True, timeout=120)
         info = subprocess.run([str(args.signmar), '-T', str(signed)], check=True, capture_output=True, text=True, timeout=30).stdout
-        for label, value in [('MAR channel name', 'cloakfox-release'), ('Product version', args.version)]:
-            if not re.search(r'^\s*- ' + label + ': ' + re.escape(value) + r'\s*$', info, re.M):
-                raise ValueError('Signed MAR channel or product version mismatch')
+        validate_mar_info(info, args.channel, args.version)
         digest = hashlib.sha512()
         size = 0
         with signed.open('rb') as stream:
@@ -81,6 +86,7 @@ def main():
     for name in ('nickname', 'version', 'build-id', 'url'):
         p.add_argument('--' + name, required=True)
     p.add_argument('--verifier-backend', choices=['nss', 'system'], required=True)
+    p.add_argument('--channel', choices=CHANNELS, default='release')
     p.add_argument('--certutil', default='certutil')
     try:
         run(p.parse_args())

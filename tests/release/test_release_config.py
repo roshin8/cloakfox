@@ -37,7 +37,23 @@ class PrepareRelease(unittest.TestCase):
             key.write_text('TEST_ONLY_NOT_A_REAL_KEY_12345')
             key.chmod(0o600)
             args = argparse.Namespace(source=source, platform='linux', host='updates.owner.net', primary=certs[0], secondary=certs[1], provider_key=key)
+            (source / 'lw').mkdir()
+            (source / 'lw/cloakfox.cfg').write_text('defaultPref("app.update.auto", false);\n')
+            import shutil
+            import json
+            beta = root / 'beta'
+            shutil.copytree(source, beta)
             config.prepare(args)
+            config.prepare(argparse.Namespace(**{**vars(args), 'channel': 'beta', 'source': beta}))
+            for tree, channel in [(source, 'release'), (beta, 'beta')]:
+                lines = (tree / 'mozconfig').read_text().splitlines()
+                self.assertIn(f'ac_add_options --enable-update-channel={channel}', lines)
+                for key in ('MAR_CHANNEL_ID', 'ACCEPTED_MAR_CHANNEL_IDS'):
+                    self.assertIn(f'export {key}=cloakfox-{channel}', lines)
+                receipt = json.loads((tree / 'cloakfox-release-inputs.json').read_text())
+                self.assertEqual(receipt['channel'], f'cloakfox-{channel}')
+                self.assertTrue(receipt['automatic_downloads_default'])
+                self.assertIn('defaultPref("app.update.auto", true);', (tree / 'lw/cloakfox.cfg').read_text())
             text = (source / 'mozconfig').read_text()
             self.assertIn('--disable-unverified-updates', text)
             self.assertNotIn('TEST_ONLY_NOT_A_REAL_KEY', text)

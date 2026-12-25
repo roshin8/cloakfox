@@ -46,7 +46,18 @@ def certificate_spki(raw):
     return hashlib.sha256(der.stdout).hexdigest()
 
 
+CHANNELS = ('release', 'beta')
+
+
+def mar_channel(channel):
+    if channel not in CHANNELS:
+        raise ValueError('Unknown update channel')
+    return 'cloakfox-' + channel
+
+
 def prepare(args):
+    channel = getattr(args, 'channel', 'release')
+    mar_id = mar_channel(channel)
     if args.platform == 'windows':
         raise ValueError('Windows updater awaits owner code-signing integration')
     mac_options = []
@@ -86,16 +97,23 @@ def prepare(args):
     bundled_keys = {certificate_spki(bounded_read(p)) for p in certdir.glob('*.der')}
     if any(key in bundled_keys for key in trust_keys):
         raise ValueError('Owner MAR certificates must not reuse bundled upstream or test trust roots')
+    defaults = source / 'lw/cloakfox.cfg'
+    prefs = defaults.read_text()
+    manual = 'defaultPref("app.update.auto", false);'
+    if prefs.count(manual) != 1:
+        raise ValueError('Expected the development update preference in staged cloakfox.cfg')
     # All validation precedes mutation; only an explicitly supplied release tree is changed.
     for name, raw in zip(['release_primary.der', 'release_secondary.der'], certs):
         (certdir / name).write_bytes(raw)
+    # Only the staged release gets automatic downloads. User prefs still win.
+    defaults.write_text(prefs.replace(manual, 'defaultPref("app.update.auto", true);'))
     ini.write_text(ini_text.replace('https://@MOZ_APPUPDATE_HOST@/update/', f'https://{host}/update/'))
     config.write_text(original.replace('ac_add_options --disable-updater', '') + '\n' + '\n'.join([
         'ac_add_options --enable-updater', 'ac_add_options --disable-unverified-updates',
-        'ac_add_options --enable-update-channel=release',
-        'export MAR_CHANNEL_ID=cloakfox-release', 'export ACCEPTED_MAR_CHANNEL_IDS=cloakfox-release',
+        f'ac_add_options --enable-update-channel={channel}',
+        f'export MAR_CHANNEL_ID={mar_id}', f'export ACCEPTED_MAR_CHANNEL_IDS={mar_id}',
         'ac_add_options ' + shlex.quote('--with-google-safebrowsing-api-keyfile=' + str(keyfile)), *mac_options, '']))
-    receipt = dict(schema=1, platform=args.platform, host=host, channel='cloakfox-release',
+    receipt = dict(schema=1, platform=args.platform, host=host, channel=mar_id, automatic_downloads_default=True,
                    certificates_sha256=[hashlib.sha256(c).hexdigest() for c in certs],
                    provider_key_supplied=True, production_ready=False,
                    mac_team_id=getattr(args, 'mac_team_id', None),
@@ -111,6 +129,7 @@ def main():
     p.add_argument('--source', type=Path, required=True)
     p.add_argument('--platform', choices=['linux','macos','windows'], required=True)
     p.add_argument('--host', required=True)
+    p.add_argument('--channel', choices=CHANNELS, default='release')
     p.add_argument('--mac-team-id')
     p.add_argument('--mac-signing-identity')
     p.add_argument('--primary', type=Path, required=True)
