@@ -48,10 +48,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
  // Experimental additive glyph protection. Extraction and metric privacy remain
  // independent, including for unsupported non-text rendering operations.
  static uint32_t CloakfoxGlyphPolicySeed(const nlohmann::json& aConfig,
-@@ -1849,9 +1874,10 @@
- bool CanvasRenderingContext2D::EnsureTarget(ErrorResult& aError,
-                                             const gfx::Rect* aCoveredRect,
-                                             bool aWillClear,
+@@ -1852,6 +1877,7 @@
                                              bool aSkipTransform,
                                              bool aPreferAcceleration) {
    CaptureGlyphPrivacyPolicy();
@@ -91,9 +88,7 @@ diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderin
    if (!aOutDT) {
      aError.ThrowInvalidStateError("Canvas could not create basic draw target.");
      return false;
-@@ -2352,9 +2386,12 @@
- }
- 
+@@ -2354,7 +2388,10 @@
  NS_IMETHODIMP
  CanvasRenderingContext2D::SetContextOptions(
      const CanvasRenderingContextOptions& aOptions) {

@@ -46,12 +46,7 @@ diff --git a/dom/permission/PermissionStatus.cpp b/dom/permission/PermissionStat
 diff --git a/dom/permission/moz.build b/dom/permission/moz.build
 --- a/dom/permission/moz.build
 +++ b/dom/permission/moz.build
-@@ -29,9 +29,13 @@
-     "PermissionUtils.cpp",
-     "StorageAccessPermissionStatus.cpp",
- ]
- 
- MOCHITEST_MANIFESTS += ["tests/mochitest.toml"]
+@@ -34,6 +34,10 @@
  
  FINAL_LIBRARY = "xul"
  
@@ -60,3 +55,5 @@ diff --git a/dom/permission/moz.build b/dom/permission/moz.build
 +]
 +
  include("/ipc/chromium/chromium-config.mozbuild")
+ 
+ SOURCE_HEADERS += [

@@ -35,12 +35,7 @@ diff --git a/netwerk/protocol/websocket/WebSocketChannel.cpp b/netwerk/protocol/
 diff --git a/netwerk/protocol/websocket/moz.build b/netwerk/protocol/websocket/moz.build
 --- a/netwerk/protocol/websocket/moz.build
 +++ b/netwerk/protocol/websocket/moz.build
-@@ -47,13 +47,14 @@
-     "PWebSocketEventListener.ipdl",
- ]
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
+@@ -52,6 +52,7 @@
  FINAL_LIBRARY = "xul"
  
  LOCAL_INCLUDES += [
@@ -48,5 +43,3 @@ diff --git a/netwerk/protocol/websocket/moz.build b/netwerk/protocol/websocket/m
      "/dom/base",
      "/netwerk/base",
  ]
- 
- include("/tools/fuzzing/libfuzzer-config.mozbuild")

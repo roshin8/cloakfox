@@ -154,10 +154,7 @@ diff --git a/netwerk/protocol/http/Http3Session.cpp b/netwerk/protocol/http/Http
    // An HTTPS proxy has no proxy NPN token; default the outer ALPN to "h3".
    nsAutoCString alpn;
    if (isOuterConnection) {
-@@ -180,24 +182,11 @@
-                          ? StaticPrefs::network_trr_fast_pto_for_http3_conn()
-                          : 0;
- 
+@@ -183,21 +185,8 @@
    // The outer connection of a connect-udp tunnel already paces its traffic.
    bool pacingEnabled = !aIsTunnel;
  

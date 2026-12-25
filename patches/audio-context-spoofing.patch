@@ -41,12 +41,7 @@ diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
 diff --git a/dom/media/moz.build b/dom/media/moz.build
 --- a/dom/media/moz.build
 +++ b/dom/media/moz.build
-@@ -438,10 +438,12 @@
- if CONFIG["CC_TYPE"] in ("clang", "gcc"):
-     CXXFLAGS += [
-         "-Wno-error=attributes",
-     ]
- 
+@@ -443,6 +443,8 @@
  COMPILE_FLAGS["WARNINGS_CXXFLAGS"] += ["-Werror=switch"]
  
  FINAL_LIBRARY = "xul"
@@ -54,6 +49,7 @@ diff --git a/dom/media/moz.build b/dom/media/moz.build
 +LOCAL_INCLUDES += ["/cloakcfg"]
  
  SPHINX_TREES["/media"] = "docs"
+ 
 diff --git a/dom/media/webaudio/AudioContext.cpp b/dom/media/webaudio/AudioContext.cpp
 --- a/dom/media/webaudio/AudioContext.cpp
 +++ b/dom/media/webaudio/AudioContext.cpp
