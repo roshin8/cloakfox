@@ -1863,3 +1863,17 @@ body[data-layout="console"][data-category="identity"] #cfx-persona-panel {
   overflow-wrap: anywhere;
   font-size: 13px;
 }
+
+#cfx-sync-body { max-width: 760px; }
+#cfx-sync-body h4 { margin: 20px 0 8px; }
+#cfx-sync-body p, #cfx-sync-feedback { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+#cfx-sync-body .sync-line {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 8px 0; border-bottom: 1px solid var(--border-subtle);
+}
+#cfx-sync-body .sync-line > span { flex: 1 1 160px; overflow-wrap: anywhere; }
+#cfx-sync-body input[type=text], #cfx-sync-body textarea { width: 100%; box-sizing: border-box; }
+#cfx-sync-body textarea { font: 12px monospace; padding: 8px; overflow-wrap: anywhere; }
+#cfx-sync-body button { margin: 3px 6px 3px 0; }
+#cfx-sync-body img { width: min(100%, 320px); display: block; image-rendering: pixelated; }
+#cfx-sync-body code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: var(--accent-bg); }

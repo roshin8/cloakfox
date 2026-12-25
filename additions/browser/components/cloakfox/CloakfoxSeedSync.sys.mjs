@@ -541,6 +541,10 @@ function applyTimerQuantizationPref() {
 
 export function initCloakfoxSeedSync() {
   initNetworkProfiles();
+  ChromeUtils.idleDispatch(() => {
+    ChromeUtils.importESModule("resource:///modules/CloakfoxSync.sys.mjs")
+      .startSync().catch(() => {}); // Show recovery actions in Settings.
+  });
   // First-launch seed generation: every container needs random math/
   // keyboard/timing seeds for the JSWindowActors to produce per-user
   // unique fingerprints. Without these, actors early-return and signals

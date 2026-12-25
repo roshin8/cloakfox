@@ -1753,6 +1753,7 @@ document.addEventListener("DOMContentLoaded", () => {
     {id:"templates",label:"Persona templates",description:"Reuse a persona configuration to create containers with independent identity secrets.",panels:["cfx-template-settings"]},
     {id:"containers",label:"Containers & backups",description:"Manage site assignments, temporary containers and encrypted identity backups.",panels:["cfx-container-workflows"]},
     {id:"network",label:"DNS & tracking",description:"Browser-wide DNS and tracking protection settings apply across containers.",panels:["cfx-dns-settings","cfx-tracking-settings"]},
+    {id:"sync",label:"Sync",description:"Share selected container settings between profiles on this computer.",panels:["cfx-sync"]},
     {id:"workspaces",label:"Workspaces",description:"Open separate browser profiles with independent history, passwords and extensions.",panels:["cfx-workspace-settings"]},
     {id:"diagnostics",label:"Diagnostics & build",description:"Inspect fingerprint consistency, derived seeds and build readiness.",panels:["cfx-consistency-inspector","sec-seeds","cfx-release-status",...details.map(node=>node.id)]},
   ];
