@@ -133,7 +133,11 @@ def main():
             field.send_keys(value)
             driver.execute_script("document.activeElement.blur()")
             confirm_conflicts()
-            WebDriverWait(driver, 5).until(lambda d: not row(key).find_elements(By.CSS_SELECTOR, ".row-input"))
+            # Saving rebuilds the row. Inspect the current node in one browser task.
+            WebDriverWait(driver, 5).until(lambda d: d.execute_script("""
+              const row = document.querySelector('.k[title="' + CSS.escape(arguments[0]) + '"]')?.parentElement;
+              return !!row && !row.querySelector('.row-input');
+            """, key))
 
         try:
             for id, ua in ((0, CHROME), (2, EDGE)):

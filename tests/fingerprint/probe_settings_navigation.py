@@ -23,7 +23,9 @@ def main():
             assert driver.execute_script("return [...document.querySelectorAll('.advanced-fields')].every(el=>el.open && getComputedStyle(el).borderTopWidth==='0px')")
             def category(name):
                 driver.execute_script("document.querySelector('[data-category=\"'+arguments[0]+'\"]').click()",name)
-            assert driver.execute_script("return document.querySelectorAll('.settings-sidebar nav a').length")==11
+            categories = driver.execute_script("return [...document.querySelectorAll('.settings-sidebar nav a')].map(a => a.dataset.category)")
+            assert categories == ['identity', 'display', 'region', 'media', 'connections', 'privacy',
+                                  'templates', 'containers', 'network', 'sync', 'workspaces', 'diagnostics'], categories
             assert driver.execute_script("return !document.querySelector('.hero').hidden && document.getElementById('cfx-proxy-manager').hidden")
             container=driver.execute_script("return document.getElementById('cfx-container-select').value")
             category('region')
@@ -78,7 +80,7 @@ def main():
             driver.set_context('chrome')
             driver.save_screenshot(str(Path(os.environ.get('REPORT_DIR', str(Path(__file__).resolve().parents[2]/'docs/font-ui-fix')))/'layout-grouped-dark.png'))
             driver.set_context('content')
-            print(json.dumps({'ok':True,'categories':11,'draftRetained':True,'searchAndEmptyState':True,'deepLink':True,'advancedLayout':True,'layoutAndThemePersist':True,'layoutDraftRetained':True,'tabs':True,'responsiveWidths':[1280,848,600]}))
+            print(json.dumps({'ok':True,'categories':len(categories),'draftRetained':True,'searchAndEmptyState':True,'deepLink':True,'advancedLayout':True,'layoutAndThemePersist':True,'layoutDraftRetained':True,'tabs':True,'responsiveWidths':[1280,848,600]}))
         finally:driver.quit()
 
 if __name__=='__main__':main()

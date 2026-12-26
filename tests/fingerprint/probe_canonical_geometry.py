@@ -4,13 +4,13 @@ Requires CLOAKFOX_BIN, REPORT_DIR, geckodriver, Pillow and Selenium. Every launc
 uses a disposable profile. The existing readiness diagnostic remains a negative
 baseline; this probe requires native normalization, painting and hit testing.
 """
-import base64
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
 from gecko_version import matches_firefox
+from viewport_capture import viewport_png
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -270,23 +270,7 @@ def main():
                         neutral.pointer_action.move_to_location(100,200)
                         neutral.perform()
                         driver.execute_async_script('const done=arguments[arguments.length-1];requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));')
-                        # Firefox 162's document screenshot excludes root scrollbars.
-                        # Capture the complete viewport with Marionette's own scale.
-                        driver.set_context('chrome')
-                        encoded = driver.execute_async_script("""
-                        const done = arguments[arguments.length - 1];
-                        const { capture } = ChromeUtils.importESModule("chrome://remote/content/shared/Capture.sys.mjs");
-                        const win = Services.wm.getMostRecentWindow("navigator:browser");
-                        const browser = win.gBrowser.selectedBrowser;
-                        const { width, height } = browser.getBoundingClientRect();
-                        capture.canvas(win, browser.browsingContext, 0, 0, width, height, { drawView: true })
-                          .then(canvas => capture.toBase64(canvas, "image/png"))
-                          .then(done, error => done({error: String(error)}));
-                        """)
-                        driver.set_context('content')
-                        if not isinstance(encoded, str):
-                            raise RuntimeError(f'Viewport capture failed: {encoded}')
-                        png = base64.b64decode(encoded, validate=True)
+                        png = viewport_png(driver)
                         (out / f'{name}.png').write_bytes(png)
                         image = Image.open(io.BytesIO(png)).convert('RGB')
                         mask = exact_color_mask(image, (17,89,177))

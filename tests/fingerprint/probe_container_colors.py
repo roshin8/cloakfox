@@ -54,9 +54,9 @@ with tempfile.TemporaryDirectory(prefix='cloakfox-colors-') as temp:
             for color in EXTRA:
                 actual = driver.execute_script("""
                   const el=document.createElement('span');el.className='identity-color-'+arguments[0];document.body.append(el);
-                  const s=getComputedStyle(el),out={icon:s.getPropertyValue('--identity-icon-color').trim(),stroke:s.getPropertyValue('--identity-stroke-color').trim()};el.remove();return out;
+                  const s=getComputedStyle(el),out={icon:s.getPropertyValue('--identity-icon-color').trim(),tab:s.getPropertyValue('--identity-tab-color').trim()};el.remove();return out;
                 """, color)
-                assert actual['icon'] and actual['stroke'], (theme, color, actual)
+                assert actual['icon'] and actual['tab'] == actual['icon'], (theme, color, actual)
         driver.set_context('chrome')
         addon = Path(os.environ['CLOAKFOX_BIN']).parents[1] / 'Resources/distribution/extensions/@testpilot-containers.xpi'
         driver.install_addon(str(addon), temporary=True)

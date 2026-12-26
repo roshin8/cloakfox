@@ -15,6 +15,7 @@ import math
 import os
 from pathlib import Path
 from gecko_version import matches_firefox
+from viewport_capture import viewport_png
 import shutil
 import tempfile
 from PIL import Image
@@ -178,7 +179,7 @@ def main():
                   return {bounds:[r.x,r.y,r.width,r.height],line:s.textDecorationLine,skipInk:s.textDecorationSkipInk};
                 """)
                 scale = chrome("return Services.wm.getMostRecentWindow('navigator:browser').devicePixelRatio;")
-                image = Image.open(io.BytesIO(driver.get_screenshot_as_png())).convert('RGB')
+                image = Image.open(io.BytesIO(viewport_png(driver))).convert('RGB')
                 assert image.width % 4 == 0, image.size
                 x,y,w,h = state['bounds']
                 crop = image.crop((math.floor(x*scale),math.floor(y*scale),math.ceil((x+w)*scale),math.ceil((y+h)*scale)))
@@ -190,7 +191,8 @@ def main():
                     for column in range(inset,max(inset,crop.width-inset)):
                         run = run+1 if max(crop.getpixel((column,row))) < 80 else 0
                         longest = max(longest,run)
-                painted = longest >= (crop.width-2*inset)*0.9
+                # A blank dark page must not pass as an underline.
+                painted = longest >= (crop.width-2*inset)*0.9 and min(crop.getpixel((1, 1))) > 240
                 report['identityDecoration'] = {'owner':owner,'visibleExistingTools':len(tools),
                     'style':state,'scale':scale,'longestDarkRun':longest,'cropSize':crop.size,
                     'sha256':hashlib.sha256(crop.tobytes()).hexdigest()}
