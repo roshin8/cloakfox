@@ -5,15 +5,16 @@ set -euo pipefail
 cd firefox-src
 grep -Fxq 'ac_add_options --target=aarch64-apple-darwin' mozconfig
 mkdir -p "$MOZBUILD_STATE_PATH"
-# Firefox 162 taskcluster/kinds/toolchain/macos-sdk.yml, also used by Camoufox.
-# Mozilla's unpacker verifies the SHA512 before extracting Apple's SDK.
-sdk="$MOZBUILD_STATE_PATH/MacOSX27.2.sdk"
-digest=b070a3381fc960addbd3043e3871acf42be5373f34ead26f4f2b0e440707248a7da963a7b734e226d491f6feb8dea68ad090de514e090b05c888e427eb0d1e5f
-grep -Fq "$digest" taskcluster/kinds/toolchain/macos-sdk.yml
+# Firefox 162 requires SDK 27.2 or newer. Apple retired the upstream 27.2
+# URL. Pin the signed CLT 27.3 package (Apple catalog product 142-28105)
+# independently and let Mozilla's unpacker verify the whole archive.
+grep -Fq 'macosx64-sdk-27.2:' taskcluster/kinds/toolchain/macos-sdk.yml
+sdk="$MOZBUILD_STATE_PATH/MacOSX27.3.sdk"
+digest=7f35eb3f73b74a8ec729568a4df39e68d7d917da2be21c96c518308c7da9cf3cc10dc20160b00558462423a5040fcac66988b0457c05aaa101df700d45390998
 env -u MOZ_AUTOMATION ./mach --no-interactive python --virtualenv build \
   taskcluster/scripts/misc/unpack-sdk.py \
-  https://swcdn.apple.com/content/downloads/53/49/142-50405-A_WOBLDDXP4W/wk3d2yw94ir1jieuddcu9b9tffxrb09bq8/CLTools_macOSNMOS_SDK.pkg \
-  "$digest" Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk "$sdk"
+  https://swcdn.apple.com/content/downloads/08/36/142-28105-A_F0FG4R1Z8A/izhlhjech0hbdntjjczgxtbxekul3hbw4l/CLTools_macOSNMOS_SDK.pkg \
+  "$digest" Library/Developer/CommandLineTools/SDKs/MacOSX27.3.sdk "$sdk"
 test -s "$sdk/SDKSettings.plist"
 cat >> mozconfig <<OPTIONS
 ac_add_options --with-macos-sdk="$sdk"
@@ -28,7 +29,7 @@ cd .tools-gecko
 python3 ../mach artifact toolchain --from-build linux64-clang linux64-cbindgen \
   --cache-dir "$MOZBUILD_STATE_PATH/toolchains" --artifact-manifest gecko-clang-artifact.json
 {
-  echo "macOS 27.2 SDK package SHA512 $digest"
+  echo "macOS 27.3 SDK package SHA512 $digest"
   ./clang/bin/clang --version
   ./clang/bin/ld64.lld --version
   ./cbindgen/cbindgen --version
