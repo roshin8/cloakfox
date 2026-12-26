@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from gecko_version import matches_firefox
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -48,7 +49,7 @@ def main():
     driver.set_script_timeout(15);driver.set_page_load_timeout(15);wait=WebDriverWait(driver,15)
     driver.set_context('content');base=driver.current_window_handle
     report['runtime']=chrome(driver,'return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID};')
-    check(report['runtime']['version'].startswith('159.'),'actual Firefox159 native touch candidate')
+    check(matches_firefox(report['runtime']['version']),'actual pinned Firefox native touch candidate')
     ids=chrome(driver,"return Array.from({length:3},(_,i)=>cis.create('Touch document '+i,'fingerprint','blue').userContextId);")
     # Force privileged layout to disagree with content policy in both directions.
     for native_pref,persona_touch in [(1,0),(0,5)]:

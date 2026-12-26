@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unmodified pinned CreepJS/FingerprintJS across the complete observed GPU catalog.
 
-One disposable headless Firefox159 profile; loopback fixtures only. No installed
+One disposable headless pinned Firefox profile; loopback fixtures only. No installed
 application, personal profile, or upstream library is modified. GPU warnings are
 retained and fail checks rather than being normalized away.
 """
@@ -11,6 +11,7 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from gecko_version import matches_firefox
 import tempfile
 import threading
 
@@ -147,7 +148,7 @@ def main():
             try:
                 driver.set_script_timeout(90)
                 report['runtime']=chrome(driver,'return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID,os:Services.appinfo.OS};')
-                check(report['runtime']['version'].startswith('159.'),'actual Firefox159 runtime')
+                check(matches_firefox(report['runtime']['version']),'actual pinned Firefox runtime')
                 owners=chrome(driver,"Services.prefs.setBoolPref('cloakfox.opt.container_rendering_profiles',true);return Array.from({length:arguments[0]},(_,i)=>cis.create('Full GPU libraries '+i,'fingerprint','blue').userContextId);",len(profiles)+1)
                 driver.set_context('content');base=driver.current_window_handle
                 definitions=[(p,owners[i],2 if i==0 else 1) for i,p in enumerate(profiles)]

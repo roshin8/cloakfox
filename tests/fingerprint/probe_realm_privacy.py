@@ -12,6 +12,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from gecko_version import matches_firefox
 from urllib.parse import urlparse
 from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
@@ -110,7 +111,7 @@ def main():
                 service_args=['--allow-system-access'], log_output=str(root/'gecko.log')))
             driver.set_script_timeout(20)
             observations['browserInfo']=chrome(driver,'return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID}')
-            assert observations['browserInfo']['version'].startswith('159.'),observations['browserInfo']
+            assert matches_firefox(observations['browserInfo']['version']),observations['browserInfo']
             try:
                 url = f'http://127.0.0.1:{server.server_port}/'
                 default = driver.current_window_handle

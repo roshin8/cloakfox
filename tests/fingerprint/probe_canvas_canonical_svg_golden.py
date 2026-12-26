@@ -1,6 +1,6 @@
 """Mac-only SVG producer regression with pinned author bytes and owner identities.
 
-Goldens are raw straight RGBA SHA256 from the pre-geometry installed build.
+Goldens are raw straight RGBA SHA256 from the pinned Firefox build.
 SVG and Canvas use different text-positioning APIs; their equality is diagnostic.
 Same-SVG URL variants and pixel transfers must remain exactly equal.
 """
@@ -67,7 +67,7 @@ def collect(binary, out):
             try:
                 driver.set_script_timeout(90)
                 driver.set_context('chrome')
-                report['runtime'] = driver.execute_script("return {buildID:Services.appinfo.appBuildID,full:Services.prefs.getBoolPref('cloakfox.experimental.canvas_pipeline'),master:Services.prefs.getBoolPref('cloakfox.enabled')}")
+                report['runtime'] = driver.execute_script("return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID,full:Services.prefs.getBoolPref('cloakfox.experimental.canvas_pipeline'),master:Services.prefs.getBoolPref('cloakfox.enabled')}")
                 driver.set_context('content')
                 driver.get(f'http://127.0.0.1:{server.server_port}/')
                 time.sleep(.7)
@@ -96,6 +96,8 @@ def main():
         checks.append({'pass': bool(ok), 'name': label})
         print(('PASS ' if ok else 'FAIL ') + label, flush=True)
 
+    check(report['runtime']['version'].partition('-')[0] == fixture['baselineRuntime']['version'],
+          'SVG baseline matches the runtime version')
     check(report['fontSHA256'] == fixture['fontSHA256'], 'pinned explicit author font bytes')
     check(report['runtime']['full'] and report['runtime']['master'], 'native full renderer and master active')
     for case in report['cases']:

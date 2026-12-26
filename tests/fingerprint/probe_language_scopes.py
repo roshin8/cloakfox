@@ -8,6 +8,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
+from gecko_version import matches_firefox
 from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.firefox.service import Service
@@ -46,7 +47,7 @@ def main():
             driver=webdriver.Firefox(options=options,service=Service(service_args=['--allow-system-access'],log_output=str(report/'gecko.log')))
             driver.set_script_timeout(15)
             observations['browserInfo']=chrome(driver,'return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID}')
-            assert observations['browserInfo']['version'].startswith('159.'),observations['browserInfo']
+            assert matches_firefox(observations['browserInfo']['version']),observations['browserInfo']
             chrome(driver,'''const {FileUtils}=ChromeUtils.importESModule('resource://gre/modules/FileUtils.sys.mjs');
               const handler=Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler);
               handler.setSubstitution('locale-scope-fixture',Services.io.newFileURI(new FileUtils.File(arguments[0])));

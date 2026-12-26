@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only Firefox159 source selection, isolation and native API acceptance.
+"""Local-only pinned Firefox source selection, isolation and native API acceptance.
 
 Uses a disposable profile and headless browser. Never reports identity secrets,
 opens a production site, changes installed applications or requests capture.
@@ -10,6 +10,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+from gecko_version import matches_firefox
 import shutil
 import tempfile
 import threading
@@ -174,7 +175,7 @@ def main():
         try:
             driver = launch()
             report['version'] = chrome('return Services.appinfo.version')
-            check(report['version'].startswith('159.'), 'acceptance runs on Firefox 159')
+            check(matches_firefox(report['version']), 'acceptance runs on the pinned Firefox version')
             WebDriverWait(driver, 30).until(lambda _: chrome("return !!Services.prefs.getStringPref('cloakfox.s.cloak_cfg_0','')"))
             legacy = snapshot(0)
             check(legacy['source'] == 'browserforge', 'existing seed without a provider retains BrowserForge')

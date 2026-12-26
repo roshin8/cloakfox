@@ -1,14 +1,16 @@
-"""Actual canonical-layout acceptance on a separately rebuilt Firefox159 app.
+"""Actual canonical-layout acceptance on a separately rebuilt pinned Firefox app.
 
 Requires CLOAKFOX_BIN, REPORT_DIR, geckodriver, Pillow and Selenium. Every launch
 uses a disposable profile. The existing readiness diagnostic remains a negative
 baseline; this probe requires native normalization, painting and hit testing.
 """
+import base64
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+from gecko_version import matches_firefox
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -174,9 +176,9 @@ def main():
                     if not condition:
                         report['failures'].append(message)
                 report['runtime'] = chrome('return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID,hostOS:Services.appinfo.OS};')
-                if not report['runtime']['version'].startswith('159.'):
-                    raise RuntimeError('This acceptance probe requires Firefox159')
-                chrome("Services.prefs.setBoolPref('dom.security.https_only_mode',false);Services.prefs.setBoolPref('cloakfox.enabled',true);Services.prefs.setBoolPref('cloakfox.experimental.canvas_pipeline',true);Services.prefs.setStringPref('layout.css.devPixelsPerPx','1.0');Services.prefs.setBoolPref('remote.screenshot.use_readback',true);")
+                if not matches_firefox(report['runtime']['version']):
+                    raise RuntimeError('This acceptance probe requires the pinned Firefox version')
+                chrome("Services.prefs.setBoolPref('dom.security.https_only_mode',false);Services.prefs.setBoolPref('cloakfox.enabled',true);Services.prefs.setBoolPref('cloakfox.experimental.canvas_pipeline',true);Services.prefs.setStringPref('layout.css.devPixelsPerPx','1.0');")
                 # Keep the actual logical viewport fixed when changing DPR.
                 # 1600 CSS px also yields 16-byte-aligned physical snapshot
                 # rows at all three scales. The separately preserved native
@@ -268,7 +270,23 @@ def main():
                         neutral.pointer_action.move_to_location(100,200)
                         neutral.perform()
                         driver.execute_async_script('const done=arguments[arguments.length-1];requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));')
-                        png = driver.get_screenshot_as_png()
+                        # Firefox 162's document screenshot excludes root scrollbars.
+                        # Capture the complete viewport with Marionette's own scale.
+                        driver.set_context('chrome')
+                        encoded = driver.execute_async_script("""
+                        const done = arguments[arguments.length - 1];
+                        const { capture } = ChromeUtils.importESModule("chrome://remote/content/shared/Capture.sys.mjs");
+                        const win = Services.wm.getMostRecentWindow("navigator:browser");
+                        const browser = win.gBrowser.selectedBrowser;
+                        const { width, height } = browser.getBoundingClientRect();
+                        capture.canvas(win, browser.browsingContext, 0, 0, width, height, { drawView: true })
+                          .then(canvas => capture.toBase64(canvas, "image/png"))
+                          .then(done, error => done({error: String(error)}));
+                        """)
+                        driver.set_context('content')
+                        if not isinstance(encoded, str):
+                            raise RuntimeError(f'Viewport capture failed: {encoded}')
+                        png = base64.b64decode(encoded, validate=True)
                         (out / f'{name}.png').write_bytes(png)
                         image = Image.open(io.BytesIO(png)).convert('RGB')
                         mask = exact_color_mask(image, (17,89,177))

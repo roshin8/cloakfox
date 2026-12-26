@@ -14,6 +14,7 @@ import json
 import math
 import os
 from pathlib import Path
+from gecko_version import matches_firefox
 import shutil
 import tempfile
 from PIL import Image
@@ -210,7 +211,7 @@ def main():
 
         try:
             report['runtime'] = chrome('return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID};')
-            check(report['runtime']['version'].startswith('159.'), 'uses the separately selected Firefox159 application')
+            check(matches_firefox(report['runtime']['version']), 'uses the separately selected pinned Firefox application')
             fixture = chrome(r"""
               Services.prefs.setBoolPref('cloakfox.experimental.canvas_pipeline',false);
               Services.prefs.setBoolPref('cloakfox.opt.container_rendering_profiles',false);

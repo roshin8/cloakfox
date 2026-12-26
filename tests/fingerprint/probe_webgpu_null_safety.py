@@ -12,6 +12,7 @@ import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from gecko_version import matches_firefox
 
 from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
@@ -83,7 +84,7 @@ def run_case(binary, root, case, enabled, disabled):
         driver.set_script_timeout(15)
         try:
             info = chrome(driver, "return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID}")
-            assert info["version"].startswith("159."), info
+            assert matches_firefox(info["version"]), info
             results.append({"browserInfo": info})
             config = chrome(driver, """
                 const key='cloakfox.s.cloak_cfg_0';

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Full native reference-derived GPU probe; run only against the new Firefox159 binary.
+"""Full native reference-derived GPU probe; run only against the new pinned Firefox binary.
 
 Uses a disposable profile and loopback pages. Tests the immutable source-derived
 catalog, resource/shader operations, independent owners/sites/workers and captured
@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+from gecko_version import matches_firefox
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -141,7 +142,7 @@ def main():
     driver.set_script_timeout(90)
     chrome(driver,"Services.prefs.setIntPref('webgl.msaa-samples',8);")
     report['runtime']=chrome(driver,'return {version:Services.appinfo.version,buildID:Services.appinfo.appBuildID};')
-    check(report['runtime']['version'].startswith('159.'),'actual Firefox159 runtime')
+    check(matches_firefox(report['runtime']['version']),'actual pinned Firefox runtime')
     driver.set_context('content');base_handle=driver.current_window_handle
     expected_owners={}
     ids=chrome(driver,"Services.prefs.setBoolPref('cloakfox.opt.container_rendering_profiles',true);return Array.from({length:arguments[0]},(_,i)=>cis.create('Reference GPU '+i,'fingerprint','blue').userContextId);",2*len(profiles))
